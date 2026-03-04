@@ -1,0 +1,2522 @@
+{
+"DP": {
+    "DO_M2_FV109": {
+        "dpType": "DO",
+        "_common": {
+            "Description": "Первый",
+            "Alias": "1"
+        },
+        "DO_M2_FV109.Name": {
+            "dpElementType": 25,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.2.50026",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 1,
+                "_subindex": 2
+            }
+        },
+        "DO_M2_FV109.Info": {
+            "dpElementType": 25,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.3.50027",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 3
+            }
+        },
+        "DO_M2_FV109.State.stFailure": {
+            "dpElementType": 23,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.3.50027",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 3
+            }
+        },
+        "DO_M2_FV109.State.stSimValue": {
+            "dpElementType": 23,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.4.50028",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 4
+            }
+        },
+        "DO_M2_FV109.State.stInputValue": {
+            "dpElementType": 23,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.5.50029",
+                "_poll_group": "GROUP",
+                "_direction": 6,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 5
+            }
+        },
+        "DO_M2_FV109.State.stOutputValue": {
+            "dpElementType": 23
+        },
+        "DO_M2_FV109.Mode.mReserve": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 7
+            },
+            "_common": {
+                "Description": "sdf",
+                "Alias": "7",
+                "Unit": "mme",
+                "Format": "%e"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.7.50031",
+                "_poll_group": "GROUP",
+                "_direction": 8,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 7
+            }
+        },
+        "DO_M2_FV109.Mode.mSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 8
+            },
+            "_common": {
+                "Description": "zxc",
+                "Alias": "8",
+                "Unit": "mme",
+                "Format": "%e"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.15.50032",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 8
+            }
+        },
+        "DO_M2_FV109.Cmd.cSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 9
+            },
+            "_common": {
+                "Description": "sda",
+                "Alias": "9",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        },
+        "DO_M2_FV109.Cmd.cSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 10
+            },
+            "_common": {
+                "Description": "ывапа",
+                "Alias": "10",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        },
+        "DO_M2_FV109.Cmd.cTimeT": {
+            "dpElementType": 22,
+            "_original": {
+                "_value": 11
+            },
+            "_common": {
+                "Description": "ываыф",
+                "Alias": "11",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        }
+    },
+    "DO_M2_FV93": {
+        "dpType": "DO",
+        "_common": {
+            "Description": "Второй",
+            "Alias": "2"
+        },
+        "DO_M2_FV93.Name": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 12
+            },
+            "_common": {
+                "Description": "Имечка",
+                "Alias": "12",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        },
+        "DO_M2_FV93.Info": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 13
+            },
+            "_common": {
+                "Description": "Infoshechka",
+                "Alias": "13",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        },
+        "DO_M2_FV93.State.stFailure": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 14
+            },
+            "_common": {
+                "Description": "te",
+                "Alias": "14",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        },
+        "DO_M2_FV93.State.stSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 15
+            },
+            "_common": {
+                "Description": "s",
+                "Alias": "15",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        },
+        "DO_M2_FV93.State.stInputValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 16
+            },
+            "_common": {
+                "Description": "set",
+                "Alias": "16",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        },
+        "DO_M2_FV93.State.stOutputValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 17
+            },
+            "_common": {
+                "Description": "gsd",
+                "Alias": "17",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        },
+        "DO_M2_FV93.Mode.mReserve": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 18
+            },
+            "_common": {
+                "Description": "sdf",
+                "Alias": "18",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        },
+        "DO_M2_FV93.Mode.mSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 19
+            },
+            "_common": {
+                "Description": "zxc",
+                "Alias": "19",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        },
+        "DO_M2_FV93.Cmd.cSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 20
+            },
+            "_common": {
+                "Description": "sda",
+                "Alias": "20",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        },
+        "DO_M2_FV93.Cmd.cSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 21
+            },
+            "_common": {
+                "Description": "ывапа",
+                "Alias": "21",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        },
+        "DO_M2_FV93.Cmd.cTimeT": {
+            "dpElementType": 22,
+            "_original": {
+                "_value": 22
+            },
+            "_common": {
+                "Description": "ываыф",
+                "Alias": "22",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        }
+    },
+    "DO_M2_LV111": {
+        "dpType": "DO",
+        "_common": {
+            "Description": "Третий",
+            "Alias": "3"
+        },
+        "DO_M2_LV111.Name": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 23
+            },
+            "_common": {
+                "Description": "Имечка",
+                "Alias": "23",
+                "Unit": "mme",
+                "Format": "%e"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.1.50047",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 23
+            }
+        },
+        "DO_M2_LV111.Info": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 24
+            },
+            "_common": {
+                "Description": "Infoshechka",
+                "Alias": "24",
+                "Unit": "mme",
+                "Format": "%e"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.2.50048",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 24
+            }
+        },
+        "DO_M2_LV111.State.stFailure": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 25
+            },
+            "_common": {
+                "Description": "te",
+                "Alias": "25",
+                "Unit": "mme",
+                "Format": "%e"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.3.50049",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 25
+            }
+        },
+        "DO_M2_LV111.State.stSimValue": {
+            "dpElementType": 23,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.4.50050",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 26
+            }
+        },
+        "DO_M2_LV111.State.stInputValue": {
+            "dpElementType": 23,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.5.50051",
+                "_poll_group": "GROUP",
+                "_direction": 6,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 27
+            }
+        },
+        "DO_M2_LV111.State.stOutputValue": {
+            "dpElementType": 23
+        },
+        "DO_M2_LV111.Mode.mReserve": {
+            "dpElementType": 23,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.7.50053",
+                "_poll_group": "GROUP",
+                "_direction": 8,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 29
+            }
+        },
+        "DO_M2_LV111.Mode.mSim": {
+            "dpElementType": 23,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.15.50054",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 30
+            }
+        },
+        "DO_M2_LV111.Cmd.cSim": {
+            "dpElementType": 23
+        },
+        "DO_M2_LV111.Cmd.cSimValue": {
+            "dpElementType": 23
+        },
+        "DO_M2_LV111.Cmd.cTimeT": {
+            "dpElementType": 22,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.24.50057",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 33
+            }
+        }
+    },
+    "DO_M2_FV12": {
+        "dpType": "DO",
+        "_common": {
+            "Description": "Четвертый",
+            "Alias": "4"
+        },
+        "DO_M2_FV12.Name": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 34
+            },
+            "_common": {
+                "Description": "Имечка",
+                "Alias": "34",
+                "Unit": "mme",
+                "Format": "%34.34f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.1.50058",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 34
+            }
+        },
+        "DO_M2_FV12.Info": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 35
+            },
+            "_common": {
+                "Description": "Infoshechka",
+                "Alias": "35",
+                "Unit": "mme",
+                "Format": "%35.35f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.2.50059",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 35
+            }
+        },
+        "DO_M2_FV12.State.stFailure": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 36
+            },
+            "_common": {
+                "Description": "te",
+                "Alias": "36",
+                "Unit": "mme",
+                "Format": "%36.36f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.3.50060",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 36
+            }
+        },
+        "DO_M2_FV12.State.stSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 37
+            },
+            "_common": {
+                "Description": "s",
+                "Alias": "37",
+                "Unit": "mme",
+                "Format": "%37.37f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.4.50061",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 37
+            }
+        },
+        "DO_M2_FV12.State.stInputValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 38
+            },
+            "_common": {
+                "Description": "set",
+                "Alias": "38",
+                "Unit": "mme",
+                "Format": "%38.38f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.5.50062",
+                "_poll_group": "GROUP",
+                "_direction": 6,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 38
+            }
+        },
+        "DO_M2_FV12.State.stOutputValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 39
+            },
+            "_common": {
+                "Description": "gsd",
+                "Alias": "39",
+                "Unit": "mme",
+                "Format": "%39.39f"
+            }
+        },
+        "DO_M2_FV12.Mode.mReserve": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 40
+            },
+            "_common": {
+                "Description": "sdf",
+                "Alias": "40",
+                "Unit": "mme",
+                "Format": "%40.40f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.7.50064",
+                "_poll_group": "GROUP",
+                "_direction": 8,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 40
+            }
+        },
+        "DO_M2_FV12.Mode.mSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 41
+            },
+            "_common": {
+                "Description": "zxc",
+                "Alias": "41",
+                "Unit": "mme",
+                "Format": "%41.41f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.15.50065",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 41
+            }
+        },
+        "DO_M2_FV12.Cmd.cSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 42
+            },
+            "_common": {
+                "Description": "sda",
+                "Alias": "42",
+                "Unit": "mme",
+                "Format": "%42.42f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.16.50066",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 42
+            }
+        },
+        "DO_M2_FV12.Cmd.cSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 43
+            },
+            "_common": {
+                "Description": "ывапа",
+                "Alias": "43",
+                "Unit": "mme",
+                "Format": "%43.43f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.23.50067",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 43
+            }
+        },
+        "DO_M2_FV12.Cmd.cTimeT": {
+            "dpElementType": 22,
+            "_original": {
+                "_value": 44
+            },
+            "_common": {
+                "Description": "ываыф",
+                "Alias": "44",
+                "Unit": "mme",
+                "Format": "%44.44f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.24.50068",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 44
+            }
+        }
+    },
+    "DO_M2_FV4": {
+        "dpType": "DO",
+        "_common": {
+            "Description": "Пятый",
+            "Alias": "5"
+        },
+        "DO_M2_FV4.Name": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 45
+            },
+            "_common": {
+                "Description": "Имечка",
+                "Alias": "45",
+                "Unit": "mme",
+                "Format": "%45.45f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.1.50069",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 45
+            }
+        },
+        "DO_M2_FV4.Info": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 46
+            },
+            "_common": {
+                "Description": "Infoshechka",
+                "Alias": "46",
+                "Unit": "mme",
+                "Format": "%46.46f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.2.50070",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 46
+            }
+        },
+        "DO_M2_FV4.State.stFailure": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 47
+            },
+            "_common": {
+                "Description": "te",
+                "Alias": "47",
+                "Unit": "mme",
+                "Format": "%47.47f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.3.50071",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 47
+            }
+        },
+        "DO_M2_FV4.State.stSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 48
+            },
+            "_common": {
+                "Description": "s",
+                "Alias": "48",
+                "Unit": "mme",
+                "Format": "%48.48f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.4.50072",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 48
+            }
+        },
+        "DO_M2_FV4.State.stInputValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 49
+            },
+            "_common": {
+                "Description": "set",
+                "Alias": "49",
+                "Unit": "mme",
+                "Format": "%49.49f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.5.50073",
+                "_poll_group": "GROUP",
+                "_direction": 6,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 49
+            }
+        },
+        "DO_M2_FV4.State.stOutputValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 50
+            },
+            "_common": {
+                "Description": "gsd",
+                "Alias": "50",
+                "Unit": "mme",
+                "Format": "%50.50f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.6.50074",
+                "_poll_group": "GROUP",
+                "_direction": 7,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 50
+            }
+        },
+        "DO_M2_FV4.Mode.mReserve": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 51
+            },
+            "_common": {
+                "Description": "sdf",
+                "Alias": "51",
+                "Unit": "mme",
+                "Format": "%51.51f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.7.50075",
+                "_poll_group": "GROUP",
+                "_direction": 8,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 51
+            }
+        },
+        "DO_M2_FV4.Mode.mSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 52
+            },
+            "_common": {
+                "Description": "zxc",
+                "Alias": "52",
+                "Unit": "mme",
+                "Format": "%52.52f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.15.50076",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 52
+            }
+        },
+        "DO_M2_FV4.Cmd.cSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 53
+            },
+            "_common": {
+                "Description": "sda",
+                "Alias": "53",
+                "Unit": "mme",
+                "Format": "%53.53f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.16.50077",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 53
+            }
+        },
+        "DO_M2_FV4.Cmd.cSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 54
+            },
+            "_common": {
+                "Description": "ывапа",
+                "Alias": "54",
+                "Unit": "mme",
+                "Format": "%54.54f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.23.50078",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 54
+            }
+        },
+        "DO_M2_FV4.Cmd.cTimeT": {
+            "dpElementType": 22,
+            "_original": {
+                "_value": 55
+            },
+            "_common": {
+                "Description": "ываыф",
+                "Alias": "55",
+                "Unit": "mme",
+                "Format": "%55.55f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.24.50079",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 55
+            }
+        }
+    },
+    "DO_M2_FV5": {
+        "dpType": "DO",
+        "_common": {
+            "Description": "Шестой",
+            "Alias": "6"
+        },
+        "DO_M2_FV5.Name": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 56
+            },
+            "_common": {
+                "Description": "Имечка",
+                "Alias": "56",
+                "Unit": "mme",
+                "Format": "%56.56f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.1.50080",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 56
+            }
+        },
+        "DO_M2_FV5.Info": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 57
+            },
+            "_common": {
+                "Description": "Infoshechka",
+                "Alias": "57",
+                "Unit": "mme",
+                "Format": "%57.57f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.2.50081",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 57
+            }
+        },
+        "DO_M2_FV5.State.stFailure": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 58
+            },
+            "_common": {
+                "Description": "te",
+                "Alias": "58",
+                "Unit": "mme",
+                "Format": "%58.58f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.3.50082",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 58
+            }
+        },
+        "DO_M2_FV5.State.stSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 59
+            },
+            "_common": {
+                "Description": "s",
+                "Alias": "59",
+                "Unit": "mme",
+                "Format": "%59.59f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.4.50083",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 59
+            }
+        },
+        "DO_M2_FV5.State.stInputValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 60
+            },
+            "_common": {
+                "Description": "set",
+                "Alias": "60",
+                "Unit": "mme",
+                "Format": "%60.60f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.5.50084",
+                "_poll_group": "GROUP",
+                "_direction": 6,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 60
+            }
+        },
+        "DO_M2_FV5.State.stOutputValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 61
+            },
+            "_common": {
+                "Description": "gsd",
+                "Alias": "61",
+                "Unit": "mme",
+                "Format": "%61.61f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.6.50085",
+                "_poll_group": "GROUP",
+                "_direction": 7,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 61
+            }
+        },
+        "DO_M2_FV5.Mode.mReserve": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 62
+            },
+            "_common": {
+                "Description": "sdf",
+                "Alias": "62",
+                "Unit": "mme",
+                "Format": "%62.62f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.7.50086",
+                "_poll_group": "GROUP",
+                "_direction": 8,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 62
+            }
+        },
+        "DO_M2_FV5.Mode.mSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 63
+            },
+            "_common": {
+                "Description": "zxc",
+                "Alias": "63",
+                "Unit": "mme",
+                "Format": "%63.63f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.15.50087",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 63
+            }
+        },
+        "DO_M2_FV5.Cmd.cSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 64
+            },
+            "_common": {
+                "Description": "sda",
+                "Alias": "64",
+                "Unit": "mme",
+                "Format": "%64.64f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.16.50088",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 64
+            }
+        },
+        "DO_M2_FV5.Cmd.cSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 65
+            },
+            "_common": {
+                "Description": "ывапа",
+                "Alias": "65",
+                "Unit": "mme",
+                "Format": "%65.65f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.23.50089",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 65
+            }
+        },
+        "DO_M2_FV5.Cmd.cTimeT": {
+            "dpElementType": 22,
+            "_original": {
+                "_value": 66
+            },
+            "_common": {
+                "Description": "ываыф",
+                "Alias": "66",
+                "Unit": "mme",
+                "Format": "%66.66f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.24.50090",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 66
+            }
+        }
+    },
+    "DO_M2_LV34": {
+        "dpType": "DO",
+        "_common": {
+            "Description": "Седьмой",
+            "Alias": "7"
+        },
+        "DO_M2_LV34.Name": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 67
+            },
+            "_common": {
+                "Description": "Имечка",
+                "Alias": "67",
+                "Unit": "mme",
+                "Format": "%67.67f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.1.50091",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 67
+            }
+        },
+        "DO_M2_LV34.Info": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 68
+            },
+            "_common": {
+                "Description": "Infoshechka",
+                "Alias": "68",
+                "Unit": "mme",
+                "Format": "%68.68f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.2.50092",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 68
+            }
+        },
+        "DO_M2_LV34.State.stFailure": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 69
+            },
+            "_common": {
+                "Description": "te",
+                "Alias": "69",
+                "Unit": "mme",
+                "Format": "%69.69f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.3.50093",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 69
+            }
+        },
+        "DO_M2_LV34.State.stSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 70
+            },
+            "_common": {
+                "Description": "s",
+                "Alias": "70",
+                "Unit": "mme",
+                "Format": "%70.70f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.4.50094",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 70
+            }
+        },
+        "DO_M2_LV34.State.stInputValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 71
+            },
+            "_common": {
+                "Description": "set",
+                "Alias": "71",
+                "Unit": "mme",
+                "Format": "%71.71f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.5.50095",
+                "_poll_group": "GROUP",
+                "_direction": 6,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 71
+            }
+        },
+        "DO_M2_LV34.State.stOutputValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 72
+            },
+            "_common": {
+                "Description": "gsd",
+                "Alias": "72",
+                "Unit": "mme",
+                "Format": "%72.72f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.6.50096",
+                "_poll_group": "GROUP",
+                "_direction": 7,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 72
+            }
+        },
+        "DO_M2_LV34.Mode.mReserve": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 73
+            },
+            "_common": {
+                "Description": "sdf",
+                "Alias": "73",
+                "Unit": "mme",
+                "Format": "%73.73f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.7.50097",
+                "_poll_group": "GROUP",
+                "_direction": 8,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 73
+            }
+        },
+        "DO_M2_LV34.Mode.mSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 74
+            },
+            "_common": {
+                "Description": "zxc",
+                "Alias": "74",
+                "Unit": "mme",
+                "Format": "%74.74f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.15.50098",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 74
+            }
+        },
+        "DO_M2_LV34.Cmd.cSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 75
+            },
+            "_common": {
+                "Description": "sda",
+                "Alias": "75",
+                "Unit": "mme",
+                "Format": "%75.75f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.16.50099",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 75
+            }
+        },
+        "DO_M2_LV34.Cmd.cSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 76
+            },
+            "_common": {
+                "Description": "ывапа",
+                "Alias": "76",
+                "Unit": "mme",
+                "Format": "%76.76f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.23.50100",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 76
+            }
+        },
+        "DO_M2_LV34.Cmd.cTimeT": {
+            "dpElementType": 22,
+            "_original": {
+                "_value": 77
+            },
+            "_common": {
+                "Description": "ываыф",
+                "Alias": "77",
+                "Unit": "mme",
+                "Format": "%77.77f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.24.50101",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 77
+            }
+        }
+    },
+    "DO_M2_FV44": {
+        "dpType": "DO",
+        "_common": {
+            "Description": "Восьмой",
+            "Alias": "8"
+        },
+        "DO_M2_FV44.Name": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 78
+            },
+            "_common": {
+                "Description": "Имечка",
+                "Alias": "78",
+                "Unit": "mme",
+                "Format": "%78.78f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.1.50102",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 78
+            }
+        },
+        "DO_M2_FV44.Info": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 79
+            },
+            "_common": {
+                "Description": "Infoshechka",
+                "Alias": "79",
+                "Unit": "mme",
+                "Format": "%79.79f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.2.50103",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 79
+            }
+        },
+        "DO_M2_FV44.State.stFailure": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 80
+            },
+            "_common": {
+                "Description": "te",
+                "Alias": "80",
+                "Unit": "mme",
+                "Format": "%80.80f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.3.50104",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 80
+            }
+        },
+        "DO_M2_FV44.State.stSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 81
+            },
+            "_common": {
+                "Description": "s",
+                "Alias": "81",
+                "Unit": "mme",
+                "Format": "%81.81f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.4.50105",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 81
+            }
+        },
+        "DO_M2_FV44.State.stInputValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 82
+            },
+            "_common": {
+                "Description": "set",
+                "Alias": "82",
+                "Unit": "mme",
+                "Format": "%82.82f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.5.50106",
+                "_poll_group": "GROUP",
+                "_direction": 6,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 82
+            }
+        },
+        "DO_M2_FV44.State.stOutputValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 83
+            },
+            "_common": {
+                "Description": "gsd",
+                "Alias": "83",
+                "Unit": "mme",
+                "Format": "%83.83f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.6.50107",
+                "_poll_group": "GROUP",
+                "_direction": 7,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 83
+            }
+        },
+        "DO_M2_FV44.Mode.mReserve": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 84
+            },
+            "_common": {
+                "Description": "sdf",
+                "Alias": "84",
+                "Unit": "mme",
+                "Format": "%84.84f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.7.50108",
+                "_poll_group": "GROUP",
+                "_direction": 8,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 84
+            }
+        },
+        "DO_M2_FV44.Mode.mSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 85
+            },
+            "_common": {
+                "Description": "zxc",
+                "Alias": "85",
+                "Unit": "mme",
+                "Format": "%85.85f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.15.50109",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 85
+            }
+        },
+        "DO_M2_FV44.Cmd.cSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 86
+            },
+            "_common": {
+                "Description": "sda",
+                "Alias": "86",
+                "Unit": "mme",
+                "Format": "%86.86f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.16.50110",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 86
+            }
+        },
+        "DO_M2_FV44.Cmd.cSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 87
+            },
+            "_common": {
+                "Description": "ывапа",
+                "Alias": "87",
+                "Unit": "mme",
+                "Format": "%87.87f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.23.50111",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 87
+            }
+        },
+        "DO_M2_FV44.Cmd.cTimeT": {
+            "dpElementType": 22,
+            "_original": {
+                "_value": 88
+            },
+            "_common": {
+                "Description": "ываыф",
+                "Alias": "88",
+                "Unit": "mme",
+                "Format": "%88.88f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.24.50112",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 88
+            }
+        }
+    },
+    "DO_M2_FV66": {
+        "dpType": "DO",
+        "_common": {
+            "Description": "Девятый",
+            "Alias": "9"
+        },
+        "DO_M2_FV66.Name": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 89
+            },
+            "_common": {
+                "Description": "Имечка",
+                "Alias": "89",
+                "Unit": "mme",
+                "Format": "%89.89f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.1.50113",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 89
+            }
+        },
+        "DO_M2_FV66.Info": {
+            "dpElementType": 25,
+            "_original": {
+                "_value": 90
+            },
+            "_common": {
+                "Description": "Infoshechka",
+                "Alias": "90",
+                "Unit": "mme",
+                "Format": "%90.90f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.2.50114",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 90
+            }
+        },
+        "DO_M2_FV66.State.stFailure": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 91
+            },
+            "_common": {
+                "Description": "te",
+                "Alias": "91",
+                "Unit": "mme",
+                "Format": "%91.91f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.3.50115",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 91
+            }
+        },
+        "DO_M2_FV66.State.stSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 92
+            },
+            "_common": {
+                "Description": "s",
+                "Alias": "92",
+                "Unit": "mme",
+                "Format": "%92.92f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.4.50116",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 92
+            }
+        },
+        "DO_M2_FV66.State.stInputValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 93
+            },
+            "_common": {
+                "Description": "set",
+                "Alias": "93",
+                "Unit": "mme",
+                "Format": "%93.93f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.5.50117",
+                "_poll_group": "GROUP",
+                "_direction": 6,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 93
+            }
+        },
+        "DO_M2_FV66.State.stOutputValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 94
+            },
+            "_common": {
+                "Description": "gsd",
+                "Alias": "94",
+                "Unit": "mme",
+                "Format": "%94.94f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.6.50118",
+                "_poll_group": "GROUP",
+                "_direction": 7,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 94
+            }
+        },
+        "DO_M2_FV66.Mode.mReserve": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 95
+            },
+            "_common": {
+                "Description": "sdf",
+                "Alias": "95",
+                "Unit": "mme",
+                "Format": "%95.95f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.7.50119",
+                "_poll_group": "GROUP",
+                "_direction": 8,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 95
+            }
+        },
+        "DO_M2_FV66.Mode.mSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 96
+            },
+            "_common": {
+                "Description": "zxc",
+                "Alias": "96",
+                "Unit": "mme",
+                "Format": "%96.96f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.15.50120",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 96
+            }
+        },
+        "DO_M2_FV66.Cmd.cSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 97
+            },
+            "_common": {
+                "Description": "sda",
+                "Alias": "97",
+                "Unit": "mme",
+                "Format": "%97.97f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.16.50121",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 97
+            }
+        },
+        "DO_M2_FV66.Cmd.cSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 98
+            },
+            "_common": {
+                "Description": "ывапа",
+                "Alias": "98",
+                "Unit": "mme",
+                "Format": "%98.98f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.23.50122",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 98
+            }
+        },
+        "DO_M2_FV66.Cmd.cTimeT": {
+            "dpElementType": 22,
+            "_original": {
+                "_value": 99
+            },
+            "_common": {
+                "Description": "ываыф",
+                "Alias": "99",
+                "Unit": "mme",
+                "Format": "%99.99f"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_driver": 2,
+                "_reference": "M.2.24.50123",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 567,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 99
+            }
+        }
+    },
+    "NEDO_M2_FV109": {
+        "dpType": "NEDO",
+        "_common": {
+            "Description": "Первый",
+            "Alias": "134"
+        },
+        "NEDO_M2_FV109.Name": {
+            "dpElementType": 25,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "OPCUA",
+                "_reference": "NTEK_OPC_UA$$1$1$ns=2;s=Application.GVL_IO_2.xRegValve_Diesel_Burner_6_Close_out",
+                "_poll_group": "GROUP",
+                "_direction": 3,
+                "_datatype": 751,
+                "_lowlevel": 0,
+                "_offset": 1,
+                "_subindex": 2
+            }
+        },
+        "NEDO_M2_FV109.Info": {
+            "dpElementType": 25,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "OPCUA",
+                "_reference": "NTEK_OPC_UA$$1$1$ns=2;s=Application.GVL_RETAIN.rRegValve_Diesel_Burner_6_Position_MaxOut",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 751,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 3
+            }
+        },
+        "NEDO_M2_FV109.State.stFailure": {
+            "dpElementType": 23,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "OPCUA",
+                "_reference": "NTEK_OPC_UA$$1$1$ns=2;s=Application.GVL_RETAIN.rRegValve_Diesel_Burner_6_TN",
+                "_poll_group": "GROUP",
+                "_direction": 4,
+                "_datatype": 751,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 3
+            }
+        },
+        "NEDO_M2_FV109.State.stSimValue": {
+            "dpElementType": 23,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "OPCUA",
+                "_reference": "NTEK_OPC_UA$$1$1$ns=2;s=Application.GVL_DRIVE.rF_Diesel_Burner_6_SetPoint",
+                "_poll_group": "GROUP",
+                "_direction": 5,
+                "_datatype": 751,
+                "_lowlevel": 0,
+                "_offset": 2,
+                "_subindex": 4
+            }
+        },
+        "NEDO_M2_FV109.State.stInputValue": {
+            "dpElementType": 23,
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "OPCUA",
+                "_reference": "NTEK_OPC_UA$$1$1$ns=2;s=Application.GVL_RETAIN.rRegValve_Diesel_Burner_6_Position_MinOut",
+                "_poll_group": "GROUP",
+                "_direction": 6,
+                "_datatype": 751,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 5
+            }
+        },
+        "NEDO_M2_FV109.State.stOutputValue": {
+            "dpElementType": 23
+        },
+        "NEDO_M2_FV109.Mode.mReserve": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 7
+            },
+            "_common": {
+                "Description": "sdf",
+                "Alias": "7",
+                "Unit": "mme",
+                "Format": "%e"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "OPCUA",
+                "_reference": "NTEK_OPC_UA$$1$1$ns=2;s=Application.GVL_IO_2.xRegValve_Diesel_Burner_6_Open",
+                "_poll_group": "GROUP",
+                "_direction": 8,
+                "_datatype": 751,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 7
+            }
+        },
+        "NEDO_M2_FV109.Mode.mSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 8
+            },
+            "_common": {
+                "Description": "zxc",
+                "Alias": "8",
+                "Unit": "mme",
+                "Format": "%e"
+            },
+            "_distrib": {
+                "_driver": 2
+            },
+            "_address": {
+                "_type": 16,
+                "_drv_ident": "OPCUA",
+                "_reference": "NTEK_OPC_UA$$1$1$ns=2;s=Application.GVL_DRIVE.xRegValve_Diesel_Burner_6_CloseManual",
+                "_poll_group": "GROUP",
+                "_direction": 2,
+                "_datatype": 751,
+                "_lowlevel": 1,
+                "_offset": 2,
+                "_subindex": 8
+            }
+        },
+        "NEDO_M2_FV109.Cmd.cSim": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 9
+            },
+            "_common": {
+                "Description": "sda",
+                "Alias": "9",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        },
+        "NEDO_M2_FV109.Cmd.cSimValue": {
+            "dpElementType": 23,
+            "_original": {
+                "_value": 10
+            },
+            "_common": {
+                "Description": "ывапа",
+                "Alias": "10",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        },
+        "NEDO_M2_FV109.Cmd.cTimeT": {
+            "dpElementType": 22,
+            "_original": {
+                "_value": 11
+            },
+            "_common": {
+                "Description": "ываыф",
+                "Alias": "11",
+                "Unit": "mme",
+                "Format": "%e"
+            }
+        }
+    }
+},
+"DPT": {
+    "DO": {
+       "elements": [["DO"], ["", "Name"], ["", "Info"], ["", "State"], ["", "", "stFailure"], ["", "", "stSimValue"], ["", "", "stInputValue"], ["", "", "stOutputValue"], ["", "Mode"], ["", "", "mReserve"], ["", "", "mSim"], ["", "Cmd"], ["", "", "cSim"], ["", "", "cSimValue"], ["", "", "cTimeT"]],
+       "types": [[1], ["", 25], ["", 25], ["", 1], ["", "", 23], ["", "", 23], ["", "", 23], ["", "", 23], ["", 1], ["", "", 23], ["", "", 23], ["", 1], ["", "", 23], ["", "", 23], ["", "", 22]]
+    },
+    "NEDO": {
+       "elements": [["NEDO"], ["", "Name"], ["", "Info"], ["", "State"], ["", "", "stFailure"], ["", "", "stSimValue"], ["", "", "stInputValue"], ["", "", "stOutputValue"], ["", "Mode"], ["", "", "mReserve"], ["", "", "mSim"], ["", "Cmd"], ["", "", "cSim"], ["", "", "cSimValue"], ["", "", "cTimeT"]],
+       "types": [[1], ["", 25], ["", 25], ["", 1], ["", "", 23], ["", "", 23], ["", "", 23], ["", "", 23], ["", 1], ["", "", 23], ["", "", 23], ["", 1], ["", "", 23], ["", "", 23], ["", "", 22]]
+    }
+}
+}

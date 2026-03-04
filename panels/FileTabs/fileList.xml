@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<panel version="14">
+ <properties>
+  <prop name="Name">
+   <prop name="en_US.utf8"></prop>
+   <prop name="ru_RU.utf8"></prop>
+  </prop>
+  <prop name="Size">380 250</prop>
+  <prop name="BackColor">_3DFace</prop>
+  <prop name="RefPoint">0 550</prop>
+  <prop name="InitAndTermRef">True</prop>
+  <prop name="SendClick">False</prop>
+  <prop name="RefFileName"></prop>
+  <prop name="DPI">96</prop>
+  <prop name="PDPI">95.9389175740622</prop>
+  <prop name="layoutType">None</prop>
+ </properties>
+ <events>
+  <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/panel.ctl&quot;
+
+/*
+  Generatordb its mass configurator of data points in Para based on json-file
+
+  This file is part of generatordb
+
+  Copyright (C) 2026  Vlad P.
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program.  If not, see &lt;http://www.gnu.org/licenses/&gt;.
+
+  Contacts:             ba3ing471@gmail.com
+ */
+
+dyn_string jsonFiles;
+string     formatFile;
+]]></script>
+ </events>
+ <shapes>
+  <shape Name="JsonSelectionList" shapeType="SELECTION_LIST" layerId="0">
+   <properties>
+    <prop name="serialId">2</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">-0.9999999999999964 0</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="TabOrder">1</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+    </prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">Noto Sans,-1,16,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">Noto Sans,-1,16,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">-1 0</prop>
+    <prop name="Size">380 250</prop>
+    <prop name="Listitems"/>
+    <prop name="SelectionMode">SingleSelection</prop>
+    <prop name="alternatingRowColors">False</prop>
+   </properties>
+   <events>
+    <script name="Initialize" isEscaped="1"><![CDATA[main()
+{
+  clearSelList(this.name());
+
+  formatFile = &quot;.json&quot;;
+  jsonFiles  = getAllJsonFilesInProjPath(formatFile);
+
+  fillSelList(this.name(), jsonFiles);
+}
+]]></script>
+   </events>
+  </shape>
+ </shapes>
+</panel>

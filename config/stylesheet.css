@@ -1,0 +1,41 @@
+PanelQT#myPanel QPushButton
+{
+	background-color: #F5F5F8;
+	border-width: 2px;
+	border-style: solid;
+	border-color: #D2D2D7;
+	border-radius: 8px;
+	color: #444444;
+	font-family: Times New Roman;
+	font-size: 16px;
+	font-weight: normal;
+	font-style: normal;
+	text-align: center;
+	padding: 6px 12px;
+}
+
+PanelQT#myPanel QPushButton:disabled
+{
+	background-color: #CCCCCC;
+	border-color: #CCCCCC;
+    color: #666666;
+}
+
+PanelQT##myPanel QPushButton:hover
+{
+    background-color: #EBEEF5;
+	border-width: 4px;
+	border-style: solid;
+	border-color: #BEC3CD;
+    color: #28282D;
+}
+
+PanelQT##myPanel QPushButton:pressed
+{
+    background-color: #F0F0F0;
+	border-width: 4px;
+	border-style: solid;
+	border-color: #DCDCDC;
+    padding-top: 7px;
+    padding-left: 13px;
+}

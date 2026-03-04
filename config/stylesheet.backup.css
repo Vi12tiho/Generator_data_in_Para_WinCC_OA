@@ -1,0 +1,1048 @@
+QPushButton[type = "M15-ToggleReadOnly"] {
+	outline: none;
+	background: transparent;
+	image: url(pictures:QT/ButtonIcons/toggleOff.svg);
+}
+QPushButton[type = "M15-ToggleReadOnly"]:hover,
+QPushButton[type = "M15-ToggleReadOnly"]:focus {
+	image: url(pictures:QT/ButtonIcons/toggleOffHover.svg);
+}
+QPushButton[type = "M15-ToggleReadOnly"]:on {
+	image: url(pictures:QT/ButtonIcons/toggleOn.svg);
+}
+QPushButton[type = "M15-ToggleReadOnly"]:on:hover,
+QPushButton[type = "M15-ToggleReadOnly"]:on:focus {
+	image: url(pictures:QT/ButtonIcons/toggleOnHover.svg);
+}
+QPushButton[type = "M15-ToggleReadOnly"]:!enabled {
+	image: url(pictures:QT/ButtonIcons/toggleOff.svg);
+}
+QPushButton[type = "M15-ToggleReadOnly"]:on:!enabled {
+	image: url(pictures:QT/ButtonIcons/toggleOn.svg);
+}
+QPushButton[type = "M15-Toggle"] {
+	outline: none;
+	background: transparent;
+	image: url(pictures:QT/ButtonIcons/toggleOff.svg);
+}
+QPushButton[type = "M15-Toggle"]:hover,
+QPushButton[type = "M15-Toggle"]:focus {
+	image: url(pictures:QT/ButtonIcons/toggleOffHover.svg);
+}
+QPushButton[type = "M15-Toggle"]:on {
+	image: url(pictures:QT/ButtonIcons/toggleOn.svg);
+}
+QPushButton[type = "M15-Toggle"]:on:hover,
+QPushButton[type = "M15-Toggle"]:on:focus {
+	image: url(pictures:QT/ButtonIcons/toggleOnHover.svg);
+}
+QPushButton[type = "M15-Toggle"]:!enabled {
+	image: url(pictures:QT/ButtonIcons/toggleOffDisabled.svg);
+}
+QPushButton[type = "M15-Toggle"]:on:!enabled {
+	image: url(pictures:QT/ButtonIcons/toggleOnDisabled.svg);
+}
+QPushButton[type = "HOME_BTN"]
+{
+	border: 1px solid #B9C5C5;
+	background: #FAFCFC;
+	border-radius: 4px;
+	font-family: 'Arial';
+	font-size: 12x;
+	/* font-style: bold;
+	font-weight: 700; */
+}
+QPushButton[type = "BORDERLESS_BTN"]
+{
+	border: 0px;
+	border-radius: 4px;
+	background: transparent;
+}
+QPushButton[type = "transparentBtn"] {
+	/* При наведении (hover) есть граница, поэтому чтобы кнопка "не прыгала", прозрачная граница должна быть и здесь... */
+	border: 1px solid transparent;
+	border-radius: 4px;
+	background: transparent;
+}
+QPushButton[type = "transparentBtn"]:hover, QPushButton[type = "transparentBtn"]:focus {
+	border-color: #20B2AA; /*SD Kaskad Main*/
+}
+QLineEdit[type = "M15-ValueField"] {
+	background: #FAFCFC; /*SD Almost White*/
+	border: 1px solid #616969; /*SD Darken Grey*/
+	border-radius: 4px;
+	qproperty-alignment: AlignCenter;
+	font-family: 'Arial';
+	font: normal 12px;
+	font-weight: 700;
+	color: #3F4646; /*SD Dark Grey*/
+}
+QPushButton#plusTabBtn {
+	border: 2px solid #B9C5C5; /*SD Light Grey*/
+	border-radius: 4px;
+	background: #D9E2E2; /*SD Very Light Grey*/
+	image: url(pictures:QT/ButtonIcons/plusTab.svg);
+}
+QPushButton#plusTabBtn:hover {
+	/* border: 2px solid #20B2AA; /*SD Kaskad Main*/
+	image: url(pictures:QT/ButtonIcons/plusTabHover.svg);
+}
+QPushButton[type="SZO_BUTTON"] {
+	background: #FAFCFC;
+	color: #616969;
+	font-family: 'Arial';
+	font: normal 9px;
+	font-weight: 550;
+}
+QPushButton[type="SZO_BUTTON"]:on {
+	background: #818C8C;
+	color: #000000;
+}
+QPushButton[type="StopClusterBtn"] {
+	border: 2px solid #616969; /*SD Darken Grey*/
+	border-radius: 8px;
+	background: rgb(239, 112, 112);
+	color: #616969; /*SD Darken Grey*/
+	font-family: 'Arial';
+	font: normal 20px;
+	font-weight: 550;
+}
+QPushButton[type="StopClusterBtn"]:hover {
+	border-color: #20B2AA; /*SD Kaskad Main*/
+	color: #20B2AA; /*SD Kaskad Main*/
+}
+QPushButton[type="StopClusterBtn"]:on {
+	background: rgb(112, 239, 112);
+}
+QPushButton[type="StopClusterBtn"]:on:!enabled,
+QPushButton[type="StopClusterBtn"]:!enabled {
+	background: #EBF0F0; /*SD Very Light Grey*/
+	color: #B9C5C5; /*SD Kaskad Main*/
+}
+QPushButton[type="TEST_SZO_BUTTON"] {
+	border: 2px solid #616969; /*SD Darken Grey*/
+	border-radius: 8px;
+	background: rgb(255, 220, 115);
+	color: #616969; /*SD Darken Grey*/
+	font-family: 'Arial';
+	font: normal 20px;
+	font-weight: 550;
+}
+QPushButton[type="TEST_SZO_BUTTON"]:hover {
+	border-color: #20B2AA; /*SD Kaskad Main*/
+	color: #20B2AA; /*SD Kaskad Main*/
+}QPushButton[type="TEST_SZO_BUTTON"]:!enabled {
+	color: #B9C5C5; /*SD Kaskad Main*/
+}
+QPushButton[type="WELL_BUTTON"] {
+	border: 1px solid #616969; /*SD Darken Grey*/
+	border-radius: 8px;
+	background: rgb(255, 220, 115);
+	color: #616969; /*SD Darken Grey*/
+	font-family: 'Arial';
+	font: normal 12px;
+	font-weight: 550;
+}
+QPushButton[type="WELL_BUTTON"]:hover {
+	border-color: #20B2AA; /*SD Kaskad Main*/
+	color: #20B2AA; /*SD Kaskad Main*/
+}
+QLabel[type = "NU_LABEL"] {
+	background: #D9E2E2; /*SD Very Light Grey*/
+	border: 0px;
+    border-radius: 4px;
+	font-family: 'Arial';
+	font-style: normal;
+	font-weight: 550;
+	font-size: 12px;
+	color: #0B736E; /*SD Data Color*/
+	qproperty-alignment: AlignCenter;
+}
+QPushButton[type="hornAckBtn"] {
+	background-color: transparent;
+	border: none;
+	outline: none;
+	padding: 5px;
+	image: url(pictures:simpleAlertHorn/disabledHorn.svg);
+}
+QPushButton[type="connIndicatorAsBtn"] {
+	background-color: transparent;
+	border: none;
+	outline: none;
+	padding: 5px;
+	image: url(pictures:ConnLost1.svg);
+}
+QPushButton[type="connIndicatorAsBtn"]:!enabled {
+	image: url(pictures:ConnLost1.svg);
+}
+QPushButton[type="connIndicatorAsBtn"]:on:!enabled {
+	image: url(pictures:ConnEstablished1.svg);
+}
+/* ==============================================================
+
+					^^^ ОСОБЫЕ ОБЪЕКТЫ ^^^ 
+					vvv ОБЩИЕ ОБЪЕКТЫ  vvv
+
+============================================================== */
+/* vvv Сбор дефолтных QT-виджетов по дизайн-проекту в figma... Пора! vvv */
+QLabel[type = "default"] {
+	border: none;
+	background: transparent;
+	color: #616969; /*SD Darken Grey*/
+	font-family: 'Arial';
+	font: normal 12px;
+	font-weight: 550;
+}
+QLabel[type = "default"]:!enabled {
+	color: #B9C5C5; /*SD Light Grey*/
+}
+QPushButton[type = "default"] {
+	border: 1px solid #9BA9A9; /*SD Light Grey*/
+	border-radius: 4px;
+	background: #FAFCFC; /*SD Almost White*/
+	color: #616969; /*SD Darken Grey*/
+	font-family: 'Arial';
+	font: normal 12px;
+	font-weight: 650;
+	padding-left: 7px;
+	padding-right: 7px;
+}
+QPushButton[type = "default"]:hover, QPushButton[type = "default"]:focus {
+	outline: none;
+	border-color: #20B2AA; /*SD Kaskad Main*/
+	color: #20B2AA; /*SD Kaskad Main*/
+}
+QPushButton[type = "default"]:!enabled {
+	border-color: #B9C5C5; /*SD Light Grey*/
+	background: #EBF0F0; /*SD Very Light Grey*/
+	color: #B9C5C5; /*SD Light Grey*/
+}
+QPushButton[type = "default"]:on {
+	background: #818C8C; /*SD Main Grey*/
+	border-color: #616969; /*SD Darken Grey*/
+	color: #FAFCFC; /*SD Almost White*/
+}
+QPushButton[type = "default"]:on:hover, QPushButton[type = "default"]:on:focus {
+	border-color: #20B2AA; /*SD Kaskad Main*/
+	color: #20B2AA; /*SD Kaskad Main*/
+}
+QPushButton[type = "default"]:on:!enabled {
+	border-color: #B9C5C5; /*SD Darken Grey*/
+	background: #9BA9A9; /*SD Middle Grey*/
+	color: #B9C5C5; /*SD Almost White*/
+}
+QLineEdit[type = "default"] {
+	border: 1px solid #9BA9A9; /*SD Light Grey*/
+	background: #FAFCFC; /*SD Almost White*/
+	border-radius: 4px;
+	qproperty-alignment: AlignLeft;
+	font-family: 'Arial';
+	font: normal 12px;
+	font-weight: 550;
+	color: #3F4646; /*SD Dark Grey*/
+	selection-background-color: #20B2AA; /*SD Kaskad Main*/
+	padding-left: 7px;
+	padding-right: 7px;
+}
+QLineEdit[type = "default"]:hover, QLineEdit[type = "default"]:focus {
+	border-color: #20B2AA; /*SD Kaskad Main*/
+	color: #20B2AA; /*SD Kaskad Main*/
+}
+QLineEdit[type = "default"]:!enabled {
+	background: #D9E2E2; /*SD Very Light Grey*/
+	color: #B9C5C5; /*SD Light Grey*/
+}
+QLineEdit[type = "default"][readOnly = "true"] {
+	border: none;
+	background: #D9E2E2; /*SD Very Light Grey*/
+	qproperty-alignment: AlignCenter;
+	color: #0B736E; /*SD Data Color*/
+}
+QLineEdit[type = "default"][readOnly = "true"]:hover, QLineEdit[type = "default"][readOnly = "true"]:focus {
+	color: #20B2AA; /*SD Kaskad Main*/
+}
+QLineEdit[type = "default"][readOnly = "true"]:!enabled {
+	color: #B9C5C5; /*SD Light Grey*/
+}
+/* ^^^ Сбор дефолтных QT-виджетов по дизайн-проекту в figma... Пора! ^^^ */
+QPushButton[type = "NU_BUTTONS"]
+{
+	border: 1px solid #B9C5C5; /*SD Light Grey*/
+	border-radius: 4px;
+	background: #FAFCFC; /*SD Almost White*/
+	color: #616969; /*SD Darken Grey*/
+	font-family: 'Arial';
+	font: normal 12px;
+	font-weight: 550;
+	padding-left: 7px;
+	padding-right: 7px;
+}
+QPushButton[type = "NU_BUTTONS"]:!enabled
+{
+	background: #EBF0F0; /*SD Very Light Grey*/
+	color: #B9C5C5; /*SD Light Grey*/
+}
+QPushButton[type = "NU_BUTTONS"]:hover
+{
+	border-color: #20B2AA; /*SD Kaskad Main*/
+	color: #20B2AA; /*SD Kaskad Main*/
+}
+QPushButton[type = "NU_BUTTONS"]:on,
+QPushButton[type = "NU_BUTTONS"]:on:!enabled
+{
+	background: #818C8C; /*SD Main Grey*/
+	border-color: #616969; /*SD Darken Grey*/
+	color: #000000; /* Black */
+}
+QPushButton[type = "NU_BUTTONS"]:on:hover
+{
+	color: #FAFCFC; /*SD Almost White*/
+}
+QLineEdit[type = "NU_TEXTFIELD"]
+{
+	background: #FAFCFC; /*SD Almost White*/
+	border: 1px solid #B9C5C5; /*SD Light Grey*/
+	border-radius: 4px;
+	qproperty-alignment: Right;
+	font-family: 'Arial';
+	font: normal 12px;
+	font-weight: 550;
+	color: #3F4646; /*SD Dark Grey*/
+	selection-background-color:: #20B2AA; /*SD Kaskad Main*/;
+}
+QLineEdit[type = "NU_TEXTFIELD"]:hover,
+QLineEdit[type = "NU_TEXTFIELD"]:focus
+{
+	border-color: #20B2AA; /*SD Kaskad Main*/
+	color: #20B2AA; /*SD Kaskad Main*/
+}
+QLineEdit[type = "NU_TEXTFIELD"]:!enabled,
+QLineEdit[type = "NU_TEXTFIELD"][readOnly = "true"]
+{
+	background: #D9E2E2; /*SD Very Light Grey*/
+	border: 0px;
+	border-radius: 4px;
+	qproperty-alignment: AlignCenter;
+	font-family: 'Arial';
+	font: normal 12px;
+	font-weight: 550;
+	color: #0B736E; /*SD Data Color*/
+}
+QLineEdit[type = "NU_TEXTFIELD"]:!enabled:hover,
+QLineEdit[type = "NU_TEXTFIELD"][readOnly = "true"]:hover
+{
+	color: #20B2AA; /*SD Kaskad Main*/
+}
+QLineEdit[type = "NU_TEXTFIELD_EDIT_DISABLED"]
+{
+	/*ВОЗМОЖНО ИЗЛИШЕН. УДАЛИТЬ ПРИ НЕОБХОДИМОСТИ*/
+	background: #D9E2E2; /*SD Very Light Grey*/
+	border: 0px;
+	border-radius: 4px;
+	qproperty-alignment: AlignCenter;
+	font-family: 'Arial';
+	font-style: normal;
+	font-weight: 550;
+	font-size: 11px;
+	line-height: 10px;
+	color: #000000; /*SD Data Color*/
+}
+QLineEdit[type = "NU_TEXTFIELD_DATE"]
+{
+	background: #EBF0F0;; /*SD Very Light Grey*/
+	border: 1px solid #B9C5C5;
+	border-radius: 4px;
+	qproperty-alignment: AlignCenter;
+	font-family: 'Arial';
+	font-style: normal;
+	font-weight: 400;
+	font-size: 12px;
+	line-height: 12px;
+	color: #616969;
+}
+QLineEdit[type = "NU_TEXTFIELD_AI"]
+{
+	background: #FFFFFF;
+	border: 0px;
+	border-radius: 4px;
+	qproperty-alignment: AlignCenter;
+	font-family: 'Arial';
+	font-style: normal;
+	font-weight: 550;
+	font-size: 11px;
+	line-height: 10px;
+	color: #0B736E; /*SD Data Color*/
+}
+QLineEdit[type = "NU_TEXTFIELD_VLV_BOT"]
+{
+	background: #FAFCFC; /*SD Very Light Grey*/
+	border: 1px solid #616969;
+	border-radius: 0px;
+	qproperty-alignment: AlignCenter;
+	font-family: 'Arial';
+	font-style: normal;
+	font-weight: 550;
+	font-size: 11px;
+	line-height: 10px;
+	color: #616969;
+}
+QLineEdit[type = "NU_TEXTFIELD_VLV_TOP"]
+{
+	background: #FAFCFC; /*SD Very Light Grey*/
+	border: 0px;
+	border-radius: 0px;
+	qproperty-alignment: AlignCenter;
+	font-family: 'Arial';
+	font-style: normal;
+	font-weight: 550;
+	font-size: 11px;
+	line-height: 10px;
+	color: #616969;
+}
+MultiLabeledParent[type = "NU_CHECKBOX"]
+{
+    spacing: 5px;
+	background: transparent;
+	font-family: 'Arial';
+	font: normal 12px;
+	font-weight: 550;
+	color: #616969; /*SD Darken Grey*/
+}
+MultiLabeledParent[type = "NU_CHECKBOX"] > QCheckBox::indicator
+{
+    width: 16px;
+    height: 16px;
+}
+MultiLabeledParent[type = "NU_CHECKBOX"] > QCheckBox::indicator:unchecked
+{
+    image: url(pictures:QT/checkbox.svg);
+}
+MultiLabeledParent[type = "NU_CHECKBOX"] > QCheckBox::indicator:unchecked:hover
+{
+    image: url(pictures:QT/checkbox-hover.svg);
+}
+MultiLabeledParent[type = "NU_CHECKBOX"] > QCheckBox::indicator:checked
+{
+    image: url(pictures:QT/checkbox-checked.svg);
+}
+MultiLabeledParent[type = "NU_CHECKBOX"] > QCheckBox::indicator:checked:hover
+{
+    image: url(pictures:QT/checkbox-checked-hover.svg);
+}
+QComboBox[type = "NU_COMBOBOX"]
+{
+	background: #FAFCFC; /*SD Almost White*/
+    border: 1px solid #B9C5C5; /*SD Light Grey*/
+    border-radius: 4px;
+	font-family: 'Arial';
+	font: normal 12px;
+	font-weight: 550;
+	color: #616969; /*SD Darken Grey*/
+}
+QComboBox[type = "NU_COMBOBOX"]:hover
+{
+	border-color: #20B2AA; /*SD Kaskad Main*/
+}
+QComboBox[type = "NU_COMBOBOX"]:on
+{
+	border-color: #20B2AA; /*SD Kaskad Main*/
+    border-bottom-left-radius: 0px;
+    border-bottom-right-radius: 0px;
+}
+QComboBox[type = "NU_COMBOBOX"] QAbstractItemView
+{
+	outline: none;
+    border: 1px solid #20B2AA; /*SD Main Grey*/
+	border-bottom-left-radius: 4px;
+    border-bottom-right-radius: 4px;
+	/* ID DOESN'T WORK, WHY?! */
+	selection-background-color: #20B2AA; /*SD Kaskad Main*/
+	/*selection-color: #0B736E; /*SD Data Color*/
+}
+
+QComboBox[type = "NU_COMBOBOX"]::drop-down
+{
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 15px;
+    border-left-width: 0px;
+    border-top-right-radius: 4px;
+    border-bottom-right-radius: 4px;
+}
+QComboBox[type = "NU_COMBOBOX"]::down-arrow
+{
+	image: url(pictures:QT/cb-down-arrow.svg);
+}
+QComboBox[type = "NU_COMBOBOX"]::down-arrow:hover
+{
+	image: url(pictures:QT/cb-down-arrow-hover.svg);
+}
+QSpinBox[type = "NU_SPINBOX"]
+{
+    background: #FAFCFC; /*SD Almost White*/
+	border-radius: 4px;
+	font-family: 'Arial';
+	font-style: normal;
+	font-weight: 550;
+	font-size: 11px;
+	line-height: 10px;
+	color: #616969; /*SD Darken Grey*/
+}
+QSpinBox[type = "NU_SPINBOX"]::up-button
+{
+    subcontrol-origin: border;
+    subcontrol-position: top right;	
+	width: 18px;
+    border-width: 0px;
+	border-radius: 4px;
+}
+QSpinBox[type = "NU_SPINBOX"]::up-arrow
+{
+    image: url(C:\Sybcom\Kaskad\Projects\0493_v0.1\pictures\spinbox_up_arrow.svg);
+	width: 12px;
+	height: 12px;
+}
+QSpinBox[type = "NU_SPINBOX"]::down-button
+{
+    subcontrol-origin: border;
+    subcontrol-position: bottom right;	
+	width: 18px;
+    border-width: 0px;
+	border-radius: 4px;
+}
+QSpinBox[type = "NU_SPINBOX"]::down-arrow
+{
+    image: url(C:\Sybcom\Kaskad\Projects\0493_v0.1\pictures\spinbox_down_arrow.png);
+	width: 12px;
+	height: 12px;
+}
+/*
+===============================================================
+
+					^^^ ОБЩИЕ ОБЪЕКТЫ ^^^
+			  vvv ВИДЖЕТ ВКЛАДОК НА ГЛАВНОЙ vvv
+					
+===============================================================
+*/
+QTabWidget[type = "NU_TAB"], QTabWidget[type = "NU_TAB"]::pane, QTabWidget[type = "NU_TAB"] > QTabBar
+{
+	border: 0px;
+	background: #818C8C; /*SD Main Grey*/ /*#B9C5C5; /*SD Light Grey*/
+}
+QTabWidget[type = "NU_TAB"] > QTabBar
+{
+	border: 0px;
+	background-color: #B9C5C5; /*SD Light Grey*/
+}
+QTabWidget[type = "NU_TAB"] > QTabBar::tab
+{
+	font-family: 'Arial';
+	font-style: normal;
+	font-weight: 700;
+	font-size: 12px;
+	line-height: 12px;
+	color: #3F4646; /*SD Dark Grey*/
+	background: #B9C5C5; 
+	border-right: 1px solid #818C8C; /*SD Main Grey*/
+	min-height: 24px;
+	padding-left: 5px;
+	padding-right: 5px;
+}
+QTabWidget[type = "NU_TAB"] > QTabBar::tab:selected,
+QTabWidget[type = "NU_TAB"] > QTabBar::tab:hover
+{
+	background: #D9E2E2; /*SD Very Light Grey*/
+	border-right: 1px solid #818C8C; /*SD Main Grey*/
+}
+QTabWidget[type = "NU_TAB"] > QTabBar::tab:first,
+QTabWidget[type = "NU_TAB"] > QTabBar::tab:first:selected
+{
+	/* IT WORKS!!! */
+	/* background: #B9C5C5; */
+	border-top-left-radius: 4px;
+    border-bottom-left-radius: 4px;
+}
+QTabWidget[type = "NU_TAB"] > QTabBar::tear
+{
+    image: url(QT/tab_tear.png);
+}
+QTabWidget[type = "NU_TAB"] > QTabBar::close-button
+{
+    image: url(pictures:QT/tab_close_btn.png);
+}
+QTabWidget[type = "NU_TAB"] > QTabBar::close-button:hover
+{
+    image: url(pictures:QT/tab_close_btn_hover.png);
+}
+QTabWidget[type = "NU_TAB"] > QTabBar QToolButton
+{
+	border-left: 2px solid #818C8C; /*SD Main Grey*/
+	border-radius: 4px;
+	background: #B9C5C5; /*SD Light Grey*/
+}
+QTabWidget[type = "NU_TAB"] > QTabBar QToolButton:pressed
+{
+	background: #D9E2E2; /*SD Very Light Grey*/
+}
+QTabWidget[type = "NU_TAB"] > QTabBar QToolButton::menu-indicator
+{
+    width: 0px;
+}
+QTabWidget[type = "NU_TAB"] > QTabBar QToolButton QMenu
+{
+	background: #B9C5C5; /*SD Light Grey*/
+	margin: 0px;
+}
+QTabWidget[type = "NU_TAB"] > QTabBar QToolButton QMenu::item
+{
+	padding: 7px 20px 7px 20px;
+	background: #B9C5C5; /*SD Light Grey*/
+	/*border: 1px solid #818C8C; /*SD Main Grey*/
+}
+QTabWidget[type = "NU_TAB"] > QTabBar QToolButton QMenu::item:selected
+{
+	background: #D9E2E2; /*SD Very Light Grey*/
+	/*border: 1px solid #818C8C; /*SD Main Grey*/
+}
+QPushButton#TAB_FAKE_BTN
+{
+	border: 0px;
+	border-radius: 4px;
+	background: #B9C5C5; /*SD Light Grey*/
+}
+/*
+===============================================================
+
+			^^^ ВИДЖЕТ ВКЛАДОК НА ГЛАВНОЙ ^^^
+				vvv ПАНЕЛЬ НАВИГАЦИИ vvv
+
+===============================================================
+*/
+QTreeView#Tree
+{
+	background: #D9E2E2;
+	border: none;
+	border-radius: 4px;
+	font-family: 'Arial';
+	font: normal 14px;
+	font-weight: 550;
+	color: #616969; /*SD Darken Grey*/
+}
+QTreeView#Tree::item:!enabled
+{
+	color: #B9C5C5; /*SD Light Grey*/
+}
+QTreeView#Tree::item:hover
+{
+	outline: none;
+	color: #20B2AA; /*SD Kaskad Main*/
+}
+QTreeView#Tree::item:selected:active
+{
+	background: #FF00FF;
+	outline: none;
+}
+/*
+===============================================================
+
+				^^^ ПАНЕЛЬ НАВИГАЦИИ ^^^
+
+===============================================================
+*/
+
+/*
+===============================================================
+
+					vvv Таблица УКЗС vvv
+
+===============================================================
+*/
+/*==============     QTableView     ==============*/
+QTableView[type = "NU_TABLE"] {
+  outline: none;
+  background: #FAFCFC;
+  border: none;
+  border-radius: 4px;
+  font-family: Arial, Helvetica, sans-serif;
+  font: normal 12px;
+  color: #616969;
+  gridline-color: #B9C5C5;
+}
+
+QTableView [type = "NU_TABLE"] QLineEdit  {
+  margin-left: -8px;
+  background: none;
+  border: transparent;
+  border-radius: 0;
+  border-bottom: 1 #B9C5C5;
+}
+
+QTableView[type = "NU_TABLE"] QLineEdit:hover {
+  background: none;
+  border: transparent;
+  border-radius: 0;
+}
+
+QTableView [type = "NU_TABLE"]::item {
+  margin-left: 10px;
+}
+
+QTableView [type = "NU_TABLE"] QHeaderView  {
+  background: #FAFCFC;
+  border-top-left-radius: 4px;
+  border-top-right-radius: 4px;
+  border-bottom: 1px solid #B9C5C5;
+}
+
+QTableView [type = "NU_TABLE"] QHeaderView::section {
+  font-family: Arial, Helvetica, sans-serif;
+  font-style: normal;
+  font-size: 12px;
+  background: #FAFCFC;
+  padding-top: 4;
+  padding-left: 10;
+  border-radius: 0;
+}
+
+QTableView [type = "NU_TABLE"] QHeaderView::section:hover {
+  /*background: #20B2AA;*/
+  color: #FAFCFC;
+  border-radius: 0;
+}
+
+QTableView [type = "NU_TABLE"] QHeaderView::section:first,
+QTableView QHeaderView::section:only-one {
+  border-top-left-radius: 4px;
+  background: #FAFCFC;
+}
+
+QTableView [type = "NU_TABLE"] QHeaderView::section:first:hover,
+QTableView [type = "NU_TABLE"] QHeaderView::section:only-one:hover {
+  /*background: #20B2AA;*/
+  color: #FAFCFC;
+}
+
+QTableView [type = "NU_TABLE"]::indicator {
+  height: 10;
+  width: 10;
+  background-color: #EBF0F0;
+  border: 1px solid #B9C5C5;
+  border-radius: 2px;
+}
+
+QTableView [type = "NU_TABLE"]::indicator:checked {
+  image: url(pictures:QT/checkbox-checked.svg);
+}
+
+QTableView [type = "NU_TABLE"]::indicator:disabled {
+  border: 1px solid #B9C5C5;
+  border-radius: 2px;
+  background-color: #EBF0F0;
+}
+
+QTableView [type = "NU_TABLE"]::indicator:checked:disabled {
+  image: url(pictures:QT/checkbox.svg);
+}
+
+/*
+===============================================================
+
+					^^^ Таблица УКЗС ^^^
+
+===============================================================
+*/
+
+/*
+===============================================================
+
+					vvv Сводка-календарь vvv
+
+===============================================================
+*/
+
+QCalendarWidget
+{
+	background: #FAFCFC; /*SD Almost White*/
+    border: 1px solid #B9C5C5; /*SD Light Grey*/
+    border-radius: 4px;
+	font-family: 'Arial';
+	font-style: normal;
+	font-weight: 550;
+	font-size: 11px;
+	line-height: 10px;
+	color: #3F4646; /*SD Darken Grey*/
+	/* IT DOESN'T WORK :( */
+	selection-background-color: #D9E2E2;
+	selection-color: #3F4646; /*SD Data Color*/
+	
+	
+}
+QCalendarWidget QToolButton {  color: #616969;  font: bold;  background-color: #D9E2E2;}
+QCalendarWidget QMenu {  color: #616969;  font: bold;  border: none;  background-color: #D9E2E2;  selection-background-color: #20B2AA;  selection-color: #FAFCFC;}
+QCalendarWidget QToolButton {  background: transparent;}
+QCalendarWidget QToolButton:hover {  color: #20B2AA;}
+QCalendarWidget QToolButton#qt_calendar_prevmonth {  qproperty-icon: none;  background-image: url(pictures:arrows_prev_active.svg);  background-position: center;  background-repeat: no-repeat;  background-clip: content-box;}
+QCalendarWidget QToolButton#qt_calendar_prevmonth:hover {  qproperty-icon: none;  background-image: url(pictures:arrows_prev_hover.svg);  background-position: center;  background-repeat: no-repeat;  background-clip: content-box;}
+QCalendarWidget QToolButton#qt_calendar_nextmonth {  qproperty-icon: none;  background-image: url(pictures:arrows_next_active.svg);  background-position: center;  background-repeat: no-repeat;  background-clip: content-box;}
+QCalendarWidget QToolButton#qt_calendar_nextmonth:hover {  qproperty-icon: none;  background-image: url(pictures:arrows_next_hover.svg);  background-position: center;  background-repeat: no-repeat;  background-clip: content-box;}
+QCalendarWidget QSpinBox {  width: 60px;  border: none;  border-radius: 0;  color: #616969;  font: bold;  background-color: #D9E2E2;  selection-background-color: #20B2AA;  selection-color: #FAFCFC;}
+QCalendarWidget QSpinBox:hover {  border: none;}/* header row */
+QCalendarWidget QWidget {  alternate-background-color: #FAFCFC;}/* normal days */
+QCalendarWidget QAbstractItemView:enabled {  outline: none;  font: bold;  color: #616969;  background-color: #EBF0F0;  selection-background-color: #20B2AA;  selection-color: #FAFCFC;}/* days in other months *//* navigation bar */
+QCalendarWidget QWidget#qt_calendar_navigationbar {  background-color: #D9E2E2;}
+QCalendarWidget QAbstractItemView:disabled {  color: #c5b9c3;}
+
+
+
+QDateTimeEdit {  border: 1px solid #B9C5C5;  border-radius: 4px;  padding: 0px 0px 0px 6px;  background: #FAFCFC;  font-family: Arial, Helvetica, sans-serif;  font: normal 12px;  color: #616969;  selection-color: #FAFCFC;  selection-background-color: #20B2AA;}QDateTimeEdit:hover {  border: 1px solid #20B2AA;}QDateTimeEdit:disabled {  border: 1px solid #B9C5C5;  border-radius: 4px;  background-color: #EBF0F0;  padding: 0px 0px 0px 6px;  font-family: Arial, Helvetica, sans-serif;  font: normal 12px;  color: #B9C5C5;}QDateTimeEdit::up-button {  width: 18px;  height: 12px;  image: url(pictures:arrow_drop_down_double_up_active.svg);}QDateTimeEdit::up-button:hover {  width: 18px;  height: 12px;  image: url(pictures:arrow_drop_down_double_up_hover.svg);}QDateTimeEdit::up-button:disabled {  width: 18px;  height: 12px;  image: url(pictures:arrow_drop_down_double_up_unactive.svg);}QDateTimeEdit::down-button {  width: 18px;  height: 12px;  image: url(pictures:arrow_drop_down_double_down_active.svg);}QDateTimeEdit::down-button:hover {  width: 18px;  height: 12px;  image: url(pictures:arrow_drop_down_double_down_hover.svg);}QDateTimeEdit::down-button:disabled {  width: 18px;  height: 12px;  image: url(pictures:arrow_drop_down_double_down_unactive.svg);}QDateTimeEdit::drop-down {  subcontrol-origin: padding;  subcontrol-position: center right;  width: 18px;  height: 24px;  border-top-right-radius: 4px;  border-bottom-right-radius: 4px;  image: url(pictures:arrow_drop_down_active.svg);}QDateTimeEdit::drop-down:hover {  image: url(pictures:arrow_drop_down_hover.svg);}QDateTimeEdit::drop-down:disabled {  image: url(pictures:arrow_drop_down_unactive.svg);}QDateTimeEdit QPushButton {  padding: 5;  margin-left: 6;  border: none;  qproperty-icon: none;  background-image: url(pictures:today.svg);  background-position: center;  background-repeat: no-repeat;}QDateTimeEdit QPushButton:hover {  border: none;  qproperty-icon: none;  background-image: url(pictures:today_hover.svg);}
+
+TrendQT
+{
+	border: 0px;
+	border-radius: 4px;
+}
+TrendQT QWidget
+{
+	border-radius: 4px;
+}
+TrendQT QSplitter
+{
+	border-radius: 4px;
+	background: #B9C5C5; /*SD Light Grey*/
+}
+QSplitter::handle:vertical
+{
+	height: 2px;
+}
+TrendQT QAbstractScrollArea
+{
+  background: transparent;
+  border-radius: 4px;
+}
+TrendQT TrendPlot
+{
+	background: #B9C5C5; /*SD Light Grey*/
+	qproperty-rubberBandLineColor: #3F4646; /*SD Dark Grey*/ /*#818C8C;*/
+	qproperty-rubberBandFillColor: rgba(97, 105, 105, 0.5);
+}
+TrendQT TrendTimeScale
+{
+	background: #B9C5C5; /*SD Light Grey*/
+	color: #3F4646;
+	border-bottom-right-radius: 4;
+	font-family: 'Arial';
+	font: normal 12px;
+	font-weight: 550;
+	color: #0B736E; /*SD Data Color*/
+}
+TrendQT TrendValueScale
+{
+	background: #B9C5C5; /*SD Light Grey*/
+	font-family: 'Arial';
+	font: normal 12px;
+	font-weight: 550;
+	color: #0B736E; /*SD Data Color*/
+}
+TrendQT TrendLegend {
+  font-family: Arial, Helvetica, sans-serif;
+  font: normal 12px;
+  background: #D9E2E2;
+  border-top-left-radius: 4;
+  border-top-right-radius: 4;
+}
+TrendQT QCheckBox::indicator {
+  height: 10;
+  width: 10;
+  margin-left: 1;
+  background-color: #EBF0F0;
+  border: 1px solid #B9C5C5;
+  border-radius: 2px;
+}
+TrendQT QCheckBox::indicator:hover {
+  border: 1px solid #20B2AA;
+}
+TrendQT QCheckBox::indicator:checked {
+  image: url(pictures:QT/checkbox-checked.svg);
+}
+TrendQT QCheckBox::indicator:disabled {
+  border: 1px solid #B9C5C5;
+  border-radius: 2px;
+  background-color: #EBF0F0;
+}
+TrendQT QCheckBox::indicator:checked:disabled {
+  image: url(pictures:QT/checkbox.svg);
+}
+
+QLineEdit[type = "NU_TEXTFIELD_M15"]
+{
+	background: #FAFCFC; /*SD Almost White*/
+	border: 1px solid #B9C5C5; /*SD Light Grey*/
+	border-radius: 4px;
+	qproperty-alignment: Right;
+	font-family: 'Arial';
+	font: normal 12px;
+	font-weight: 550;
+	color: #3F4646; /*SD Dark Grey*/
+	selection-background-color:: #20B2AA; /*SD Kaskad Main*/;
+}
+QLineEdit[type = "NU_TEXTFIELD_M15"]:hover,
+QLineEdit[type = "NU_TEXTFIELD_M15"]:focus
+{
+	border-color: #20B2AA; /*SD Kaskad Main*/
+	color: #20B2AA; /*SD Kaskad Main*/
+}
+QLineEdit[type = "NU_TEXTFIELD_M15"]:!enabled,
+QLineEdit[type = "NU_TEXTFIELD_M15"][readOnly = "true"]
+{
+	background: #D9E2E2; /*SD Very Light Grey*/
+	border: 0px;
+	border-radius: 4px;
+	qproperty-alignment: AlignCenter;
+	font-family: 'Arial';
+	font: normal 12px;
+	font-weight: 550;
+	color: #616969; /*SD Darken Grey*/
+}
+QLineEdit[type = "NU_TEXTFIELD_M15"]:!enabled:hover,
+QLineEdit[type = "NU_TEXTFIELD_M15"][readOnly = "true"]:hover
+{
+	color: #3F4646; /*SD Dark Grey*/
+}
+
+TrendQT[type = "AI/VLV_TREND"]
+{
+	border: 1px solid #616969; /*SD Darken Grey*/
+	border-radius: 4px;
+}
+TrendQT[type = "AI/VLV_TREND"] QWidget
+{
+	border-radius: 4px;
+}
+TrendQT[type = "AI/VLV_TREND"] TrendPlot
+{
+	border-radius: 4px;
+	background: #B9C5C5; /*SD Light Grey*/ /*#D9E2E2; /*SD Very Light Grey*/
+}
+
+/*==============     QScrollBar     ==============*/
+
+/*
+
+QScrollBar::vertical {
+  background: #D9E2E2;
+  width: 16px;
+  margin: 16px 0px 16px 0px;
+}
+
+QScrollBar::handle:vertical {
+  background: #B9C5C5;
+  min-height: 20px;
+  margin: 0px 7px 0px 7px;
+  border-radius: 1px;
+}
+
+QScrollBar::handle:vertical:hover {
+  background: #818C8C;
+  min-height: 20px;
+  margin: 0px 6px 0px 6px;
+  border-radius: 2px;
+}
+
+QScrollBar::add-line:vertical {
+  background: #D9E2E2;
+  height: 16px;
+  subcontrol-position: bottom;
+  subcontrol-origin: margin;
+}
+
+QScrollBar::sub-line:vertical {
+  background: #D9E2E2;
+  height: 16px;
+  border-top-right-radius: 4px;
+  subcontrol-position: top;
+  subcontrol-origin: margin;
+}
+
+QScrollBar::up-arrow:vertical {
+  image: url(pictures:scroll_bar_arrow_up_normal.svg);
+}
+
+QScrollBar::up-arrow:vertical:hover {
+  image: url(pictures:scroll_bar_arrow_up_hover.svg);
+}
+
+QScrollBar::down-arrow:vertical {
+  image: url(pictures:scroll_bar_arrow_down_normal.svg);
+}
+
+QScrollBar::down-arrow:vertical:hover {
+  image: url(pictures:scroll_bar_arrow_down_hover.svg);
+}
+
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {
+  background: none;
+}
+
+QScrollBar:horizontal {
+  background: #D9E2E2;
+  height: 16px;
+  margin: 0px 16px 0px 16px;
+}
+
+QScrollBar::handle:horizontal {
+  background: #B9C5C5;
+  min-width: 20px;
+  margin: 7px 0px 7px 0px;
+  border-radius: 1px;
+}
+
+QScrollBar::handle:horizontal:hover {
+  background: #818C8C;
+  min-width: 20px;
+  margin: 6px 0px 6px 0px;
+  border-radius: 2px;
+}
+
+QScrollBar::add-line:horizontal {
+  background: #D9E2E2;
+  width: 16px;
+  subcontrol-position: right;
+  subcontrol-origin: margin;
+}
+
+QScrollBar::sub-line:horizontal {
+  background: #D9E2E2;
+  width: 16px;
+  border-bottom-left-radius: 4px;
+  subcontrol-position: left;
+  subcontrol-origin: margin;
+}
+
+QScrollBar::left-arrow:horizontal {
+  image: url(pictures:scroll_bar_arrow_left_normal.svg);
+}
+
+QScrollBar::left-arrow:horizontal:hover {
+  image: url(pictures:scroll_bar_arrow_left_hover.svg);
+}
+
+QScrollBar::right-arrow:horizontal {
+  image: url(pictures:scroll_bar_arrow_right_normal.svg);
+}
+
+QScrollBar::right-arrow:horizontal:hover {
+  image: url(pictures:scroll_bar_arrow_right_hover.svg);
+}
+
+QScrollBar::add-page:horizontal,
+QScrollBar::sub-page:horizontal {
+  background: none;
+}
+
+QAbstractScrollArea::corner {
+  background: #D9E2E2;
+  border-bottom-right-radius: 4px;
+}
+
+*/

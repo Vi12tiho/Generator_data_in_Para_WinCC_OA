@@ -1,0 +1,1454 @@
+{
+"DP": {
+    "FIRST": {
+        "dpType": "TEST_JSON_GEN2",
+        "_common": {
+            "Description": "Описание для FIRST",
+            "Alias": "Псевдоним для FIRST"
+        },
+        "FIRST.BIT32": {
+            "dpElementType": 24,
+            "_original": {
+                "value": 1
+            },
+            "_common": {
+                "Description": "DPEL_BIT32",
+                "Alias": "abbr first_bit32",
+                "Unit": "fs",
+                "Format": "%32d"
+            },
+            "_distrib": {
+                "_driver": 4
+            },
+            "_address": {
+                "_active": 1,
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_reference": "M.4.16.1452",
+                "_direction": 1,
+                "_datatype": 562,
+                "_lowlevel": 0,
+                "_subindex": 15
+            },
+            "_archive": {
+                "_archive": 1,
+                "_type": 45,
+                ".1._class": "_NGA_G_EVENT",
+                ".1._type": 15,
+                ".2._class": "_NGA_G_Group1",
+                ".2._type": 3,
+                ".2._std_type": 0,
+                ".2._std_time": 0.0,
+                ".2._std_tol": 1
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 59,
+                "_min_prio": 15,
+                "_panel": "test.xml",
+                "_panel_param": [
+                    "123"
+                ],
+                "_help": [
+                    "alarm"
+                ],
+                "_class": "warning.",
+                "_force_filter_active": 0,
+                "_text0": [
+                    "текст выкл 0"
+                ],
+                "_text1": [
+                    "текст вкл 1"
+                ],
+                "_both_ack": 0,
+                "_pair_ack": 0,
+                "_came_ack": 0,
+                "_non_ack": 0,
+                "_ack_deletes": 0
+            }
+        },
+        "FIRST.BIT64": {
+            "dpElementType": 50,
+            "_original": {
+                "value": 2
+            },
+            "_common": {
+                "Description": "DPEL_BIT64",
+                "Alias": "abbr first_bit64",
+                "Unit": "qwe",
+                "Format": "%64d"
+            },
+            "_distrib": {
+                "_driver": 4
+            },
+            "_address": {
+                "_active": 1,
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_reference": "M.4.3.1111",
+                "_direction": 8,
+                "_datatype": 574,
+                "_lowlevel": 0,
+                "_subindex": 27
+            },
+            "_archive": {
+                "_archive": 1,
+                "_type": 45,
+                ".1._class": "_NGA_G_EVENT",
+                ".1._type": 3,
+                ".1._std_type": 1,
+                ".1._std_time": 54.013,
+                ".1._std_tol": 0
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 59,
+                "_min_prio": 10,
+                "_class": "warning.",
+                "_prio_pattern": "1",
+                "_abbr_pattern": "Toje aga",
+                "_force_filter_active": 0,
+                "_text0": [
+                    "текст выкл 0"
+                ],
+                "_text1": [
+                    "текст вкл 1"
+                ],
+                "_ack_has_prio": 1,
+                "_order": 0,
+                "_both_ack": 1,
+                "_pair_ack": 1,
+                "_came_ack": 1,
+                "_non_ack": 1,
+                "_ack_deletes": 1,
+                "_dp_pattern": "*"
+            }
+        },
+        "FIRST.BLOB": {
+            "dpElementType": 46,
+            "_original": {
+                "value": 12
+            },
+            "_common": {
+                "Description": "DPEL_BLOB",
+                "Alias": "abbr first_blob",
+                "Unit": "wer",
+                "Format": "%2d"
+            },
+            "_distrib": {
+                "_driver": 4
+            },
+            "_address": {
+                "_active": 1,
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_reference": "M.4.3.6453",
+                "_direction": 4,
+                "_datatype": 570,
+                "_lowlevel": 1,
+                "_poll_group": "G1"
+            },
+            "_archive": {
+                "_archive": 1,
+                "_type": 45,
+                ".1._class": "_NGA_G_Group1",
+                ".1._type": 3,
+                ".1._std_type": 8,
+                ".1._std_time": 43.023,
+                ".1._std_tol": 15
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 59,
+                "_class": "warning.",
+                "_prio_pattern": "2",
+                "_abbr_pattern": "Toje ne aga",
+                "_filter_threshold": 5,
+                "_force_filter_active": 0,
+                "_text0": [
+                    "текст выкл 0"
+                ],
+                "_text1": [
+                    "текст вкл 1"
+                ],
+                "_ack_has_prio": 1,
+                "_order": 1,
+                "_both_ack": 0,
+                "_pair_ack": 1,
+                "_came_ack": 0,
+                "_non_ack": 1,
+                "_ack_deletes": 0,
+                "_dp_list": [
+                    "System1:FIRST_TEMP.BLOB."
+                ]
+            }
+        },
+        "FIRST.BOOL": {
+            "dpElementType": 23,
+            "_original": {
+                "value": 1
+            },
+            "_common": {
+                "Description": "DPEL_BOOL",
+                "Alias": "abbr first_bool",
+                "Unit": "ert",
+                "Format": "%0d"
+            },
+            "_distrib": {
+                "_driver": 4
+            },
+            "_address": {
+                "_active": 1,
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_reference": "M.4.15.4444",
+                "_direction": 2,
+                "_datatype": 567,
+                "_lowlevel": 1,
+                "_subindex": 5
+            },
+            "_archive": {
+                "_archive": 1,
+                "_type": 45,
+                ".1._class": "_NGA_G_EVENT",
+                ".1._type": 3,
+                ".1._std_type": 2,
+                ".1._std_time": 2.001,
+                ".1._std_tol": 3,
+                ".2._class": "_NGA_G_Group1",
+                ".2._type": 3,
+                ".2._std_type": 3,
+                ".2._std_time": 4.003,
+                ".2._std_tol": 5
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 12,
+                "_multi_instance": 0,
+                "_class": "warning.",
+                "_ok_range": 1,
+                "_orig_hdl": 1,
+                "_impulse": 0,
+                "_text0": [
+                    "текст выкл 0"
+                ],
+                "_text1": [
+                    "текст вкл 1"
+                ]
+            }
+        },
+        "FIRST.CHAR": {
+            "dpElementType": 19,
+            "_original": {
+                "value": "w"
+            },
+            "_common": {
+                "Description": "DPEL_CHAR",
+                "Alias": "abbr first_char",
+                "Unit": "sdf",
+                "Format": "%1d"
+            },
+            "_distrib": {
+                "_driver": 4
+            },
+            "_address": {
+                "_active": 1,
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_reference": "M.4.3.3333",
+                "_direction": 7,
+                "_datatype": 565,
+                "_lowlevel": 0,
+                "_subindex": 9,
+                "_poll_group": "G1"
+            },
+            "_archive": {
+                "_archive": 1,
+                "_type": 45,
+                ".1._class": "_NGA_G_EVENT",
+                ".1._type": 3,
+                ".1._std_type": 4,
+                ".1._std_time": 0.0,
+                ".1._std_tol": 0
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 59,
+                "_class": "warning.",
+                "_force_filter_active": 0,
+                "_text0": [
+                    "текст выкл 0"
+                ],
+                "_text1": [
+                    "текст вкл 1"
+                ],
+                "_ack_has_prio": 0,
+                "_order": 2,
+                "_both_ack": 1,
+                "_pair_ack": 0,
+                "_came_ack": 1,
+                "_non_ack": 0,
+                "_ack_deletes": 1,
+                "_dp_pattern": "*"
+            }
+        },
+        "FIRST.DPID": {
+            "dpElementType": 27,
+            "_original": {
+                "value": "FIRST_TEMP.DPID"
+            },
+            "_common": {
+                "Description": "DPEL_DPID",
+                "Alias": "abbr first_dpid",
+                "Unit": "wqe",
+                "Format": "%0d"
+            },
+            "_archive": {
+                "_archive": 1,
+                "_type": 45,
+                ".1._class": "_NGA_G_EVENT",
+                ".1._type": 15
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 59,
+                "_class": "warning.",
+                "_filter_threshold": 15,
+                "_force_filter_active": 0,
+                "_text0": [
+                    "текст выкл 0"
+                ],
+                "_text1": [
+                    "текст вкл 1"
+                ],
+                "_ack_has_prio": 0,
+                "_order": 3,
+                "_both_ack": 0,
+                "_pair_ack": 0,
+                "_came_ack": 0,
+                "_non_ack": 0,
+                "_ack_deletes": 0,
+                "_dp_pattern": "*"
+            }
+        },
+        "FIRST.FLOAT": {
+            "dpElementType": 22,
+            "_original": {
+                "value": "1.230e+02"
+            },
+            "_common": {
+                "Description": "DPEL_FLOAT",
+                "Alias": "abbr first_float",
+                "Unit": "ytr",
+                "Format": "%15d"
+            },
+            "_distrib": {
+                "_driver": 4
+            },
+            "_address": {
+                "_active": 1,
+                "_type": 16,
+                "_drv_ident": "MODBUS",
+                "_reference": "M.4.4.9999",
+                "_direction": 4,
+                "_datatype": 566,
+                "_lowlevel": 1,
+                "_subindex": 8,
+                "_poll_group": "G1"
+            },
+            "_archive": {
+                "_archive": 1,
+                "_type": 45,
+                ".1._class": "_NGA_G_EVENT",
+                ".1._type": 3,
+                ".1._std_type": 5,
+                ".1._std_time": 8.007,
+                ".1._std_tol": 0,
+                ".2._class": "_NGA_G_Group1",
+                ".2._type": 3,
+                ".2._std_type": 6,
+                ".2._std_time": 10.009,
+                ".2._std_tol": 0
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_num_ranges": 2,
+                "_multi_instance": 0,
+                "_discrete_states": 0,
+                ".1._class": "warning.",
+                ".1._type": 4,
+                ".1._text": [
+                    "текст устн 1"
+                ],
+                ".1._went_text": [
+                    "текст снят 1"
+                ],
+                ".1._u_incl": 1,
+                ".1._u_limit": 15.0,
+                ".1._l_limit": -1.7976931348623157e+308,
+                ".1._hyst_type": 1,
+                ".1._u_hyst_limit": 14.99,
+                ".2._class": "",
+                ".2._type": 4,
+                ".2._text": [
+                    "текст устн 2"
+                ],
+                ".2._went_text": [
+                    "текст снят 2"
+                ],
+                ".2._l_incl": 0,
+                ".2._u_limit": 1.7976931348623157e+308,
+                ".2._l_limit": 15.0,
+                ".2._hyst_type": 1,
+                ".2._l_hyst_limit": 16.0,
+                "_orig_hdl": 0,
+                "_impulse": 0
+            }
+        },
+        "FIRST.INT": {
+            "dpElementType": 21,
+            "_original": {
+                "value": 42
+            },
+            "_common": {
+                "Description": "DPEL_INT",
+                "Alias": "abbr first_int",
+                "Unit": "xcv",
+                "Format": "%15d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_num_ranges": 3,
+                "_multi_instance": 0,
+                "_discrete_states": 0,
+                ".1._class": "warning.",
+                ".1._type": 4,
+                ".1._text": [
+                    "текст устн 1"
+                ],
+                ".1._went_text": [
+                    "текст снят 1"
+                ],
+                ".1._u_incl": 0,
+                ".1._u_limit": 20,
+                ".1._l_limit": -2147483648,
+                ".1._hyst_type": 1,
+                ".1._u_hyst_limit": 18,
+                ".2._class": "",
+                ".2._type": 4,
+                ".2._text": [
+                    "текст устн 2"
+                ],
+                ".2._went_text": [
+                    "текст снят 2"
+                ],
+                ".2._u_incl": 1,
+                ".2._l_incl": 1,
+                ".2._u_limit": 30,
+                ".2._l_limit": 20,
+                ".2._hyst_type": 1,
+                ".2._u_hyst_limit": 22,
+                ".2._l_hyst_limit": 29,
+                ".3._class": "alert.",
+                ".3._type": 4,
+                ".3._text": [
+                    "текст устн 3"
+                ],
+                ".3._went_text": [
+                    "текст снят 3"
+                ],
+                ".3._l_incl": 0,
+                ".3._u_limit": 2147483647,
+                ".3._l_limit": 30,
+                ".3._hyst_type": 1,
+                ".3._l_hyst_limit": 33,
+                "_orig_hdl": 1,
+                "_impulse": 0
+            }
+        },
+        "FIRST.LANGSTRING": {
+            "dpElementType": 42,
+            "_original": {
+                "value": "asdvczываф"
+            },
+            "_common": {
+                "Description": "DPEL_LANGSTRING",
+                "Alias": "abbr first_langstring",
+                "Unit": "poi",
+                "Format": "%0d"
+            },
+            "_archive": {
+                "_archive": 1,
+                "_type": 45,
+                ".1._class": "_NGA_G_EVENT",
+                ".1._type": 3,
+                ".1._std_type": 0,
+                ".1._std_time": 0.0,
+                ".1._std_tol": 3,
+                ".2._class": "_NGA_G_Group1",
+                ".2._type": 3,
+                ".2._std_type": 1,
+                ".2._std_time": 1.002,
+                ".2._std_tol": 0
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 59,
+                "_class": "warning.",
+                "_force_filter_active": 0,
+                "_text0": [
+                    "текст выкл 0"
+                ],
+                "_text1": [
+                    "текст вкл 1"
+                ],
+                "_ack_has_prio": 1,
+                "_order": 0,
+                "_both_ack": 0,
+                "_pair_ack": 0,
+                "_came_ack": 0,
+                "_non_ack": 0,
+                "_ack_deletes": 0,
+                "_dp_pattern": "*"
+            }
+        },
+        "FIRST.LONG": {
+            "dpElementType": 54,
+            "_original": {
+                "value": 5467
+            },
+            "_common": {
+                "Description": "DPEL_LONG",
+                "Alias": "abbr first_long",
+                "Unit": "poi",
+                "Format": "%20d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_num_ranges": 3,
+                "_multi_instance": 0,
+                "_discrete_states": 0,
+                ".1._class": "warning.",
+                ".1._type": 4,
+                ".1._text": [
+                    "текст устн 1"
+                ],
+                ".1._went_text": [
+                    "текст снят 1"
+                ],
+                ".1._u_incl": 1,
+                ".1._u_limit": 5,
+                ".1._l_limit": -9223372036854775808,
+                ".1._hyst_type": 0,
+                ".2._class": "alert.",
+                ".2._type": 4,
+                ".2._text": [
+                    "текст устн 2"
+                ],
+                ".2._went_text": [
+                    "текст снят 2"
+                ],
+                ".2._u_incl": 0,
+                ".2._l_incl": 0,
+                ".2._u_limit": 7,
+                ".2._l_limit": 5,
+                ".2._hyst_type": 0,
+                ".3._class": "",
+                ".3._type": 4,
+                ".3._text": [
+                    "текст устн 3"
+                ],
+                ".3._went_text": [
+                    "текст снят 3"
+                ],
+                ".3._l_incl": 1,
+                ".3._u_limit": 9223372036854775807,
+                ".3._l_limit": 7,
+                ".3._hyst_type": 1,
+                ".3._l_hyst_limit": 8,
+                "_orig_hdl": 1,
+                "_impulse": 0
+            }
+        },
+        "FIRST.STRING": {
+            "dpElementType": 25,
+            "_original": {
+                "value": "str"
+            },
+            "_common": {
+                "Description": "DPEL_STRING",
+                "Alias": "abbr first_string",
+                "Unit": "vbn",
+                "Format": "%0d"
+            },
+            "_archive": {
+                "_archive": 1,
+                "_type": 45,
+                ".1._class": "_NGA_G_EVENT",
+                ".1._type": 3,
+                ".1._std_type": 4,
+                ".1._std_time": 0.0,
+                ".1._std_tol": 0
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 59,
+                "_class": "warning.",
+                "_force_filter_active": 0,
+                "_text0": [
+                    "текст выкл 0"
+                ],
+                "_text1": [
+                    "текст вкл 1"
+                ],
+                "_both_ack": 0,
+                "_pair_ack": 0,
+                "_came_ack": 0,
+                "_non_ack": 0,
+                "_ack_deletes": 0,
+                "_dp_pattern": "*"
+            }
+        },
+        "FIRST.STRUCT": {
+            "dpElementType": 1,
+            "_common": {
+                "Description": "DPEL_STRUCT",
+                "Alias": "abbr first_struct",
+                "Format": "%0d"
+            },
+            "_archive": {
+                "_archive": 1,
+                "_type": 45,
+                ".1._class": "_NGA_G_EVENT",
+                ".1._type": 3,
+                ".1._std_type": 3,
+                ".1._std_time": 2.001,
+                ".1._std_tol": 3
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 59,
+                "_class": "warning.",
+                "_force_filter_active": 0,
+                "_text0": [
+                    "текст выкл 0"
+                ],
+                "_text1": [
+                    "текст вкл 1"
+                ],
+                "_both_ack": 0,
+                "_pair_ack": 0,
+                "_came_ack": 0,
+                "_non_ack": 0,
+                "_ack_deletes": 0,
+                "_dp_pattern": "*"
+            }
+        },
+        "FIRST.TIME": {
+            "dpElementType": 26,
+            "_original": {
+                "value": "1970.01.01 07:00:00.000"
+            },
+            "_common": {
+                "Description": "DPEL_TIME",
+                "Alias": "abbr first_time",
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 59,
+                "_class": "warning.",
+                "_force_filter_active": 0,
+                "_text0": [
+                    "текст выкл 0"
+                ],
+                "_text1": [
+                    "текст вкл 1"
+                ],
+                "_both_ack": 1,
+                "_pair_ack": 1,
+                "_came_ack": 1,
+                "_non_ack": 1,
+                "_ack_deletes": 1,
+                "_dp_pattern": "*"
+            }
+        },
+        "FIRST.UINT": {
+            "dpElementType": 20,
+            "_original": {
+                "value": 123456785
+            },
+            "_common": {
+                "Description": "DPEL_UINT",
+                "Alias": "abbr first_uint",
+                "Unit": "qwerw",
+                "Format": "%10d"
+            },
+            "_archive": {
+                "_archive": 1,
+                "_type": 45,
+                ".1._class": "_NGA_G_EVENT",
+                ".1._type": 3,
+                ".1._std_type": 2,
+                ".1._std_time": 5.003,
+                ".1._std_tol": 7,
+                ".2._class": "_NGA_G_Group1",
+                ".2._type": 3,
+                ".2._std_type": 3,
+                ".2._std_time": 9.008,
+                ".2._std_tol": 1
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_num_ranges": 2,
+                "_multi_instance": 0,
+                "_discrete_states": 0,
+                ".1._class": "warning.",
+                ".1._type": 4,
+                ".1._text": [
+                    "текст устн 1"
+                ],
+                ".1._went_text": [
+                    "текст снят 1"
+                ],
+                ".1._u_incl": 1,
+                ".1._u_limit": 20,
+                ".1._l_limit": 0,
+                ".1._hyst_type": 0,
+                ".2._class": "",
+                ".2._type": 4,
+                ".2._text": [
+                    "текст устн 2"
+                ],
+                ".2._went_text": [
+                    "текст снят 2"
+                ],
+                ".2._l_incl": 0,
+                ".2._u_limit": 4294967295,
+                ".2._l_limit": 20,
+                ".2._hyst_type": 0,
+                "_orig_hdl": 1,
+                "_impulse": 0
+            }
+        },
+        "FIRST.ULONG": {
+            "dpElementType": 58,
+            "_original": {
+                "value": 654321456
+            },
+            "_common": {
+                "Description": "DPEL_ULONG",
+                "Alias": "abbr first_ulong",
+                "Unit": "asdxz",
+                "Format": "%20d"
+            },
+            "_archive": {
+                "_archive": 1,
+                "_type": 45,
+                ".1._class": "_NGA_G_EVENT",
+                ".1._type": 3,
+                ".1._std_type": 5,
+                ".1._std_time": 7.001,
+                ".1._std_tol": 0,
+                ".2._class": "_NGA_G_Group1",
+                ".2._type": 3,
+                ".2._std_type": 6,
+                ".2._std_time": 5.006,
+                ".2._std_tol": 0
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_num_ranges": 3,
+                "_multi_instance": 0,
+                "_discrete_states": 0,
+                ".1._class": "warning.",
+                ".1._type": 4,
+                ".1._text": [
+                    "текст устн 1"
+                ],
+                ".1._went_text": [
+                    "текст снят 1"
+                ],
+                ".1._u_incl": 0,
+                ".1._u_limit": 10,
+                ".1._l_limit": 0,
+                ".1._hyst_type": 1,
+                ".1._u_hyst_limit": 9,
+                ".2._class": "",
+                ".2._type": 4,
+                ".2._text": [
+                    "текст устн 2"
+                ],
+                ".2._went_text": [
+                    "текст снят 2"
+                ],
+                ".2._u_incl": 1,
+                ".2._l_incl": 1,
+                ".2._u_limit": 20,
+                ".2._l_limit": 10,
+                ".2._hyst_type": 1,
+                ".2._u_hyst_limit": 11,
+                ".2._l_hyst_limit": 18,
+                ".3._class": "alert.",
+                ".3._type": 4,
+                ".3._text": [
+                    "текст устн 3"
+                ],
+                ".3._went_text": [
+                    "текст снят 3"
+                ],
+                ".3._l_incl": 0,
+                ".3._u_limit": 18446744073709551615,
+                ".3._l_limit": 20,
+                ".3._hyst_type": 0,
+                "_orig_hdl": 1,
+                "_impulse": 0
+            }
+        }
+    },
+    "SECOND": {
+        "dpType": "TEST_JSON_GEN2",
+        "_common": {
+            "Description": "Описание для SECOND",
+            "Alias": "Псевдоним для SECOND"
+        },
+        "SECOND.BIT32": {
+            "dpElementType": 24,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_num_ranges": 3,
+                "_discrete_states": 1,
+                ".1._class": "",
+                ".1._match": "*",
+                ".1._neg": 0,
+                ".1._type": 5,
+                ".1._text": [
+                    "текст устн 1"
+                ],
+                ".1._went_text": [
+                    "текст снят 1"
+                ],
+                ".1._status64_match": "",
+                ".2._class": "warning.",
+                ".2._match": "1",
+                ".2._neg": 1,
+                ".2._type": 5,
+                ".2._text": [
+                    "текст устн 2"
+                ],
+                ".2._went_text": [
+                    "текст снят 2"
+                ],
+                ".2._status64_match": "",
+                ".3._class": "alert.",
+                ".3._match": "11",
+                ".3._neg": 0,
+                ".3._type": 5,
+                ".3._text": [
+                    "текст устн 3"
+                ],
+                ".3._went_text": [
+                    "текст снят 3"
+                ],
+                ".3._status64_match": "",
+                "_orig_hdl": 1,
+                "_impulse": 1
+            }
+        },
+        "SECOND.BIT64": {
+            "dpElementType": 50,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_num_ranges": 2,
+                "_discrete_states": 1,
+                ".1._class": "",
+                ".1._match": "*",
+                ".1._neg": 0,
+                ".1._type": 5,
+                ".1._text": [
+                    "текст устн 1"
+                ],
+                ".1._went_text": [
+                    "текст снят 1"
+                ],
+                ".1._status64_match": "",
+                ".1._status64_pattern": 524290,
+                ".2._class": "warning.",
+                ".2._match": "15",
+                ".2._neg": 0,
+                ".2._type": 5,
+                ".2._text": [
+                    "текст устн 2"
+                ],
+                ".2._went_text": [
+                    "текст снят 2"
+                ],
+                ".2._status64_match": "",
+                ".2._status64_pattern": 524290,
+                "_orig_hdl": 1,
+                "_impulse": 1
+            }
+        },
+        "SECOND.BLOB": {
+            "dpElementType": 46,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "SECOND.BOOL": {
+            "dpElementType": 23,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_discrete_states": 1,
+                "_orig_hdl": 1,
+                "_impulse": 1,
+                ".1._class": "",
+                ".1._match": "*",
+                ".1._went_text": [
+                    "текст снят 0"
+                ],
+                ".1._text": [
+                    "текст устн 0"
+                ],
+                ".1._type": 5,
+                ".1._status64_pattern": 524290,
+                ".2._class": "warning.",
+                ".2._match": "1",
+                ".2._went_text": [
+                    "текст снят 1"
+                ],
+                ".2._text": [
+                    "текст устн 1"
+                ],
+                ".2._type": 5,
+                ".2._status64_pattern": 524290,
+                ".2._status64_match": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            }
+        },
+        "SECOND.CHAR": {
+            "dpElementType": 19,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "SECOND.DPID": {
+            "dpElementType": 27,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "SECOND.FLOAT": {
+            "dpElementType": 22,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "SECOND.INT": {
+            "dpElementType": 21,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_num_ranges": 2,
+                "_discrete_states": 1,
+                ".1._class": "",
+                ".1._match": "*",
+                ".1._neg": 0,
+                ".1._type": 5,
+                ".1._text": [
+                    "текст устн 1"
+                ],
+                ".1._went_text": [
+                    "текст снят 1"
+                ],
+                ".1._status64_match": "",
+                ".2._class": "warning.",
+                ".2._match": "15",
+                ".2._neg": 0,
+                ".2._type": 5,
+                ".2._text": [
+                    "текст устн 2"
+                ],
+                ".2._went_text": [
+                    "текст снят 2"
+                ],
+                ".2._status64_match": "",
+                "_orig_hdl": 1,
+                "_impulse": 1
+            }
+        },
+        "SECOND.LANGSTRING": {
+            "dpElementType": 42,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "SECOND.LONG": {
+            "dpElementType": 54,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_num_ranges": 3,
+                "_discrete_states": 1,
+                ".1._class": "",
+                ".1._match": "*",
+                ".1._neg": 0,
+                ".1._type": 5,
+                ".1._text": [
+                    "текст устн 1"
+                ],
+                ".1._went_text": [
+                    "текст снят 1"
+                ],
+                ".1._status64_match": "",
+                ".2._class": "warning.",
+                ".2._match": "10",
+                ".2._neg": 0,
+                ".2._type": 5,
+                ".2._text": [
+                    "текст устн 2"
+                ],
+                ".2._went_text": [
+                    "текст снят 2"
+                ],
+                ".2._status64_match": "",
+                ".3._class": "alert.",
+                ".3._match": "100",
+                ".3._neg": 1,
+                ".3._type": 5,
+                ".3._text": [
+                    "текст устн 3"
+                ],
+                ".3._went_text": [
+                    "текст снят 3"
+                ],
+                ".3._status64_match": "",
+                "_orig_hdl": 1,
+                "_impulse": 1
+            }
+        },
+        "SECOND.STRING": {
+            "dpElementType": 25,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "SECOND.STRUCT": {
+            "dpElementType": 1,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "SECOND.TIME": {
+            "dpElementType": 26,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "SECOND.UINT": {
+            "dpElementType": 20,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_num_ranges": 2,
+                "_discrete_states": 1,
+                ".1._class": "",
+                ".1._match": "*",
+                ".1._neg": 0,
+                ".1._type": 5,
+                ".1._text": [
+                    "текст устн 1"
+                ],
+                ".1._went_text": [
+                    "текст снят 1"
+                ],
+                ".1._status64_match": "",
+                ".1._status64_pattern": 524290,
+                ".2._class": "warning.",
+                ".2._match": "15",
+                ".2._neg": 0,
+                ".2._type": 5,
+                ".2._text": [
+                    "текст устн 2"
+                ],
+                ".2._went_text": [
+                    "текст снят 2"
+                ],
+                ".2._status64_match": "",
+                ".2._status64_pattern": 524290,
+                "_orig_hdl": 1,
+                "_impulse": 0
+            }
+        },
+        "SECOND.ULONG": {
+            "dpElementType": 58,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_num_ranges": 2,
+                "_discrete_states": 1,
+                ".1._class": "",
+                ".1._match": "*",
+                ".1._neg": 0,
+                ".1._type": 5,
+                ".1._text": [
+                    "текст устн 1"
+                ],
+                ".1._went_text": [
+                    "текст снят 1"
+                ],
+                ".1._status64_match": "",
+                ".1._status64_pattern": 524290,
+                ".2._class": "warning.",
+                ".2._match": "15",
+                ".2._neg": 0,
+                ".2._type": 5,
+                ".2._text": [
+                    "текст устн 2"
+                ],
+                ".2._went_text": [
+                    "текст снят 2"
+                ],
+                ".2._status64_match": "",
+                ".2._status64_pattern": 524290,
+                "_orig_hdl": 1,
+                "_impulse": 0
+            }
+        }
+    },
+    "THIRD": {
+        "dpType": "TEST_JSON_GEN2",
+        "_common": {
+            "Description": "Описание для THIRD",
+            "Alias": "Псевдоним для THIRD"
+        },
+        "THIRD.BIT32": {
+            "dpElementType": 24,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_multi_instance": 1,
+                "_num_ranges": 3,
+                ".1._class": "",
+                ".1._match": "*",
+                ".1._type": 5,
+                ".1._text": [
+                    "Норма устн."
+                ],
+                ".1._went_text": [
+                    "Норма снят"
+                ],
+                ".2._class": "warning.",
+                ".2._match": "2",
+                ".2._type": 5,
+                ".2._text": [
+                    "Отклон.устн."
+                ],
+                ".2._went_text": [
+                    "Отклон.снят"
+                ],
+                ".3._class": "alert.",
+                ".3._match": "3",
+                ".3._type": 5,
+                ".3._text": [
+                    "у3"
+                ],
+                ".3._went_text": [
+                    "с3"
+                ]
+            }
+        },
+        "THIRD.BIT64": {
+            "dpElementType": 50,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_multi_instance": 1,
+                "_num_ranges": 2,
+                ".1._class": "",
+                ".1._match": "*",
+                ".1._type": 5,
+                ".1._text": [
+                    "Норма устн."
+                ],
+                ".1._went_text": [
+                    "Норма снят"
+                ],
+                ".2._class": "warning.",
+                ".2._match": "2",
+                ".2._type": 5,
+                ".2._text": [
+                    "Отклон.устн."
+                ],
+                ".2._went_text": [
+                    "Отклон.снят"
+                ]
+            }
+        },
+        "THIRD.BLOB": {
+            "dpElementType": 46,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "THIRD.BOOL": {
+            "dpElementType": 23,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 12,
+                "_multi_instance": 1,
+                "_ok_range": 0,
+                "_class": "warning.",
+                "_text0": [
+                    ""
+                ],
+                "_text1": [
+                    ""
+                ]
+            }
+        },
+        "THIRD.CHAR": {
+            "dpElementType": 19,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "THIRD.DPID": {
+            "dpElementType": 27,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "THIRD.FLOAT": {
+            "dpElementType": 22,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_multi_instance": 1,
+                "_num_ranges": 2,
+                ".1._class": "",
+                ".1._match": "*",
+                ".1._type": 5,
+                ".1._text": [
+                    "Норма устн."
+                ],
+                ".1._went_text": [
+                    "Норма снят"
+                ],
+                ".2._class": "warning.",
+                ".2._match": "2",
+                ".2._type": 5,
+                ".2._text": [
+                    "Отклон.устн."
+                ],
+                ".2._went_text": [
+                    "Отклон.снят"
+                ]
+            }
+        },
+        "THIRD.INT": {
+            "dpElementType": 21,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_multi_instance": 1,
+                "_num_ranges": 3,
+                ".1._class": "",
+                ".1._match": "*",
+                ".1._type": 5,
+                ".1._text": [
+                    "Норма устн."
+                ],
+                ".1._went_text": [
+                    "Норма снят"
+                ],
+                ".2._class": "warning.",
+                ".2._match": "2",
+                ".2._type": 5,
+                ".2._text": [
+                    "Отклон.устн."
+                ],
+                ".2._went_text": [
+                    "Отклон.снят"
+                ],
+                ".3._class": "alert.",
+                ".3._match": "3",
+                ".3._type": 5,
+                ".3._text": [
+                    "у3"
+                ],
+                ".3._went_text": [
+                    "с3"
+                ]
+            }
+        },
+        "THIRD.LANGSTRING": {
+            "dpElementType": 42,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "THIRD.LONG": {
+            "dpElementType": 54,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_multi_instance": 1,
+                "_num_ranges": 2,
+                ".1._class": "",
+                ".1._match": "*",
+                ".1._type": 5,
+                ".1._text": [
+                    "Норма устн."
+                ],
+                ".1._went_text": [
+                    "Норма снят"
+                ],
+                ".2._class": "warning.",
+                ".2._match": "2",
+                ".2._type": 5,
+                ".2._text": [
+                    "Отклон.устн."
+                ],
+                ".2._went_text": [
+                    "Отклон.снят"
+                ]
+            }
+        },
+        "THIRD.STRING": {
+            "dpElementType": 25,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "THIRD.STRUCT": {
+            "dpElementType": 1,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "THIRD.TIME": {
+            "dpElementType": 26,
+            "_common": {
+                "Format": "%0d"
+            }
+        },
+        "THIRD.UINT": {
+            "dpElementType": 20,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_multi_instance": 1,
+                "_num_ranges": 2,
+                ".1._class": "",
+                ".1._match": "*",
+                ".1._type": 5,
+                ".1._text": [
+                    "Норма устн."
+                ],
+                ".1._went_text": [
+                    "Норма снят"
+                ],
+                ".2._class": "warning.",
+                ".2._match": "2",
+                ".2._type": 5,
+                ".2._text": [
+                    "Отклон.устн."
+                ],
+                ".2._went_text": [
+                    "Отклон.снят"
+                ]
+            }
+        },
+        "THIRD.ULONG": {
+            "dpElementType": 58,
+            "_common": {
+                "Format": "%0d"
+            },
+            "_alert_hdl": {
+                "_active": 1,
+                "_type": 13,
+                "_multi_instance": 1,
+                "_num_ranges": 2,
+                ".1._class": "",
+                ".1._match": "*",
+                ".1._type": 5,
+                ".1._text": [
+                    "Норма устн."
+                ],
+                ".1._went_text": [
+                    "Норма снят"
+                ],
+                ".2._class": "warning.",
+                ".2._match": "2",
+                ".2._type": 5,
+                ".2._text": [
+                    "Отклон.устн."
+                ],
+                ".2._went_text": [
+                    "Отклон.снят"
+                ]
+            }
+        }
+    }
+},
+"DPT": {
+    "TEST_JSON_GEN1": {
+       "elements": [["TEST_JSON_GEN1"], ["", "BIT32"], ["", "BIT64"], ["", "BLOB"], ["", "BOOL"], ["", "CHAR"], ["", "DPID"], ["", "FLOAT"], ["", "INT"], ["", "LANGSTRING"], ["", "LONG"], ["", "STRING"], ["", "STRUCT"], ["", "TIME"], ["", "UINT"], ["", "ULONG"]],
+       "types": [[1], ["", 24], ["", 50], ["", 46], ["", 23], ["", 19], ["", 27], ["", 22], ["", 21], ["", 42], ["", 54], ["", 25], ["", 1], ["", 26], ["", 20], ["", 58]]
+    },
+    "TEST_JSON_GEN2": {
+       "elements": [["TEST_JSON_GEN2"], ["", "BIT32"], ["", "BIT64"], ["", "BLOB"], ["", "BOOL"], ["", "CHAR"], ["", "DPID"], ["", "FLOAT"], ["", "INT"], ["", "LANGSTRING"], ["", "LONG"], ["", "STRING"], ["", "STRUCT"], ["", "TIME"], ["", "UINT"], ["", "ULONG"]],
+       "types": [[1], ["", 24], ["", 50], ["", 46], ["", 23], ["", 19], ["", 27], ["", 22], ["", 21], ["", 42], ["", 54], ["", 25], ["", 1], ["", 26], ["", 20], ["", 58]]
+    }
+}
+}

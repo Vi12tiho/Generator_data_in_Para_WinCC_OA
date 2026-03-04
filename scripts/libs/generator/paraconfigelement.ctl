@@ -1,0 +1,1342 @@
+#uses "generator/consts.ctl"
+#uses "generator/helper.ctl"
+#uses "generator/configElements/address.ctl"
+#uses "generator/configElements/archive.ctl"
+#uses "generator/configElements/alerthdl.ctl"
+#uses "classes/Log.ctl"
+
+/*
+ * \file            paraconfigelement.ctl
+ */
+
+/*
+  Generatordb its mass configurator of data points in Para based on json-file
+
+  This file is part of generatordb
+
+  Copyright (C) 2026  Vlad P.
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+  Contacts:             ba3ing471@gmail.com
+ */
+
+/***********************************************************/
+/*             Start of the function block                 */
+/***********************************************************/
+
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+void setConfig(mapping dpes, bit32 configs) {
+
+    uint _original     = getBit(configs, 0);
+    uint _common       = getBit(configs, 1);
+    uint _address      = getBit(configs, 2);
+    uint _alert_hdl    = getBit(configs, 3);
+    uint _archive      = getBit(configs, 4);
+    uint _smooth       = getBit(configs, 5);
+    uint _alert_class  = getBit(configs, 6);
+
+    if (_original != 0){
+
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Filling _original";
+        messagelist.addMessage(Message(smsg, MessageType::info));
+        setOriginalConfig(dpes, 2);
+    }
+    if (_common != 0){
+
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Filling _common";
+        messagelist.addMessage(Message(smsg, MessageType::info));
+        setCommonConfig(dpes, 3);
+    }
+    if (_address != 0){
+
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Filling _address";
+        messagelist.addMessage(Message(smsg, MessageType::info));
+        setDistribAndAddressConfig(dpes, 4);
+    }
+    if (_alert_hdl != 0){
+
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Filling _alert_hdl";
+        messagelist.addMessage(Message(smsg, MessageType::info));
+        setAlertHdlConfig(dpes, 5);
+    }
+    if (_archive != 0){
+
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Filling _archive";
+        messagelist.addMessage(Message(smsg, MessageType::info));
+        setArchiveConfig(dpes, 6);
+    }
+    if (_smooth != 0){
+
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Filling _smooth";
+        messagelist.addMessage(Message(smsg, MessageType::info));
+        /*setSmoothConfig(dpes, 7);*/
+    }
+    if (_alert_class != 0){
+
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Filling _alert_class";
+        messagelist.addMessage(Message(smsg, MessageType::info));
+        /*setAlertClassConfig(dpes, 8);*/
+    }
+}
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+void setDpCommonConfig(mapping dp, int numConfig = -1) {
+
+    mapping  attributes, values;
+    string   alias, desc, dpName;
+    bool     isGood;
+
+    isGood = true;
+
+    for (int i = 1; i <= mappinglen(dp); i++) {
+
+        values.clear();
+        attributes.clear();
+
+        if (isFunctionDefined("onProgressBars"))
+            onProgressBars(pLoadBars, pLoadBarMain, 1);
+
+        dpName = mappingGetKey(dp, i);
+        values = mappingGetValue(dp, i);
+
+        if (!dpExists(dpName)) {
+
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpName + "|" + "Не существует точки";
+            messagelist.addMessage(Message(smsg, MessageType::info));
+            continue;
+        }
+
+        if (!mappingHasKey(values, CONFIG_COMMON_NAME)) {
+
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpName + "|" + "Нет конфигурационного элемента _common.";
+            messagelist.addMessage(Message(smsg, MessageType::info));
+            continue;
+        }
+
+        attributes = values[CONFIG_COMMON_NAME];
+
+        if (mappinglen(attributes) == 0) {
+
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpName + "|" + "У конфигурационного элемента _common нет атрибутов";
+            messagelist.addMessage(Message(smsg, MessageType::info));
+            continue;
+        }
+        /*def value*/
+        alias   = "";
+        desc    = "";
+
+        if (mappingHasKey(attributes, COMMON_ALIAS)) {
+            alias = attributes[COMMON_ALIAS];
+        }
+        if (mappingHasKey(attributes, COMMON_DESCRIPTION)) {
+            desc = attributes[COMMON_DESCRIPTION];
+        }
+
+        if (desc != "")
+            dpSetDescription(dpName + ".", desc);
+
+        if (alias != "")
+            dpSetAlias(dpName + ".", alias);
+    }
+}
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+void setOriginalConfig(mapping dpes, int numConfig = -1) {
+
+    mapping  attributes, configs;
+    string   dpe;
+    int      elementType, err;
+    bool     isGood, result;
+
+    isGood = true;
+
+    for (int j = 1; j <= mappinglen(dpes); j++) {
+
+        configs.clear();
+        attributes.clear();
+
+        if (isFunctionDefined("onProgressBars"))
+            onProgressBars(pLoadBars, pLoadBarMain, numConfig);
+
+        dpe     = mappingGetKey(dpes, j);
+        configs = mappingGetValue(dpes, j);
+
+        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ORIGINAL_NAME);
+
+        if (result)
+            continue;
+
+        if (mappingHasKey(attributes, ORIG_VALUE)) {
+
+            switch (elementType)
+            {
+              case DPEL_BOOL:
+                dpSetWait(dpe, (bool)attributes[ORIG_VALUE]);
+				        break;
+              case DPEL_INT:
+                dpSetWait(dpe, (int)attributes[ORIG_VALUE]);
+                break;
+              case DPEL_LONG:
+                dpSetWait(dpe, (long)attributes[ORIG_VALUE]);
+                break;
+              case DPEL_STRING:
+                dpSetWait(dpe, (string)attributes[ORIG_VALUE]);
+                break;
+              case DPEL_UINT:
+                dpSetWait(dpe, (uint)attributes[ORIG_VALUE]);
+                break;
+              case DPEL_ULONG:
+                dpSetWait(dpe, (ulong)attributes[ORIG_VALUE]);
+                break;
+              case DPEL_FLOAT:
+                dpSetWait(dpe, (float)attributes[ORIG_VALUE]);
+                break;
+              case DPEL_BIT32:
+                dpSetWait(dpe, (ulong)attributes[ORIG_VALUE]);
+                break;
+              case DPEL_BIT64:
+                dpSetWait(dpe, (ulong)attributes[ORIG_VALUE]);
+                break;
+              case DPEL_CHAR:
+                dpSetWait(dpe, (char)attributes[ORIG_VALUE]);
+                break;
+              case DPEL_DPID:
+                dpSetWait(dpe, 0);
+                break;
+              case DPEL_LANGSTRING:
+                dpSetWait(dpe, (dyn_string)attributes[ORIG_VALUE]);
+                break;
+              case DPEL_TIME:
+                dpSetWait(dpe, (time)attributes[ORIG_VALUE]);
+                break;
+              default:
+                break;
+            }
+        }
+    }
+}
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+void setCommonConfig(mapping dpes, int numConfig = -1) {
+
+    mapping  attributes, configs;
+    string   alias, desc, format, unit, dpe;
+    int      elementType, err;
+    bool     isGood, result;
+
+    isGood = true;
+
+    for (int j = 1; j <= mappinglen(dpes); j++) {
+
+        configs.clear();
+        attributes.clear();
+
+        if (isFunctionDefined("onProgressBars"))
+            onProgressBars(pLoadBars, pLoadBarMain, numConfig);
+
+        dpe     = mappingGetKey(dpes, j);
+        configs = mappingGetValue(dpes, j);
+
+        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_COMMON_NAME);
+
+        if (result)
+            continue;
+
+        /*def value*/
+        alias   = "";
+        desc    = "";
+        format  = "";
+        unit    = "";
+        /*Вытаскиваем все атрибуты, да можно было этого не делать а сразу все или вообще через массив пиздануть так еще проще типа но нет:)*/
+        if (mappingHasKey(attributes, COMMON_ALIAS)) {
+            alias   = (string)attributes[COMMON_ALIAS];
+        }
+        if (mappingHasKey(attributes, COMMON_DESCRIPTION)) {
+            desc    = (string)attributes[COMMON_DESCRIPTION];
+        }
+        if (mappingHasKey(attributes, COMMON_FORMAT)) {
+            format  = (string)attributes[COMMON_FORMAT];
+        }
+        if (mappingHasKey(attributes, COMMON_UNIT)) {
+            unit    = (string)attributes[COMMON_UNIT];
+        }
+
+        if (alias != "")
+            dpSetAlias(dpe, alias);
+
+        if (desc != "")
+            dpSetDescription(dpe, desc);
+
+        /*Если нужны единицы измерения на другие типы данных раскомментируйте*/
+        if (elementType == DPEL_UINT ||
+            elementType == DPEL_INT ||
+            elementType == DPEL_ULONG ||
+            elementType == DPEL_LONG ||
+            /*elementType == DPEL_BOOL ||*/
+            /*elementType == DPEL_BIT32 ||*/
+            /*elementType == DPEL_BIT64 ||*/
+            /*elementType == DPEL_CHAR ||*/
+            /*elementType == DPEL_STRING ||*/
+            /*elementType == DPEL_BLOB ||*/
+            /*elementType == DPEL_DPID ||*/
+            /*elementType == DPEL_DYN_BOOL ||*/
+            /*elementType == DPEL_DYN_UINT ||*/
+            /*elementType == DPEL_DYN_INT ||*/
+            /*elementType == DPEL_DYN_ULONG ||*/
+            /*elementType == DPEL_DYN_LONG ||*/
+            /*elementType == DPEL_DYN_FLOAT ||*/
+            /*elementType == DPEL_DYN_STRING ||*/
+            elementType == DPEL_FLOAT) {
+
+            if (format != "" && format[0] == "%")
+                dpSetFormat(dpe, format);
+
+            if (unit != "")
+                dpSetUnit(dpe, unit);
+        }
+    }
+}
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+void setDistribAndAddressConfig(mapping dpes, int numConfig = -1) {
+
+    dyn_anytype     daAttrArray;
+    mapping         attributes, configs, drivers;
+    dyn_string      dpsPollGroup, dpOpcUa, dpOpcUaServer, dpOpcUaSubscription, dpModPlk, dpOpcServer, dpOpcGroup;
+    int             addressType, addressDataType, addressDirection, distribDriver, distribType, elementType, iType;//
+    uint            addressOffset, addressSubIndex;
+    string          addressDriverIdent, addressReference, addressPollGroup, addressConnection, dpe;
+    bool            addressInternal, addressLowLevel, addressActive, isGood, result, firstInModbus, firstInOpc, firstInOpcUa;//
+
+    drivers       = createMappingOfDriversManager();
+    dpsPollGroup  = getPollGroups();
+    isGood        = true;
+    firstInModbus = false;
+    firstInOpc    = false;
+    firstInOpcUa  = false;
+
+    for (int j = 1; j <= mappinglen(dpes); j++) {
+
+        attributes.clear();
+        configs.clear();
+
+        if (isFunctionDefined("onProgressBars"))
+            onProgressBars(pLoadBars, pLoadBarMain, numConfig);
+
+        dpe     = mappingGetKey(dpes, j);
+        configs = mappingGetValue(dpes, j);
+
+        /*Если конфигурационный элемент уже есть то он будет удален*/
+        dpGet(dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_TYPE, iType);
+
+        if (iType != DPCONFIG_NONE) {
+
+            dpSetWait(dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_ACTIVE, false);
+            dpSetWait(dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_TYPE,   DPCONFIG_NONE);
+        }
+
+        dpGet(dpe + ":" + CONFIG_DISTRIB_NAME + ".." + DISTRIB_TYPE, iType);
+
+        if (iType != DPCONFIG_NONE)
+            dpSetWait(dpe + ":" + CONFIG_DISTRIB_NAME + ".." + DISTRIB_TYPE, DPCONFIG_NONE);
+
+        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_DISTRIB_NAME);
+
+        if (result)
+            continue;
+
+        /*def value*/
+        distribDriver = 0;
+        distribType   = 0;
+
+        if (mappingHasKey(attributes, DISTRIB_DRIVER)) {
+
+            distribDriver   = (int)attributes[DISTRIB_DRIVER];
+            distribType     = DPCONFIG_DISTRIBUTION_INFO;
+        }
+
+        attributes.clear();
+
+        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ADDRESS_NAME);
+
+        if (result)
+            continue;
+
+        /*def value*/
+        addressType           = 0;
+        addressDataType       = 0;
+        addressDirection      = 0;
+        addressOffset         = 0;
+        addressSubIndex       = 0;
+        addressDriverIdent    = "";
+        addressReference      = "";
+        addressPollGroup      = "";
+        addressConnection     = "";
+        addressInternal       = false;
+        addressLowLevel       = false;
+        addressActive         = false;
+
+        if (mappingHasKey(attributes, ADDRESS_TYPE)) {
+            addressType         = (int)attributes[ADDRESS_TYPE];
+        }
+        if (mappingHasKey(attributes, ADDRESS_DATATYPE)) {
+            addressDataType     = (int)attributes[ADDRESS_DATATYPE];
+        }
+        if (mappingHasKey(attributes, ADDRESS_DIRECTION)) {
+            addressDirection    = (int)attributes[ADDRESS_DIRECTION];
+        }
+        if (mappingHasKey(attributes, ADDRESS_OFFSET)) {
+            addressOffset       = (uint)attributes[ADDRESS_OFFSET];
+        }
+        if (mappingHasKey(attributes, ADDRESS_SUBINDEX)) {
+            addressSubIndex     = (uint)attributes[ADDRESS_SUBINDEX];
+        }
+        if (mappingHasKey(attributes, ADDRESS_IDENT)) {
+            addressDriverIdent  = (string)attributes[ADDRESS_IDENT];
+        }
+        if (mappingHasKey(attributes, ADDRESS_REFERENCE)) {
+            addressReference    = (string)attributes[ADDRESS_REFERENCE];
+        }
+        if (mappingHasKey(attributes, ADDRESS_POLL_GROUP)) {
+            addressPollGroup    = (string)attributes[ADDRESS_POLL_GROUP];
+        }
+        if (mappingHasKey(attributes, ADDRESS_CONNECTION)) {
+            addressConnection   = (string)attributes[ADDRESS_CONNECTION];
+        }
+        if (mappingHasKey(attributes, ADDRESS_INTERNAL)) {
+            addressInternal     = (bool)attributes[ADDRESS_INTERNAL];
+        }
+        if (mappingHasKey(attributes, ADDRESS_LOWLEVEL)) {
+            addressLowLevel     = (bool)attributes[ADDRESS_LOWLEVEL];
+        }
+        if (mappingHasKey(attributes, ADDRESS_ACTIVE)) {
+            addressActive       = (bool)attributes[ADDRESS_ACTIVE];
+        }
+
+        if (distribDriver == 0 && addressDriverIdent == "") {
+
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Не указан номер менеджера драйвера или не указан тип протокола. Твой номер драйвера: " + distribDriver + ". Твой протокол: " + addressDriverIdent, MessageType::warning));
+            continue;
+        }
+
+        if (!mappingHasKey(drivers, PROTOCOL_DRIVER[addressDriverIdent]) || !drivers[PROTOCOL_DRIVER[addressDriverIdent]]["num"].contains(distribDriver)) {
+
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет драйвера для данного протокола. Твой номер драйвера: " + distribDriver + ". Твой протокол: " + addressDriverIdent + ". Номера менеджеров которые есть для заливаемого протокола: " + dynStringToString(drivers[PROTOCOL_DRIVER[addressDriverIdent]]["num"], ","), MessageType::warning));
+            continue;
+        }
+
+        dpSetWait(dpe + ":" + CONFIG_DISTRIB_NAME + ".." +  DISTRIB_TYPE,   distribType,
+                  dpe + ":" + CONFIG_DISTRIB_NAME + ".." +  DISTRIB_DRIVER, distribDriver);
+
+        daAttrArray = makeDynAnytype(addressType, addressDataType, addressDirection, addressOffset, addressSubIndex, addressDriverIdent, addressReference, addressPollGroup, addressConnection, addressInternal, addressLowLevel, addressActive);
+
+        if (patternMatch("MODBUS", addressDriverIdent) || patternMatch("modbus", addressDriverIdent)|| patternMatch("Modbus", addressDriverIdent)) {
+
+            if (!firstInModbus)
+                firstInModbus = getModPlkServers(dpModPlk);
+
+            modbus(dpe, dpsPollGroup, distribDriver, daAttrArray);
+
+        } else if (patternMatch("OPC", addressDriverIdent) || patternMatch("opc", addressDriverIdent)|| patternMatch("Opc", addressDriverIdent)) {
+
+            if (!firstInOpc)
+                firstInOpc = getOpcServers(dpOpcServer, dpOpcGroup);
+
+            opc(dpe, dpsPollGroup, distribDriver, daAttrArray);
+
+        } else if (patternMatch("OPCUA", addressDriverIdent) || patternMatch("opcua", addressDriverIdent)|| patternMatch("Opcua", addressDriverIdent)) {
+
+            if (!firstInOpcUa)
+                firstInOpcUa = getOpcUaServers(dpOpcUa, dpOpcUaServer, dpOpcUaSubscription);
+
+            opcua(dpe, dpsPollGroup, distribDriver, daAttrArray);
+
+        } else if (patternMatch("SNMP", addressDriverIdent) || patternMatch("snmp", addressDriverIdent)|| patternMatch("Snmp", addressDriverIdent)) {
+
+            /*
+             * Need to add function of get snmp servers
+             */
+
+            snmp(dpe, dpsPollGroup, distribDriver, daAttrArray);
+        }
+
+        daAttrArray.clear();
+    }
+}
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+void setArchiveConfig(mapping dpes, int numConfig = -1) {
+
+    dyn_dyn_anytype ddaAttrArray;
+    dyn_string      dpNga;
+    mapping         attributes, configs;
+    float           archiveStdTol, archiveStdTime;
+    uint            numranges;
+    int             archiveSettingExist, archiveType, archiveInterv, archiveIntervtype, archiveStdType, elementType, archiveRoundVal;//
+    string          archiveClass, dpe, dpPattern, dpTypePoolGroup;
+    bool            archiveArchive, archiveRoundInv, isGood, ignoreCase, result, firstInNga;//
+
+    firstInNga = false;
+
+    for (int j = 1; j <= mappinglen(dpes); j++) {
+
+        attributes.clear();
+        configs.clear();
+        ddaAttrArray.clear();
+
+        if (isFunctionDefined("onProgressBars"))
+            onProgressBars(pLoadBars, pLoadBarMain, numConfig);
+
+        dpe     = mappingGetKey(dpes, j);
+        configs = mappingGetValue(dpes, j);
+
+        /*Если конфигурационный элемент уже есть то он будет удален*/
+        dpGet(dpe + ":" + CONFIG_ARCHIVE_NAME + ".." + ARCHIVE_TYPE, archiveType);
+
+        if (archiveType != DPCONFIG_NONE) {
+
+            dpSetWait(dpe + ":" + CONFIG_ARCHIVE_NAME + ".." + ARCHIVE_ARCHIVE, false);
+            dpSetWait(dpe + ":" + CONFIG_ARCHIVE_NAME + ".." + ARCHIVE_TYPE, DPCONFIG_NONE);
+        }
+
+        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ARCHIVE_NAME);
+
+        if (result)
+            continue;
+
+        /*def value*/
+        archiveStdTol     = 0.0;
+        archiveStdTime    = 0.0;
+        archiveType       = 0;
+        archiveInterv     = 0;
+        archiveIntervtype = 0;
+        archiveStdType    = 0;
+        archiveRoundVal   = 0;
+        archiveClass      = "";
+        archiveRoundInv   = false;
+        archiveArchive    = false;
+
+        /*Вытаскиваем все атрибуты, да можно было этого не делать а сразу все или вообще через массив пиздануть так еще проще типа но нет:)*/
+        if (mappingHasKey(attributes, ARCHIVE_TYPE)) {
+            archiveSettingExist = (int)attributes[ARCHIVE_TYPE];
+        }
+        if (mappingHasKey(attributes, ARCHIVE_ARCHIVE)) {
+            archiveArchive = (bool)attributes[ARCHIVE_ARCHIVE];
+        }
+
+        numranges = 0;
+
+        for (uint i = 1; i <= 4; i++) {
+
+            if (!mappingHasKey(attributes, "." + (string)i + "." + ARCHIVE_CLASS))
+                break;
+
+            numranges = i;
+        }
+
+        for (uint i = 1; i <= numranges; i++) {
+
+            if (mappingHasKey(attributes, "." + (string)i + "." + ARCHIVE_TYPE)) {
+                archiveType = (int)attributes["." + (string)i + "." + ARCHIVE_TYPE];
+            }
+            if (mappingHasKey(attributes, "." + (string)i + "." + ARCHIVE_CLASS)) {
+                archiveClass = (string)attributes["." + (string)i + "." + ARCHIVE_CLASS];
+            }
+            if (mappingHasKey(attributes, "." + (string)i + "." + ARCHIVE_INTERV)) {
+                archiveInterv = (int)attributes["." + (string)i + "." + ARCHIVE_INTERV];
+            }
+            if (mappingHasKey(attributes, "." + (string)i + "." + ARCHIVE_INTERV_TYPE)) {
+                archiveIntervtype = (int)attributes["." + (string)i + "." + ARCHIVE_INTERV_TYPE];
+            }
+            if (mappingHasKey(attributes, "." + (string)i + "." + ARCHIVE_STD_TYPE)) {
+                archiveStdType = (int)attributes["." + (string)i + "." + ARCHIVE_STD_TYPE];
+            }
+            if (mappingHasKey(attributes, "." + (string)i + "." + ARCHIVE_STD_TOL)) {
+                archiveStdTol = (float)attributes["." + (string)i + "." + ARCHIVE_STD_TOL];
+            }
+            if (mappingHasKey(attributes, "." + (string)i + "." + ARCHIVE_STD_TIME)) {
+                archiveStdTime = (float)attributes["." + (string)i + "." + ARCHIVE_STD_TIME];
+            }
+            if (mappingHasKey(attributes, "." + (string)i + "." + ARCHIVE_ROUND_INV)) {
+                archiveRoundInv = (bool)attributes["." + (string)i + "." + ARCHIVE_ROUND_INV];
+            }
+            if (mappingHasKey(attributes, "." + (string)i + "." + ARCHIVE_ROUND_VAL)) {
+                archiveRoundVal = (int)attributes["." + (string)i + "." + ARCHIVE_ROUND_VAL];
+            }
+
+            ddaAttrArray[i] = makeDynAnytype(archiveType, archiveClass, archiveInterv, archiveIntervtype, archiveStdType, archiveStdTol, archiveStdTime, archiveRoundVal, archiveRoundInv);
+        }
+
+        if (useNGA()) {
+
+            if (!firstInNga)
+                firstInNga = getNgaGroups(dpNga);
+
+            nga(dpe, elementType, archiveSettingExist, archiveArchive, ddaAttrArray, dpNga);
+        } else if (useRDBArchive() && useRDBGroups()) {
+            /*Требуется доработка и тестирование*/
+            /*rdb(dpe, elementType, archiveSettingExist, archiveArchive, ddaAttrArray);*/
+        } else if (useValueArchive()) {
+            /*Требуется доработка и тестирование*/
+            /*hdb(dpe, elementType, archiveSettingExist, archiveArchive, ddaAttrArray);*/
+        } else {
+
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Неопределен тип архивации в проекте", MessageType::fatal));
+            return;
+        }
+    }
+}
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+void setAlertHdlConfig(mapping dpes, int numConfig = -1) {
+
+    dyn_string      alerthdlPanelParam;
+    mapping         attributes, configs;
+    langString      alerthdlHelp;
+    int             alerthdlMinPrio, alerthdlType, elementType, err;
+    string          alerthdlHelp, alerthdlPanel, dpe;
+    bool            alerthdlActive, alerthdlDiscreteStates, alerthdlMultiInstance, isGood, result;
+
+    isGood = true;
+
+    for (int j = 1; j <= mappinglen(dpes); j++) {
+
+        configs.clear();
+        attributes.clear();
+
+        if (isFunctionDefined("onProgressBars"))
+            onProgressBars(pLoadBars, pLoadBarMain, numConfig);
+
+        dpe     = mappingGetKey(dpes, j);
+        configs = mappingGetValue(dpes, j);
+
+        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ALERT_HDL_NAME);
+
+        /*Если конфигурационный элемент уже есть то он будет удален*/
+        dpGet(dpe + ":" + CONFIG_ALERT_HDL_NAME + ".." + ALERT_HDL_TYPE, alerthdlType);
+
+        if (alerthdlType != DPCONFIG_NONE) {
+
+            dpSetWait(dpe + ":" + CONFIG_ALERT_HDL_NAME + ".." + ALERT_HDL_ACTIVE, false);
+            dpSetWait(dpe + ":" + CONFIG_ALERT_HDL_NAME + ".." + ALERT_HDL_TYPE, DPCONFIG_NONE);
+        }
+
+        if (result)
+            continue;
+
+        /*def value*/
+        alerthdlPanelParam.clear();
+        alerthdlType            = 0;
+        alerthdlMinPrio         = 0;
+        alerthdlPanel           = "";
+        alerthdlHelp            = "";
+        alerthdlDiscreteStates  = false;
+        alerthdlMultiInstance   = false;
+        alerthdlActive          = false;
+
+        if (mappingHasKey(attributes, ALERT_HDL_TYPE)) {
+            alerthdlType              = (int)attributes[ALERT_HDL_TYPE];
+        }
+        if (mappingHasKey(attributes, ALERT_HDL_MIN_PRIO)) {
+            alerthdlMinPrio           = (int)attributes[ALERT_HDL_MIN_PRIO];
+        }
+        if (mappingHasKey(attributes, ALERT_HDL_HELP)) {
+            alerthdlHelp              = (langString)((dyn_string)attributes[ALERT_HDL_HELP]);
+        }
+        if (mappingHasKey(attributes, ALERT_HDL_PANEL)) {
+            alerthdlPanel             = (string)attributes[ALERT_HDL_PANEL];
+        }
+        if (mappingHasKey(attributes, ALERT_HDL_PANEL_PARAM)) {
+            alerthdlPanelParam        = (dyn_string)attributes[ALERT_HDL_PANEL_PARAM];
+        }
+        if (mappingHasKey(attributes, ALERT_HDL_ACTIVE)) {
+            alerthdlActive            = (bool)attributes[ALERT_HDL_ACTIVE];
+        }
+        if (mappingHasKey(attributes, ALERT_HDL_MULTI_INSTANCE)) {
+            alerthdlMultiInstance     = (bool)attributes[ALERT_HDL_MULTI_INSTANCE];
+        }
+        if (mappingHasKey(attributes, ALERT_HDL_DISCRETE_STATES)) {
+            alerthdlDiscreteStates    = (bool)attributes[ALERT_HDL_DISCRETE_STATES];
+        }
+
+        if (alerthdlType == DPCONFIG_NONE) {
+
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Некорректное значение у _alert_hdl.._type: " + alerthdlType;
+            messagelist.addMessage(Message(smsg, MessageType::warning));
+            continue;
+        }
+
+        dpSetWait(dpe + ":" + CONFIG_ALERT_HDL_NAME + ".." + ALERT_HDL_TYPE, alerthdlType);
+
+        if (alerthdlPanel != "") {
+
+            if (!isfile(PROJ_PATH + "panels/" + alerthdlPanel)) {
+
+                alerthdlPanel = "";
+                alerthdlPanelParam.clear();
+            }
+        }
+
+        if (elementType == DPEL_BOOL) {
+            setAlerthdlBoolDataType(dpe, attributes, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive, alerthdlMultiInstance, alerthdlDiscreteStates);
+        } else if (elementType == DPEL_UINT || elementType == DPEL_INT || elementType == DPEL_ULONG || elementType == DPEL_LONG || elementType == DPEL_FLOAT) {
+            setAlerthdlRealNumbers(dpe, attributes, elementType, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive, alerthdlMultiInstance, alerthdlDiscreteStates);
+        } else if (elementType == DPEL_STRING || elementType == DPEL_BLOB || elementType == DPEL_CHAR || elementType == DPEL_DPID || elementType == DPEL_LANGSTRING  || elementType == DPEL_STRUCT || elementType == DPEL_TIME) {
+            setAlerthdlGroupDataType(dpe, attributes, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive);
+        } else if (elementType == DPEL_BIT32 || elementType == DPEL_BIT64) {
+
+            if (alerthdlDiscreteStates || alerthdlMultiInstance)
+                setAlerthdlRealNumbers(dpe, attributes, elementType, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive, alerthdlMultiInstance, alerthdlDiscreteStates);
+            else
+                setAlerthdlGroupDataType(dpe, attributes, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive);
+        }
+    }
+}
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+/*
+void setSmoothConfig(mapping dpes, int numConfig = -1) {
+
+    mapping  attributes, configs;
+    string   dpe;
+    int      elementType, err;
+    bool     isGood, result;
+
+    isGood = true;
+
+    for (int j = 1; j <= mappinglen(dpes); j++) {
+
+        configs.clear();
+        attributes.clear();
+
+        if (isFunctionDefined("onProgressBars")){
+            onProgressBars(pLoadBars, pLoadBarMain, numConfig);
+        }
+
+        result = checkErrors(dpes, j, dpe, __FUNCTION__, CONFIG_ADDRESS_NAME, elementType, configs, attributes);
+
+        if (result)
+            continue;
+
+        dpGet(dpe + ":" + CONFIG_SMOOTH_NAME + ".." + SMOOTH_TYPE, archiveType);
+
+        if (archiveType != DPCONFIG_NONE) {
+
+            dpSetWait(dpe + ":" + CONFIG_SMOOTH_NAME + ".." + ARCHIVE_ARCHIVE, false);
+            dpSetWait(dpe + ":" + CONFIG_SMOOTH_NAME + ".." + ARCHIVE_TYPE, DPCONFIG_NONE);
+        }
+    }
+}
+*/
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+/*
+void setAlertClassConfig(mapping dpes, int numConfig = -1) {
+}
+*/
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ */
+void getConfig(mapping dpes, bit32 configs) {
+
+    uint _original     = getBit(configs, 0);
+    uint _common       = getBit(configs, 1);
+    uint _address      = getBit(configs, 2);
+    uint _alert_hdl    = getBit(configs, 3);
+    uint _archive      = getBit(configs, 4);
+    uint _smooth       = getBit(configs, 5);
+    uint _alert_class  = getBit(configs, 6);
+
+    if (_original != 0) {
+
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _original";
+        messagelist.addMessage(Message(smsg, MessageType::info));
+        getOriginalConfig(dpes, 2);
+    }
+    if (_common != 0) {
+
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _common";
+        messagelist.addMessage(Message(smsg, MessageType::info));
+        getCommonConfig(dpes, 3);
+    }
+    if (_address != 0) {
+
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _address";
+        messagelist.addMessage(Message(smsg, MessageType::info));
+        getDistribConfig(dpes, 4);
+        getAddressConfig(dpes, 4);
+    }
+    if (_alert_hdl != 0) {
+
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _alert_hdl";
+        messagelist.addMessage(Message(smsg, MessageType::info));
+        getAlertHdlConfig(dpes, 5);
+    }
+    if (_archive != 0) {
+
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _archive";
+        messagelist.addMessage(Message(smsg, MessageType::info));
+        getArchiveConfig(dpes, 6);
+    }
+    if (_smooth != 0) {
+
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _smooth";
+        messagelist.addMessage(Message(smsg, MessageType::info));
+        /*getSmoothConfig(dpes, 7);*/
+    }
+    if (_alert_class != 0) {
+
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _alert_class";
+        messagelist.addMessage(Message(smsg, MessageType::info));
+        /*getAlertClassConfig(dpes, 8);*/
+    }
+}
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+void getDpCommonConfig(mapping &dp, int numConfig = -1) {
+
+    mapping  attributes, values;
+    string   alias, desc, dpName;
+    bool     isGood;
+
+    isGood = true;
+
+    for (int i = 1; i <= mappinglen(dp); i++) {
+
+        if (isFunctionDefined("onProgressBars"))
+            onProgressBars(pUploadBars, pUploadBarMain, 1);
+
+        dpName = mappingGetKey(dp, i);
+        values = mappingGetValue(dp, i);
+
+        /*def value*/
+
+        alias   = "";
+        desc    = "";
+
+        if (!mappingHasKey(values, CONFIG_COMMON_NAME)) {
+
+              alias = dpGetAlias(dpName + ".");
+              desc  = dpGetDescription(dpName + ".");
+
+              if (desc.contains(getSystemName()))
+                  desc = "";
+
+              attributes.insert(COMMON_ALIAS,       alias);
+              attributes.insert(COMMON_DESCRIPTION, (string)desc);
+              dp[dpName].insert(CONFIG_COMMON_NAME,  attributes);
+              attributes.clear();
+        }
+        values.clear();
+    }
+}
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+void getOriginalConfig(mapping &dpes, int numConfig = -1){
+
+    mapping  attributes, configs;
+    anytype  value;
+    string   dpe;
+    int      elementType, err;
+
+    for (int j = 1; j <= mappinglen(dpes); j++) {
+
+        if (isFunctionDefined("onProgressBars"))
+            onProgressBars(pUploadBars, pUploadBarMain, numConfig);
+
+        dpe         = mappingGetKey(dpes, j);
+        configs     = mappingGetValue(dpes, j);
+        elementType = configs[DPE_ELEMENTTYPE];
+
+        /*def value*/
+        value = NULL;
+
+        if (!mappingHasKey(configs, CONFIG_ORIGINAL_NAME)) { /*Проверка есть ли конфиг элемент Original у dpe*/
+
+            dpGet(dpe + ":_original.._value", value);
+
+            switch (elementType)
+            {
+              case DPEL_BOOL:
+              case DPEL_INT:
+                attributes.insert(ORIG_VALUE, (int)value);
+                break;
+              case DPEL_LONG:
+                attributes.insert(ORIG_VALUE, (long)value);
+                break;
+              case DPEL_STRING:
+                attributes.insert(ORIG_VALUE, (string)value);
+                break;
+              case DPEL_UINT:
+                attributes.insert(ORIG_VALUE, (uint)value);
+                break;
+              case DPEL_ULONG:
+                attributes.insert(ORIG_VALUE, (ulong)value);
+                break;
+              case DPEL_FLOAT:
+                attributes.insert(ORIG_VALUE, (float)value);
+                break;
+              case DPEL_BIT32:
+                attributes.insert(ORIG_VALUE, (ulong)value);
+                break;
+              case DPEL_BIT64:
+                attributes.insert(ORIG_VALUE, (ulong)value);
+                break;
+              case DPEL_CHAR:
+                attributes.insert(ORIG_VALUE, (char)value);
+                break;
+              case DPEL_DPID:
+                attributes.insert(ORIG_VALUE, 0);
+                break;
+              case DPEL_LANGSTRING:
+                attributes.insert(ORIG_VALUE, (dyn_string)value);
+                break;
+              case DPEL_TIME:
+                attributes.insert(ORIG_VALUE, (time)value);
+                break;
+              default:
+                break;
+            }
+
+            dpes[dpe].insert(CONFIG_ORIGINAL_NAME, attributes);
+            attributes.clear();
+        }
+
+        configs.clear();
+    }
+}
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+void getCommonConfig(mapping &dpes, int numConfig = -1){
+
+      mapping     attributes, configs;
+      langString  unit, format;
+      string      alias, desc, dpe;
+      int         elementType, err;
+
+      for (int j = 1; j <= mappinglen(dpes); j++) {
+
+          if (isFunctionDefined("onProgressBars"))
+              onProgressBars(pUploadBars, pUploadBarMain, numConfig);
+
+          dpe         = mappingGetKey(dpes, j);
+          configs     = mappingGetValue(dpes, j);
+          elementType = configs[DPE_ELEMENTTYPE];
+
+          /*def value*/
+          alias   = "";
+          desc    = "";
+          format  = "";
+          unit    = "";
+
+          if (!mappingHasKey(configs, CONFIG_COMMON_NAME)) { /*Проверка есть ли конфиг элемент Common у dpe*/
+
+              alias = dpGetAlias(dpe);
+              desc  = dpGetDescription(dpe);
+
+              if (desc.contains(getSystemName()))
+                  desc = "";
+
+              if (elementType == DPEL_UINT ||
+                  elementType == DPEL_INT ||
+                  elementType == DPEL_FLOAT ||
+                  elementType == DPEL_ULONG ||
+                  elementType == DPEL_LONG) {
+
+                  format  = dpGetFormat(dpe);
+                  unit    = dpGetUnit(dpe);
+              }
+
+              attributes.insert(COMMON_ALIAS,       alias);
+              attributes.insert(COMMON_DESCRIPTION, (string)desc);
+              attributes.insert(COMMON_FORMAT,      (string)format);
+              attributes.insert(COMMON_UNIT,        (string)unit);
+
+              dpes[dpe].insert(CONFIG_COMMON_NAME,  attributes);
+              attributes.clear();
+          }
+          configs.clear();
+      }
+}
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+void getDistribConfig(mapping &dpes, int numConfig = -1) {
+
+      dyn_string  dsConfigs;
+      mapping     attributes, configs;
+      int         distribDriver, distribType;//
+      string      dpe, dpPattern;
+
+      for (int j = 1; j <= mappinglen(dpes); j++) {
+
+          if (isFunctionDefined("onProgressBars"))
+              onProgressBars(pUploadBars, pUploadBarMain, numConfig);
+
+          dpe           = mappingGetKey(dpes, j);
+          configs       = mappingGetValue(dpes, j);
+          dsConfigs     = dpGetAllConfigs(dpe);
+          distribType   = 0;
+
+          if (!dsConfigs.contains(CONFIG_DISTRIB_NAME))
+              continue;
+
+          dpGet(dpe + ":" + CONFIG_DISTRIB_NAME + ".." + DISTRIB_TYPE, distribType);
+
+          if (distribType == DPCONFIG_NONE)
+              continue;
+
+          /*def value*/
+          distribDriver  = 0;
+
+          if (!mappingHasKey(configs, CONFIG_DISTRIB_NAME)) {
+
+              dpGet(dpe + ":" + CONFIG_DISTRIB_NAME + ".." + DISTRIB_DRIVER, distribDriver);
+
+              attributes.insert(DISTRIB_DRIVER, distribDriver);
+              dpes[dpe].insert(CONFIG_DISTRIB_NAME, attributes);
+              attributes.clear();
+          }
+
+          configs.clear();
+      }
+}
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+void getAddressConfig(mapping &dpes, int numConfig = -1) {
+
+      dyn_string  dsConfigs;
+      mapping     attributes, configs;
+      uint        addressOffset, addressSubIndex;
+      int         addressType, addressDataType, addressDirection;//
+      string      addressDriverIdent, addressReference, addressPollGroup, addressConnection, dpe;
+      bool        addressInternal, addressLowLevel, addressActive;//
+
+      for (int j = 1; j <= mappinglen(dpes); j++) {
+
+          if (isFunctionDefined("onProgressBars"))
+              onProgressBars(pUploadBars, pUploadBarMain, numConfig);
+
+          dpe           = mappingGetKey(dpes, j);
+          configs       = mappingGetValue(dpes, j);
+          dsConfigs     = dpGetAllConfigs(dpe);
+          addressType   = 0;
+
+          if (!dsConfigs.contains(CONFIG_ADDRESS_NAME))
+              continue;
+
+          dpGet(dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_TYPE, addressType);
+
+          if (addressType == DPCONFIG_NONE)
+              continue;
+
+          attributes.insert(ADDRESS_TYPE, addressType);
+
+          /*def value*/
+          addressDataType       = 0;
+          addressDirection      = 0;
+          addressOffset         = 0;
+          addressSubIndex       = 0;
+          addressDriverIdent    = "";
+          addressReference      = "";
+          addressPollGroup      = "";
+          addressConnection     = "";
+          addressInternal       = false;
+          addressLowLevel       = false;
+          addressActive         = false;
+
+          if (!mappingHasKey(configs, CONFIG_ADDRESS_NAME)) {
+
+              dpGet(dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_DATATYPE,    addressDataType,
+                    dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_DIRECTION,   addressDirection,
+                    dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_OFFSET,      addressOffset,
+                    dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_SUBINDEX,    addressSubIndex,
+                    dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_IDENT,       addressDriverIdent,
+                    dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_REFERENCE,   addressReference,
+                    dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_POLL_GROUP,  addressPollGroup,
+                    dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_INTERNAL,    addressInternal,
+                    dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_LOWLEVEL,    addressLowLevel,
+                    dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_ACTIVE,      addressActive);
+
+              addressPollGroup = dpSubStr(addressPollGroup, DPSUB_DP);
+              addressPollGroup.remove(0, 1);
+
+              attributes.insert(ADDRESS_DATATYPE,    addressDataType);
+              attributes.insert(ADDRESS_DIRECTION,   addressDirection);
+              attributes.insert(ADDRESS_OFFSET,      addressOffset);
+              attributes.insert(ADDRESS_SUBINDEX,    addressSubIndex);
+              attributes.insert(ADDRESS_IDENT,       addressDriverIdent);
+              attributes.insert(ADDRESS_REFERENCE,   addressReference);
+              attributes.insert(ADDRESS_POLL_GROUP,  addressPollGroup);
+              attributes.insert(ADDRESS_INTERNAL,    (int)addressInternal);
+              attributes.insert(ADDRESS_LOWLEVEL,    (int)addressLowLevel);
+              attributes.insert(ADDRESS_ACTIVE,      (int)addressActive);
+
+              dpes[dpe].insert(CONFIG_ADDRESS_NAME, attributes);
+              attributes.clear();
+          }
+
+          configs.clear();
+      }
+}
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+void getArchiveConfig(mapping &dpes, int numConfig = -1) {
+
+    dyn_dyn_anytype ddaAttrArray;
+    dyn_string      dsConfigs;
+    mapping         attributes, configs;
+    float           archiveStdTol, archiveStdTime;
+    int             archiveSettingExist, archiveType, archiveInterv, archiveIntervtype, archiveStdType, archiveRoundVal, elementType;//
+    string          archiveClass, dpe, dpPattern;
+    bool            archiveArchive, archiveRoundInv, ignoreCase;
+
+
+    for (int j = 1; j <= mappinglen(dpes); j++) {
+
+        if (isFunctionDefined("onProgressBars"))
+            onProgressBars(pUploadBars, pUploadBarMain, numConfig);
+
+        dpe           = mappingGetKey(dpes, j);
+        configs       = mappingGetValue(dpes, j);
+        dsConfigs     = dpGetAllConfigs(dpe);
+        elementType   = configs[DPE_ELEMENTTYPE];
+        archiveType   = 0;
+
+        if (!dsConfigs.contains(CONFIG_ARCHIVE_NAME))
+            continue;
+
+        dpGet(dpe + ":" + CONFIG_ARCHIVE_NAME + ".." + ARCHIVE_TYPE, archiveType);
+
+        if (archiveType == DPCONFIG_NONE)
+            continue;
+
+        attributes.insert(ARCHIVE_TYPE, archiveType);
+
+        /*def value*/
+        archiveStdTol     = 0.0;
+        archiveStdTime    = 0.0;
+        archiveInterv     = 0;
+        archiveIntervtype = 0;
+        archiveStdType    = 0;
+        archiveRoundVal   = 0;
+        archiveClass      = "";
+        archiveRoundInv   = false;
+        archiveArchive    = false;
+
+        if (elementType == DPEL_UINT ||
+            elementType == DPEL_INT ||
+            elementType == DPEL_FLOAT ||
+            elementType == DPEL_ULONG ||
+            elementType == DPEL_LONG ||
+            elementType == DPEL_BOOL ||
+            elementType == DPEL_STRING ||
+            elementType == DPEL_CHAR ||
+            elementType == DPEL_BLOB ||
+            elementType == DPEL_DPID ||
+            elementType == DPEL_LANGSTRING  ||
+            elementType == DPEL_STRUCT ||
+            elementType == DPEL_BIT32 ||
+            elementType == DPEL_BIT64 ||
+            elementType == DPEL_TIME) {
+
+            if (!mappingHasKey(configs, CONFIG_ARCHIVE_NAME)) {
+
+                dpGet(dpe + ":" + CONFIG_ARCHIVE_NAME + ".." + ARCHIVE_ARCHIVE,    archiveArchive);
+
+                attributes.insert(ARCHIVE_ARCHIVE,  (int)archiveArchive);
+
+                for (int i = 1; i <= 4; i++) {
+
+                    time t;
+                    archiveStdTol     = 0.0;
+                    archiveStdTime    = 0.0;
+                    archiveInterv     = 0;
+                    archiveIntervtype = 0;
+                    archiveStdType    = 0;
+                    archiveRoundVal   = 0;
+                    archiveClass      = "";
+                    archiveRoundInv   = false;
+
+                    dpGet(dpe + ":" + CONFIG_ARCHIVE_NAME + "." + (string)i + "." + ARCHIVE_CLASS,  archiveClass,
+                          dpe + ":" + CONFIG_ARCHIVE_NAME + "." + (string)i + "." + ARCHIVE_TYPE,   archiveType);
+
+                    if ((archiveClass == "" && archiveType == 0) || archiveClass.length() < 3)
+                        break;
+
+                    dpGet(dpe + ":" + CONFIG_ARCHIVE_NAME + "." + (string)i + "." + ARCHIVE_INTERV,       archiveInterv,
+                          dpe + ":" + CONFIG_ARCHIVE_NAME + "." + (string)i + "." + ARCHIVE_INTERV_TYPE,  archiveIntervtype,
+                          dpe + ":" + CONFIG_ARCHIVE_NAME + "." + (string)i + "." + ARCHIVE_STD_TYPE,     archiveStdType,
+                          dpe + ":" + CONFIG_ARCHIVE_NAME + "." + (string)i + "." + ARCHIVE_STD_TOL,      archiveStdTol,
+                          dpe + ":" + CONFIG_ARCHIVE_NAME + "." + (string)i + "." + ARCHIVE_STD_TIME,     archiveStdTime,
+                          dpe + ":" + CONFIG_ARCHIVE_NAME + "." + (string)i + "." + ARCHIVE_ROUND_INV,    archiveRoundInv,
+                          dpe + ":" + CONFIG_ARCHIVE_NAME + "." + (string)i + "." + ARCHIVE_ROUND_VAL,    archiveRoundVal);
+
+                    archiveClass = dpSubStr(archiveClass, DPSUB_DP);
+                    archiveStdTime -= (float)t;
+
+                    attributes.insert("." + (string)i + "." + ARCHIVE_CLASS,        archiveClass);
+                    attributes.insert("." + (string)i + "." + ARCHIVE_TYPE,         archiveType);
+                    /*attributes.insert("." + (string)i + "." + ARCHIVE_INTERV,       archiveInterv);
+                    attributes.insert("." + (string)i + "." + ARCHIVE_INTERV_TYPE,  archiveIntervtype);*/
+                    attributes.insert("." + (string)i + "." + ARCHIVE_STD_TYPE,     archiveStdType);
+                    attributes.insert("." + (string)i + "." + ARCHIVE_STD_TOL,      archiveStdTol);
+                    attributes.insert("." + (string)i + "." + ARCHIVE_STD_TIME,     archiveStdTime);
+                    /*attributes.insert("." + (string)i + "." + ARCHIVE_ROUND_INV,    (int)archiveRoundInv);
+                    attributes.insert("." + (string)i + "." + ARCHIVE_ROUND_VAL,    archiveRoundVal);*/
+                }
+
+                dpes[dpe].insert(CONFIG_ARCHIVE_NAME, attributes);
+                attributes.clear();
+            }
+
+            configs.clear();
+        }
+    }
+}
+/*
+ * \brief           @
+ * \note            @
+ * \param[in]       @
+ * \param[in]       @
+ */
+void getAlertHdlConfig(mapping &dpes, int numConfig = -1) {
+
+    dyn_string      alerthdlPanelParam, dsConfigs;
+    mapping         attributes, configs;
+    langString      alerthdlHelp;
+    int             alerthdlMinPrio, alerthdlOrigHdl, alerthdlType, elementType; // maybe alerthdlHystType
+    string          alerthdlPanel, alerthdlStatus64Match, dpe;
+    bool            alerthdlActive, alerthdlDiscreteStates, alerthdlMultiInstance, alerthdlOrigHdl; // maybe alerthdlOrigHdl
+
+    for (int j = 1; j <= mappinglen(dpes); j++) {
+
+        if (isFunctionDefined("onProgressBars"))
+            onProgressBars(pUploadBars, pUploadBarMain, numConfig);
+
+        dpe           = mappingGetKey(dpes, j);
+        configs       = mappingGetValue(dpes, j);
+        dsConfigs     = dpGetAllConfigs(dpe);
+        elementType   = configs[DPE_ELEMENTTYPE];
+
+        alerthdlType  = 0;
+
+        if (!dsConfigs.contains(CONFIG_ALERT_HDL_NAME))
+            continue;
+
+        dpGet(dpe + ":" + CONFIG_ALERT_HDL_NAME + ".." + "_type", alerthdlType);
+
+        if (alerthdlType == DPCONFIG_NONE)
+            continue;
+
+        attributes.insert("_type",  alerthdlType);
+
+        if (!mappingHasKey(configs, CONFIG_ALERT_HDL_NAME)) {
+
+            alerthdlPanelParam.clear();
+            alerthdlOrigHdl           = 0;
+            alerthdlMinPrio           = 0;
+            alerthdlHelp              = "";
+            alerthdlPanel             = "";
+            alerthdlMultiInstance     = false;
+            alerthdlActive            = false;
+            alerthdlDiscreteStates    = false;
+
+            if (elementType == DPEL_BOOL) {
+                getAlerthdlBoolDataType(dpe, attributes, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive, alerthdlMultiInstance, alerthdlDiscreteStates);
+            } else if (elementType == DPEL_UINT || elementType == DPEL_ULONG || elementType == DPEL_LONG || elementType == DPEL_INT|| elementType == DPEL_FLOAT) {
+                getAlerthdlRealNumbers(dpe, attributes, elementType, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive, alerthdlMultiInstance, alerthdlDiscreteStates);
+            } else if (elementType == DPEL_STRING || elementType == DPEL_BLOB || elementType == DPEL_CHAR || elementType == DPEL_DPID || elementType == DPEL_LANGSTRING  || elementType == DPEL_STRUCT || elementType == DPEL_TIME) {
+                getAlerthdlGroupDataType(dpe, attributes, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive);
+            } else if (elementType == DPEL_BIT32 || elementType == DPEL_BIT64) {
+
+                if (alerthdlDiscreteStates || alerthdlMultiInstance)
+                    getAlerthdlRealNumbers(dpe, attributes, elementType, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive, alerthdlMultiInstance, alerthdlDiscreteStates);
+                else
+                    getAlerthdlGroupDataType(dpe, attributes, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive);
+            }
+
+            dpes[dpe].insert(CONFIG_ALERT_HDL_NAME, attributes);
+            attributes.clear();
+        }
+
+        configs.clear();
+    }
+}
+/***********************************************************/
+/*              End of the  function block                 */
+/***********************************************************/

@@ -1,0 +1,362 @@
+{
+    "DPT": {
+        "EXAMPLE": {
+            "types": [[1], [0, 20], [0, 58], [0, 21], [0, 54], [0, 22], [0, 23], [0, 25], [0, 24], [0, 50]],
+            "elements": [["EXAMPLE"], ["", "uint"], ["", "ulong"], ["", "int"], ["", "long"], ["", "float"], ["", "bool"], ["", "string"], ["", "bit32"], ["", "bit64"]]
+        }
+    },
+    "DP": {
+        "EXAMPLE_1": {
+            "_common": {
+                "Description": "",
+                "Alias": ""
+            },
+            "dpNo": 10005,
+            "EXAMPLE_1.long": {
+                "_common": {
+                    "Description": "",
+                    "Alias": "",
+                    "Unit": "",
+                    "Format": ""
+                },
+                "_original": {
+                    "value": 20
+                },
+                "dpElementType": 54,
+                "_alert_hdl": {
+                    "_panel": "",
+                    "_multi_instance": 1,
+                    ".1._went_text": ["Норма снят"],
+                    ".3._type": 5,
+                    ".3._text": ["sgdf"],
+                    ".1._class": "",
+                    ".2._text": ["Отклон.устн."],
+                    ".2._type": 5,
+                    ".2._went_text": ["Отклон.снят"],
+                    "_type": 13,
+                    ".1._match": "*",
+                    ".4._went_text": ["fgh"],
+                    "_num_ranges": 4,
+                    "_help": [""],
+                    "_impulse": 0,
+                    ".4._class": "danger.",
+                    ".2._match": "2",
+                    ".4._text": ["dfs"],
+                    ".4._type": 5,
+                    ".2._class": "Inform.",
+                    ".1._text": ["Норма устн."],
+                    "_active": 1,
+                    "_panel_param": [""],
+                    ".3._went_text": ["dsf"],
+                    ".4._match": "4",
+                    ".1._type": 5,
+                    ".3._class": "warning.",
+                    ".3._match": "3",
+                    "_min_prio": 0
+                }
+            },
+            "EXAMPLE_1.bool": {
+                "_common": {
+                    "Description": "",
+                    "Alias": "",
+                    "Unit": "",
+                    "Format": ""
+                },
+                "_original": {
+                    "value": 0
+                },
+                "dpElementType": 23,
+                "_alert_hdl": {
+                    ".1._add_text": "",
+                    "_panel": "InfoTabs/dpTable.xml",
+                    "_multi_instance": 0,
+                    ".1._went_text": ["dsgs"],
+                    ".1._class": "",
+                    ".2._text": ["assdg"],
+                    ".2._type": 5,
+                    ".2._went_text": ["dfshgd"],
+                    "_type": 13,
+                    ".2._status64_pattern": 536872004,
+                    ".1._match": "*",
+                    "_discrete_states": 1,
+                    "_help": ["dsag"],
+                    "_impulse": 0,
+                    ".2._match": "1",
+                    ".1._status64_pattern": 536872004,
+                    ".2._class": "Inform.",
+                    ".1._text": ["asf"],
+                    "_active": 1,
+                    "_panel_param": [""],
+                    "_orig_hdl": 1,
+                    ".1._type": 5,
+                    ".2._status64_match": "",
+                    ".2._add_text": "",
+                    "_min_prio": 0
+                }
+            },
+            "EXAMPLE_1.float": {
+                "_common": {
+                    "Description": "",
+                    "Alias": "",
+                    "Unit": "",
+                    "Format": ""
+                },
+                "_original": {
+                    "value": 0.0
+                },
+                "dpElementType": 22,
+                "_alert_hdl": {
+                    ".2._u_incl": 1,
+                    "_panel": "InfoTabs/dpTable.xml",
+                    "_multi_instance": 0,
+                    ".2._l_limit": 10.1,
+                    ".1._went_text": ["gnf"],
+                    ".3._type": 4,
+                    ".3._text": ["dhgfd"],
+                    ".1._class": "",
+                    ".3._hyst_type": 1,
+                    ".2._hyst_type": 1,
+                    ".2._text": ["xzh"],
+                    ".2._type": 4,
+                    ".2._went_text": ["drthy"],
+                    ".2._l_hyst_limit": 10.102,
+                    ".1._u_incl": 0,
+                    ".3._l_hyst_limit": 20.014000000000004,
+                    ".2._u_limit": 20.01,
+                    ".3._l_incl": 0,
+                    "_type": 13,
+                    ".3._u_limit": 1.7976931348623157e308,
+                    ".1._u_limit": 10.1,
+                    ".1._l_limit": -1.7976931348623157e308,
+                    "_num_ranges": 3,
+                    "_discrete_states": 0,
+                    "_help": ["fhdfdfd"],
+                    "_impulse": 0,
+                    ".2._u_hyst_limit": 20.007,
+                    ".2._class": "Inform.",
+                    ".3._l_limit": 20.01,
+                    ".1._text": ["nbcx"],
+                    "_active": 1,
+                    "_panel_param": [""],
+                    ".1._u_hyst_limit": 10.099,
+                    ".2._l_incl": 1,
+                    ".1._hyst_type": 1,
+                    "_orig_hdl": 1,
+                    ".3._went_text": ["nfg"],
+                    ".1._type": 4,
+                    ".3._class": "warning.",
+                    "_min_prio": 10
+                }				
+            },
+            "dpType": "EXAMPLE",
+            "EXAMPLE_1.int": {
+                "_common": {
+                    "Description": "",
+                    "Alias": "",
+                    "Unit": "",
+                    "Format": ""
+                },
+                "_original": {
+                    "value": 0
+                },
+                "dpElementType": 21,
+                "_alert_hdl": {
+                    ".3._neg": 1,
+                    ".1._add_text": "",
+                    "_panel": "",
+                    "_multi_instance": 0,
+                    ".1._went_text": ["fjg"],
+                    ".3._type": 5,
+                    ".3._text": ["set"],
+                    ".1._class": "",
+                    ".3._status64_pattern": 36064052258275984,
+                    ".2._text": ["fddf"],
+                    ".2._type": 5,
+                    ".2._went_text": ["nfg"],
+                    ".3._add_text": "",
+                    ".2._neg": 0,
+                    "_type": 13,
+                    ".2._status64_pattern": 36064052258275984,
+                    ".1._match": "*",
+                    "_num_ranges": 3,
+                    "_discrete_states": 1,
+                    "_help": [""],
+                    "_impulse": 0,
+                    ".2._match": "20",
+                    ".3._status64_match": "xxxxx1xxxxxx1xxxxx1xxxxxx1xxxxxxxxxxxx1xxxxxx1xxxxxx1xxx",
+                    ".1._status64_pattern": 36064052258275984,
+                    ".2._class": "Inform.",
+                    ".1._text": ["df"],
+                    "_active": 1,
+                    "_panel_param": [""],
+                    ".1._status64_match": "",
+                    "_orig_hdl": 1,
+                    ".3._went_text": ["fghds"],
+                    ".1._neg": 0,
+                    ".1._type": 5,
+                    ".3._class": "warning.",
+                    ".2._status64_match": "xxx1xxxxxxx1xxxxx1xxx1xxxxxxx1xxxxxxxx1xxxxxxx1xxxxx1xxx",
+                    ".3._match": "40",
+                    ".2._add_text": "",
+                    "_min_prio": 0
+                }
+            },
+            "EXAMPLE_1.uint": {
+                "_common": {
+                    "Description": "",
+                    "Alias": "",
+                    "Unit": "",
+                    "Format": ""
+                },
+                "_original": {
+                    "value": 15
+                },
+                "dpElementType": 20,
+                "_alert_hdl": {
+                    ".2._u_incl": 1,
+                    "_panel": "",
+                    "_multi_instance": 0,
+                    ".2._l_limit": 10,
+                    ".1._went_text": ["dhf"],
+                    ".3._type": 4,
+                    ".3._text": [""],
+                    ".1._class": "Inform.",
+                    ".3._hyst_type": 1,
+                    ".2._hyst_type": 1,
+                    ".2._text": ["dsg"],
+                    ".2._type": 4,
+                    ".2._went_text": ["fd"],
+                    ".2._l_hyst_limit": 11,
+                    ".1._u_incl": 1,
+                    ".3._l_hyst_limit": 20,
+                    ".2._u_limit": 20,
+                    ".3._l_incl": 0,
+                    "_type": 13,
+                    ".3._u_limit": 4294967295,
+                    ".1._u_limit": 10,
+                    ".1._l_limit": 0,
+                    "_num_ranges": 3,
+                    "_discrete_states": 0,
+                    "_help": [""],
+                    "_impulse": 0,
+                    ".2._u_hyst_limit": 19,
+                    ".2._class": "warning.",
+                    ".3._l_limit": 20,
+                    ".1._text": ["dfh"],
+                    "_active": 1,
+                    "_panel_param": [""],
+                    ".1._u_hyst_limit": 9,
+                    ".2._l_incl": 0,
+                    ".1._hyst_type": 1,
+                    "_orig_hdl": 1,
+                    ".3._went_text": [""],
+                    ".1._type": 4,
+                    ".3._class": "",
+                    "_min_prio": 0
+                }
+            },
+            "EXAMPLE_1.bit32": {
+                "_common": {
+                    "Description": "",
+                    "Alias": "",
+                    "Unit": "",
+                    "Format": ""
+                },
+                "_original": {},
+                "dpElementType": 24
+            },
+            "EXAMPLE_1.bit64": {
+                "_common": {
+                    "Description": "",
+                    "Alias": "",
+                    "Unit": "",
+                    "Format": ""
+                },
+                "_original": {},
+                "dpElementType": 50,
+                "_alert_hdl": {
+                    "_type": 13
+                }
+            },
+            "EXAMPLE_1.string": {
+                "_common": {
+                    "Description": "",
+                    "Alias": "",
+                    "Unit": "",
+                    "Format": ""
+                },
+                "_original": {
+                    "value": "0"
+                },
+                "dpElementType": 25,
+                "_alert_hdl": {
+                    "_filter_threshold": 1,
+                    "_text1": ["vbmgfh"],
+                    "_text0": ["gvgjdf"],
+                    "_panel": "InfoTabs/dpTable.xml",
+                    "_ack_has_prio": 1,
+                    "_force_filter_active": 1,
+                    "_order": 1,
+                    "_abbr_pattern": "dgds",
+                    "_both_ack": 1,
+                    "_pair_ack": 1,
+                    "_type": 59,
+                    "_came_ack": 1,
+                    "_prio_pattern": "10",
+                    "_help": ["yucufcv"],
+                    "_active": 1,
+                    "_dp_pattern": "",
+                    "_ack_deletes": 1,
+                    "_class": "information.",
+                    "_panel_param": [""],
+                    "_dp_list": ["TEST:EXAMPLE_1."],
+                    "_non_ack": 1,
+                    "_min_prio": 0
+                }
+            },
+            "EXAMPLE_1.ulong": {
+                "_common": {
+                    "Description": "",
+                    "Alias": "",
+                    "Unit": "",
+                    "Format": ""
+                },
+                "_original": {
+                    "value": 0
+                },
+                "dpElementType": 58,
+                "_alert_hdl": {
+                    "_panel": "InfoTabs/dpTable.xml",
+                    "_multi_instance": 0,
+                    ".2._l_limit": 10,
+                    ".1._went_text": ["gfdjh"],
+                    ".1._class": "information.",
+                    ".2._hyst_type": 1,
+                    ".2._text": ["drfh"],
+                    ".2._type": 4,
+                    ".2._went_text": ["drfh"],
+                    ".2._l_hyst_limit": 11,
+                    ".1._u_incl": 1,
+                    ".2._u_limit": 18446744073709551615,
+                    "_type": 13,
+                    ".1._u_limit": 10,
+                    ".1._l_limit": 0,
+                    "_num_ranges": 2,
+                    "_discrete_states": 0,
+                    "_help": ["xgjh"],
+                    "_impulse": 0,
+                    ".2._class": "",
+                    ".1._text": ["dfrh"],
+                    "_active": 1,
+                    "_panel_param": [""],
+                    ".1._u_hyst_limit": 9,
+                    ".2._l_incl": 0,
+                    ".1._hyst_type": 1,
+                    "_orig_hdl": 1,
+                    ".1._type": 4,
+                    "_min_prio": 0
+                }
+            }
+        }
+    }
+}

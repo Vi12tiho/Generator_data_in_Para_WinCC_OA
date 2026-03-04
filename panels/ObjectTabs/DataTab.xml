@@ -1,0 +1,133 @@
+V 14
+2
+LANG:10001 0 
+LANG:10027 0 
+PANEL,-1 -1 1011 411 N "_3DFace" 0
+E E E E E 1 -1 -1 0  16.75 14.99999999999994
+""0  1
+E "/*
+  Generatordb its mass configurator of data points in Para based on json-file
+
+  This file is part of generatordb
+
+  Copyright (C) 2026  Vlad P.
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+  Contacts:             ba3ing471@gmail.com
+ */" 0
+ 5
+"CBRef" "1"
+"EClose" E
+"dpi" "96"
+"pdpi" "93.0465"
+"sizePolicy" "Fixed Fixed"
+0 0 0
+""
+DISPLAY_LAYER, 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0
+LAYER, 0 
+1
+LANG:10001 0 
+28 1
+"DataTab"
+""
+1 1.182539682522801 1 E E E 1 E 1 E N "_3DText" E N "_3DFace" E E
+ E E
+0 0 0 0 0 0
+E E E
+0
+2
+LANG:10001 0 
+LANG:10027 0 
+
+5
+"minimumSize" "1000 400"
+"sizePolicy" "Fixed Fixed"
+"layoutAlignment" "AlignVCenter"
+"selchangedcb" "main()
+{
+  udatatabactiveregister = this.activeRegister();
+}
+"
+"showBackground" "0"
+2
+LANG:10001 30 Noto Sans,-1,16,5,50,0,0,0,0,0
+LANG:10027 30 Noto Sans,-1,16,5,50,0,0,0,0,0
+0  -1 -1 1002 402
+E5 "dp" 2
+LANG:10001 2 dp
+LANG:10027 2 dp
+1 "InfoTabs/dpTable.xml" 1
+LANG:10001 0 
+0
+
+"common" 2
+LANG:10001 6 common
+LANG:10027 6 common
+1 "InfoTabs/commonTable.xml" 1
+LANG:10001 0 
+0
+
+"address" 2
+LANG:10001 7 address
+LANG:10027 7 address
+1 "InfoTabs/addressTable.xml" 1
+LANG:10001 0 
+0
+
+"distrib" 2
+LANG:10001 7 distrib
+LANG:10027 7 distrib
+1 "InfoTabs/distribTable.xml" 1
+LANG:10001 0 
+0
+
+"archive" 2
+LANG:10001 7 archive
+LANG:10027 7 archive
+1 "InfoTabs/archiveTable.xml" 1
+LANG:10001 0 
+0
+
+
+0
+LAYER, 1 
+1
+LANG:10001 0 
+0
+LAYER, 2 
+1
+LANG:10001 0 
+0
+LAYER, 3 
+1
+LANG:10001 0 
+0
+LAYER, 4 
+1
+LANG:10001 0 
+0
+LAYER, 5 
+1
+LANG:10001 0 
+0
+LAYER, 6 
+1
+LANG:10001 0 
+0
+LAYER, 7 
+1
+LANG:10001 0 
+0
+0
