@@ -27,7 +27,7 @@
 #uses &quot;generator/uploaddata.ctl&quot;
 #uses &quot;generator/panel.ctl&quot;
 #uses &quot;generator/progressbar.ctl&quot;
-#uses &quot;generator/conversation.ctl&quot;
+#uses &quot;generator/conversion.ctl&quot;
 #uses &quot;generator/paraconfigelement.ctl&quot;
 #uses &quot;generator/styles.ctl&quot;
 #uses &quot;classes/Json.ctl&quot;
@@ -2141,11 +2141,10 @@ void checkDataSize() {
 
     smaskText = MaskTextField.text();
 
-    if (smaskText != &quot;&quot;) {
+    if (smaskText != &quot;&quot;)
         dsdplist = dynPatternMatch(smaskText, (dyn_string)dfile.ddacorrespondencetable[1]);
-    } else {
+    else
         dsdplist = (dyn_string)dfile.ddacorrespondencetable[1];
-    }
 
     clearSelList(SELECTION_LIST_FILE_DP);
     fillSelList(SELECTION_LIST_FILE_DP, dsdplist);
@@ -2976,6 +2975,7 @@ void checkDataSize() {
         err = datafromjson.read();
 
         if (err != 0) {
+
             smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;ReadDataFromFileBtn&quot; + &quot;|&quot; + &quot;Ошибка при считывании данных с json файла&quot;;
             messagelist.addMessage(Message(smsg, MessageType::error));
             return;
@@ -3471,7 +3471,7 @@ void checkDataSize() {
     /*Если выбрана(ы) dp, затем если нет таких то все что есть в листе при условии что выбрали dpt, если и выбранных dpt нет то все заливаем*/
     dpts = dynlen(dpara.dsseldpt) != 0 ? dpara.dsseldpt : dpara.dsdpt;
 
-    if(dpara.dsseldp != 0)
+    if(dynlen(dpara.dsseldp) != 0)
         dps = dpara.dsseldp;
     else if (dynlen(dpara.ddacorrespondencetable[1]) != 0)
         dps = (dyn_string)dpara.ddacorrespondencetable[1];

@@ -1,55 +1,83 @@
 # Generator_data_in_Para_WinCC_OA
-The generator creates, deletes, and uploads data in the project. The main I/O data format is json
 
-# Project Structure
+Generator_data_in_Para_WinCC_OA is a collection of reusable WinCC OA libraries and tools for managing data points, configuration elements, and project data using JSON.
 
-This document describes the directory structure of the project and the purpose of each folder.
+The project uses **JSON** as the primary format for importing and exporting data, making it easy to integrate with external tools and automate engineering workflows.
 
----
+## Screenshot
 
-## Root Directory
+![Main panel](pictures/panel.png)
 
-The root directory contains the main project files and the following subdirectories:
+## Features
 
-```
-project_root/
-│
-├── scripts/
-├── panels/
-├── pictures/
-├── data/
-├── config/
-└── colorDB/
-```
+- Create and delete data points
+- Create, modify and delete data points type
+- Export and Import project configuration in JSON format
+- Automatically split exported data into multiple files based on their size
+- Estimate memory usage before export
 
 ---
 
-## Directory Overview
+# How it works
 
-### 1. `scripts/`
-Contains reusable libraries and helper modules used throughout the project.
+The generator is designed to simplify importing large amounts of configuration into a WinCC OA project.
 
----
+The workflow is as follows:
 
-### 2. `panels/`
-Contains the main data generation panel and all UI elements related to it.
-
----
-
-### 3. `pictures/`
-Stores image assets used within the panel interface.
-
----
-
-### 4. `data/`
-Contains example input data used for testing and demonstration purposes.
+1. The panel scans the project for available JSON files.
+2. The user selects the desired JSON file.
+3. The panel displays the available data points.
+4. The user selects the required data points.
+5. The user chooses one or more configuration elements that should be written into the database.
+6. After pressing **Load to Para**, the application processes the selected data and writes the requested configuration into WinCC OA.
+P.S. Data upload works on approximately the same principle.
 
 ---
 
-### 5. `config/`
-Contains configuration files for CSS styling.
+## Project Structure
+
+The repository contains several reusable libraries that can also be used independently in other WinCC OA projects.
+
+| Library | Description |
+|---------|-------------|
+| **consts.ctl** | Common constants used throughout the project. |
+| **conversation.ctl** | Functions for converting data between different formats and data types. |
+| **helper.ctl** | Collection of helper and utility functions. |
+| **panel.ctl** | Functions related to the main user interface panel. |
+| **paraconfigelement.ctl** | Functions for getting and setting configuration elements of data point elements. |
+| **parapoints.ctl** | Functions for creating, editing, and deleting data points. |
+| **uploaddata.ctl** | Export functionality, memory usage calculation, and automatic distribution of exported data into multiple files depending on the output size. |
+
+## User Interface Libraries
+
+| Library | Description |
+|----------|-------------|
+| **progressbar.ctl** | Controls the visualization of long-running operations. Works together with the **Progressbar.ct** class located in the **classes/** directory. |
+| **styles.ctl** | Provides predefined panel styles and manages the visual appearance (CSS-like styling) of the interface. |
+| **rulesC.ctl** | Contains coding style rules and helper definitions used to keep the project consistent. |
 
 ---
 
-### 6. `colorDB/`
-Contains the project’s color database.
+## Data Format
+
+The primary exchange format is **JSON**.
+
+The generator reads project descriptions from JSON and can export project data back into JSON files.
+
+## Use Cases
+
+- Bulk creation of data points
+- Migration between WinCC OA projects
+- Backup and restore of project configuration
+- Automated project generation
+- Integration with external engineering tools
+
+## Requirements
+
+- Siemens WinCC Open Architecture (WinCC OA) v 3.18 and higher
+- CTRL scripting support
+
+## License
+
+Specify the license used by this repository.
+

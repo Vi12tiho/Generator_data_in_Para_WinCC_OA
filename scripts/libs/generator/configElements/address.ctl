@@ -217,13 +217,14 @@ bool sharedFunctionality(string dpe, dyn_string dpsPollGroup, dyn_anytype daAttr
     if (daAttrArray[3] == DPATTR_ADDR_MODE_INPUT_POLL || daAttrArray[3] == DPATTR_ADDR_MODE_IO_POLL)
         dpSetWait(dpe + ":" + "_address" + ".." + "_poll_group", "_" + daAttrArray[8]);
 
-    dpSetWait(dpe + ":" + "_address" + ".." + "_datatype",       daAttrArray[2],
-              dpe + ":" + "_address" + ".." + "_offset",         daAttrArray[4],
+    dpSetWait(dpe + ":" + "_address" + ".." + "_datatype",       daAttrArray[2]);
+
+    dpSetWait(dpe + ":" + "_address" + ".." + "_offset",         daAttrArray[4],
               dpe + ":" + "_address" + ".." + "_subindex",       daAttrArray[5]);
 
     dpSetWait(dpe + ":" + "_address" + ".." + "_lowlevel",       daAttrArray[11],
-              dpe + ":" + "_address" + ".." + "_internal",       daAttrArray[10],
-              dpe + ":" + "_address" + ".." + "_active",         daAttrArray[12]);
+              dpe + ":" + "_address" + ".." + "_internal",       daAttrArray[10]);
+    dpSetWait(dpe + ":" + "_address" + ".." + "_active",         daAttrArray[12]);
 
     return false;
 }
