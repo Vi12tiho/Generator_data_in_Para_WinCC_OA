@@ -1,4 +1,5 @@
 #uses "generator/consts.ctl"
+#uses "generator/helper.ctl"
 #uses "classes/Log.ctl"
 
 /*
@@ -68,6 +69,18 @@ bool            alerthdlAckDeletes, alerthdlAckHasPrio, alerthdlAckOblig, alerth
                 alerthdlNonAck, alerthdlObcolete, alerthdlOkRange, alerthdlOldestAck, alerthdlOrigHdl, alerthdlParam, alerthdlSingleAck,
                 alerthdlSum, alerthdlUpperIncl, alerthdlVisible, isGood; // maybe alerthdlOrigHdl
  */
+// Обработчик вызывает эту функцию после проверки класса или диапазонов аларма.
+// Только теперь можно снять действующий _alert_hdl и записать новый тип.
+bool createImportAlert(string dpe, mapping attributes, int expectedType) {
+    if (attributes[ALERT_HDL_TYPE] != expectedType) {
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Тип _alert_hdl не подходит для этого элемента", MessageType::warning));
+        return false;
+    }
+    if (!clearImportConfig(dpe, CONFIG_ALERT_HDL_NAME, ALERT_HDL_ACTIVE))
+        return false;
+    return writeImportConfigAttribute(dpe + ":_alert_hdl.._type", expectedType);
+}
+
 /*
  * \brief           @
  * \note            @
@@ -100,7 +113,8 @@ void setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
     if (mappingHasKey(attributes, ALERT_HDL_IMPULSE))
         alerthdlImpulse           = (bool)attributes[ALERT_HDL_IMPULSE];
 
-    dpGet(dpe + ":" + "_alert_hdl" + ".." + "_type", alerthdlType);
+    // Выбираем обработчик по типу из JSON, пока в Para ещё действует прежний _alert_hdl.
+    alerthdlType = (int)attributes[ALERT_HDL_TYPE];
 
     if (alerthdlType == DPCONFIG_ALERT_BINARYSIGNAL) { // DPCONFIG_ALERT_BINARYSIGNAL == 12
 
@@ -130,6 +144,9 @@ void setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
 
         if (!alerthdlClass.contains("."))
             alerthdlClass += ".";
+
+        if (!createImportAlert(dpe, attributes, DPCONFIG_ALERT_BINARYSIGNAL))
+            return;
 
         dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_multi_instance",    alerthdlMultiInstance,
                   dpe + ":" + "_alert_hdl" + ".." + "_text0",             alerthdlText0,
@@ -266,7 +283,7 @@ void setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
 
                         smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "DP " + alerthdlClass + " не существует";
                         messagelist.addMessage(Message(smsg, MessageType::error));
-                        break;
+                        return;
                     }
 
                     if (!(alerthdlMatch != "1" ^ alerthdlMatch != "0")) {
@@ -345,6 +362,8 @@ void setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
             dynAppend(dsDpeWithConfigAndAtrr, dpe + ":" + "_alert_hdl" + ".." + ALERT_HDL_ACTIVE);
             dynAppend(daAttrValues, (bool)alerthdlActive);
 
+            if (!createImportAlert(dpe, attributes, DPCONFIG_ALERT_NONBINARYSIGNAL))
+                return;
             dpSetWait(dsDpeWithConfigAndAtrr, daAttrValues);
 
         } else {
@@ -451,6 +470,9 @@ void setAlerthdlGroupDataType(string dpe, mapping attributes, int alerthdlMinPri
 
     if (!alerthdlClass.contains("."))
         alerthdlClass += ".";
+
+    if (!createImportAlert(dpe, attributes, DPCONFIG_SUM_ALERT))
+        return;
 
     dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_text0",             alerthdlText0,
               dpe + ":" + "_alert_hdl" + ".." + "_text1",             alerthdlText1,
@@ -750,6 +772,11 @@ void setAlerthdlRealNumbers(string dpe, mapping attributes, int elementType, int
     }
     if (mappingHasKey(attributes, ALERT_HDL_IMPULSE)) {
         alerthdlImpulse           = (bool)attributes[ALERT_HDL_IMPULSE];
+    }
+
+    if (alerthdlNumRanges == 0) {
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "У аларма не указаны диапазоны", MessageType::warning));
+        return;
     }
 
     ddaAttrArray[1][1]  = ALERT_HDL_TYPE;
@@ -1119,6 +1146,9 @@ void setAlerthdlRealNumbers(string dpe, mapping attributes, int elementType, int
 
     dynAppend(dsDpeWithConfigAndAtrr, dpe + ":" + "_alert_hdl" + ".." + ALERT_HDL_ACTIVE);
     dynAppend(daAttrValues, (bool)alerthdlActive);
+
+    if (!createImportAlert(dpe, attributes, DPCONFIG_ALERT_NONBINARYSIGNAL))
+        return;
 
     dpSetWait(dsDpeWithConfigAndAtrr, daAttrValues);
 }

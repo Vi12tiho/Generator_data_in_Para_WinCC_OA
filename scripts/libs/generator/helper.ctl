@@ -109,9 +109,15 @@ bool checkErrors(mapping configs, mapping &attributes, int &elementType, string 
 
     elementType = configs[DPE_ELEMENTTYPE];
 
+    // Если в JSON раздел пропущен или пуст, оставляем текущие настройки DPE в Para.
     if (!mappingHasKey(configs, configname)) {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|" + "Нет конфигурационного элемента " + configname, MessageType::info));
+        return true;
+    }
+
+    if (getType(configs[configname]) != MAPPING_VAR) {
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|" + configname + " должен быть объектом JSON", MessageType::warning));
         return true;
     }
 
@@ -124,6 +130,122 @@ bool checkErrors(mapping configs, mapping &attributes, int &elementType, string 
     }
 
     return false;
+}
+
+// При выборе в списке панель может дополнять набор DP и DPE. Перед записью собираем его заново,
+// иначе в загрузку попадут и точки, с которых пользователь уже снял выделение.
+void collectImportPoints(mapping &filePoints, dyn_string names, mapping &points, mapping &elements, bool appendToSelection = false) {
+    if (!appendToSelection) {
+        points.clear();
+        elements.clear();
+    }
+    for (int i = 1; i <= dynlen(names); i++) {
+        string name = names[i];
+        if (!mappingHasKey(filePoints, name) || getType(filePoints[name]) != MAPPING_VAR) {
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + name + "|Нет объекта DP в файле", MessageType::warning));
+            continue;
+        }
+        mapping values = filePoints[name];
+        if (!mappingHasKey(values, DP_NUMBER))
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + name + "|Нет " + DP_NUMBER, MessageType::info));
+        if (!mappingHasKey(values, CONFIG_COMMON_NAME))
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + name + "|Нет " + CONFIG_COMMON_NAME, MessageType::info));
+        // Создаём набор параметров для каждой DP заново, чтобы она не унаследовала dpNo или _common предыдущей точки.
+        mapping params = makeMapping();
+        for (int j = 1; j <= mappinglen(values); j++) {
+            string key = mappingGetKey(values, j);
+            if (key == DP_DPTYPE || key == DP_NUMBER || key == CONFIG_COMMON_NAME)
+                params.insert(key, values[key]);
+            else
+                elements.insert(key, values[key]);
+        }
+        points.insert(name, params);
+    }
+}
+
+// Для удаления раздел должен содержать ровно одно поле $remove с логическим значением true.
+bool isConfigRemoval(mapping attributes) {
+    if (mappinglen(attributes) != 1 || !mappingHasKey(attributes, "$remove"))
+        return false;
+
+    return getType(attributes["$remove"]) == BOOL_VAR && attributes["$remove"] == true;
+}
+
+// Даже при rc == 0 менеджер может сообщить об ошибке через getLastError().
+bool importConfigIoOk(string operation, string attribute, int rc, dyn_errClass errors) {
+    if (rc == 0 && dynlen(errors) == 0)
+        return true;
+
+    string detail = "rc=" + (string)rc;
+    if (dynlen(errors) > 0)
+        detail += ", " + getErrorText(errors);
+    messagelist.addMessage(Message((string)getCurrentTime() + "|" + operation + "|" + attribute + "|" + detail, MessageType::error));
+    return false;
+}
+
+int readImportConfigType(string attribute) {
+    // Если dpGet не заполнил результат, -1 отличает такой случай от прочитанного DPCONFIG_NONE.
+    int configType = -1;
+    int rc = dpGet(attribute, configType);
+    dyn_errClass errors = getLastError();
+    if (!importConfigIoOk("dpGet", attribute, rc, errors))
+        return -1;
+    if (configType < 0)
+        messagelist.addMessage(Message((string)getCurrentTime() + "|dpGet|" + attribute + "|Не получен тип конфигурации", MessageType::error));
+    return configType;
+}
+
+bool writeImportConfigAttribute(string attribute, anytype value) {
+    int rc = dpSetWait(attribute, value);
+    dyn_errClass errors = getLastError();
+    return importConfigIoOk("dpSetWait", attribute, rc, errors);
+}
+
+bool clearImportConfig(string dpe, string configName, string activeAttribute = "") {
+    string prefix = dpe + ":" + configName + "..";
+    string typeAttribute = prefix + "_type";
+    int previousType = readImportConfigType(typeAttribute);
+    if (previousType < 0)
+        return false;
+    if (previousType == DPCONFIG_NONE)
+        return true;
+
+    bool wasActive = false;
+    if (activeAttribute != "") {
+        string attribute = prefix + activeAttribute;
+        int rc = dpGet(attribute, wasActive);
+        dyn_errClass errors = getLastError();
+        if (!importConfigIoOk("dpGet", attribute, rc, errors))
+            return false;
+        if (wasActive && !writeImportConfigAttribute(attribute, false))
+            return false;
+    }
+
+    // Код возврата записи и фактический _type проверяем отдельно. К замене можно перейти только после снятия конфига.
+    bool written = writeImportConfigAttribute(typeAttribute, DPCONFIG_NONE);
+    int currentType = readImportConfigType(typeAttribute);
+    if (currentType == DPCONFIG_NONE)
+        return written;
+
+    if (currentType >= 0)
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + typeAttribute + "|После снятия прочитан тип " + (string)currentType, MessageType::error));
+    // Возвращаем прежнюю активность только при совпадении типов, чтобы не включить другой конфиг.
+    if (wasActive && currentType == previousType)
+        writeImportConfigAttribute(prefix + activeAttribute, true);
+    return false;
+}
+
+// Если в разделе есть $remove, возвращаем true даже при ошибке в команде. Иначе вызывающий код начнёт обычную замену.
+bool handleConfigRemoval(string dpe, string configName, mapping attributes, string activeAttribute) {
+    if (!mappingHasKey(attributes, "$remove"))
+        return false;
+
+    if (isConfigRemoval(attributes))
+        clearImportConfig(dpe, configName, activeAttribute);
+    else
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + configName + " ожидает единственное поле $remove со значением true", MessageType::warning));
+
+    return true;
 }
 /*
  * \brief           Вспомогательная функция получения строки из файла .cat

@@ -1,4 +1,5 @@
 #uses "generator/consts.ctl"
+#uses "generator/helper.ctl"
 #uses "classes/Log.ctl"
 /*
  * \file            archive.ctl
@@ -74,14 +75,8 @@ bool getNgaGroups(dyn_string &dpNga) {
 }
 
 /*
- * \brief           @
- * \note            @
- * \param[in]       @
- * \param[in]       @
- * \param[in]       @
- * \param[in]       @
- * \param[in]       @
- * \param[in]       @
+ * \brief           Заменяет настройки архива NGA для одного DPE.
+ * \note            Проверяем все диапазоны до снятия _archive. Ошибка даже в последнем диапазоне должна сохранить прежний архив.
  */
 void nga(string dpe, int elementType, int archiveSettingExist, bool archiveArchive, dyn_dyn_anytype ddaAttrArray, dyn_string dpNga) {
 
@@ -105,25 +100,21 @@ void nga(string dpe, int elementType, int archiveSettingExist, bool archiveArchi
         return;
     }
 
-    if (archiveSettingExist == 0 && archiveSettingExist != DPCONFIG_DB_ARCHIVEINFO) {
+    if (archiveSettingExist != DPCONFIG_DB_ARCHIVEINFO || dynlen(ddaAttrArray) == 0) {
 
         smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Заполнять не будем. Некорректное значение у переменной archiveSettingExist: " + archiveSettingExist;
         messagelist.addMessage(Message(smsg, MessageType::error));
         return;
     }
 
-    dpSetWait(dpe + ":" + "_archive" + ".." + "_type", archiveSettingExist);
-
     for (int i = 1; i <= dynlen(ddaAttrArray); i++) {
 
-        if (ddaAttrArray[i][1] == 0 || !(ddaAttrArray[i][1] != DPATTR_ARCH_PROC_VALARCH ^ ddaAttrArray[i][1] != DPATTR_ARCH_PROC_SIMPLESM)) {
+        if (ddaAttrArray[i][1] != DPATTR_ARCH_PROC_VALARCH && ddaAttrArray[i][1] != DPATTR_ARCH_PROC_SIMPLESM) {
 
             smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Заполнять не будем. Некорректное значение у переменной archiveType: " + ddaAttrArray[i][1];
             messagelist.addMessage(Message(smsg, MessageType::error));
             return;
         }
-
-        dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_type", ddaAttrArray[i][1]);
 
         if (ddaAttrArray[i][2] == "") {
 
@@ -139,17 +130,26 @@ void nga(string dpe, int elementType, int archiveSettingExist, bool archiveArchi
             return;
         }
 
-        dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_class", ddaAttrArray[i][2]);
-
-        /*dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_interv", ddaAttrArray[i][3],
-                  dpe + ":" + "_archive" + "." + (string)i + "." + "_interv_type", ddaAttrArray[i][4]);*/
-
         if (ddaAttrArray[i][5] < 0 || ddaAttrArray[i][5] > 9) {
 
             smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Заполнять не будем. Некорректное значение у переменной archiveStdType: " + ddaAttrArray[i][5];
             messagelist.addMessage(Message(smsg, MessageType::error));
             return;
         }
+
+    }
+
+    if (!clearImportConfig(dpe, CONFIG_ARCHIVE_NAME, ARCHIVE_ARCHIVE))
+        return;
+    if (!writeImportConfigAttribute(dpe + ":_archive.._type", archiveSettingExist))
+        return;
+
+    for (int i = 1; i <= dynlen(ddaAttrArray); i++) {
+        dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_type", ddaAttrArray[i][1]);
+        dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_class", ddaAttrArray[i][2]);
+
+        /*dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_interv", ddaAttrArray[i][3],
+                  dpe + ":" + "_archive" + "." + (string)i + "." + "_interv_type", ddaAttrArray[i][4]);*/
 
         dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_std_type", ddaAttrArray[i][5]);
 

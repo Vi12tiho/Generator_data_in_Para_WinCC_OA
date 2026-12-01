@@ -23,6 +23,7 @@
  </properties>
  <events>
   <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/consts.ctl&quot;
+#uses &quot;generator/helper.ctl&quot;
 #uses &quot;generator/parapoints.ctl&quot;
 #uses &quot;generator/uploaddata.ctl&quot;
 #uses &quot;generator/panel.ctl&quot;
@@ -435,52 +436,12 @@ mapping createMappingOfSelectedDataPointTypesFromFileList() {
 void modifyMappingOfDataPointsAndDataPointElementsFromFileSelList(dyn_string ds) {
 
     dyn_string  dpremoveddatapointelements;
-    mapping     values, parametrs, attr;
-    string      dpe;
 
     switch (sevent)
     {
         case &quot;append&quot;:
 
-          for (uint i = 1; i &lt;= ds.count(); i++) {
-
-              values = dfile.mdp[ds[i]];
-
-              parametrs.insert(DP_DPTYPE, values[DP_DPTYPE]);
-              values.remove(DP_DPTYPE);
-
-              if (mappingHasKey(values, DP_NUMBER)) {
-
-                  parametrs.insert(DP_NUMBER, values[DP_NUMBER]);
-                  values.remove(DP_NUMBER);
-              } else {
-
-                  smsg = (string)getCurrentTime() + &quot;|&quot; + __FUNCTION__ + &quot;|&quot; + ds[i] + &quot;|&quot; + &quot;Нет &quot; + DP_NUMBER;
-                  messagelist.addMessage(Message(smsg, MessageType::info));
-              }
-
-              if (mappingHasKey(values, CONFIG_COMMON_NAME)) {
-
-                  parametrs.insert(CONFIG_COMMON_NAME, values[CONFIG_COMMON_NAME]);
-                  values.remove(CONFIG_COMMON_NAME);
-              } else {
-
-                  smsg = (string)getCurrentTime() + &quot;|&quot; + __FUNCTION__ + &quot;|&quot; + ds[i] + &quot;|&quot; + &quot;Нет &quot; + CONFIG_COMMON_NAME;
-                  messagelist.addMessage(Message(smsg, MessageType::info));
-              }
-
-              mdp.insert(ds[i], parametrs);
-
-              for (int j = 1; j &lt;= mappinglen(values); j++) {
-
-                  dpe   = mappingGetKey(values, j);
-                  attr  = mappingGetValue(values, j);
-
-                  mdpe.insert(dpe, attr);
-              }
-
-              values.clear();
-          }
+          collectImportPoints(dfile.mdp, ds, mdp, mdpe, true);
           break;
         case &quot;remove&quot;:
 
@@ -2351,13 +2312,16 @@ void checkDataSize() {
 
     mdpt = createMappingOfSelectedDataPointTypesFromFileList();
 
-    /*Если выбрана(ы) dp, затем если нет таких то все что есть в листе при условии что выбрали dpt, если и выбранных dpt нет то все заливаем*/
+    // Загружаем выделенные DP. Если выделены только типы, берём все DP этих типов.
+    // При пустом выборе загружаем все DP из файла.
+    dyn_string pointsToLoad;
     if (dynlen(dfile.dsseldp) != 0)
-        modifyMappingOfDataPointsAndDataPointElementsFromFileSelList(dfile.dsseldp);
-    else if(dynlen(dfile.ddacorrespondencetable[3]) != 0)
-        modifyMappingOfDataPointsAndDataPointElementsFromFileSelList((dyn_string)dfile.ddacorrespondencetable[1]);
+        pointsToLoad = dfile.dsseldp;
+    else if (dynlen(dfile.ddacorrespondencetable[3]) != 0)
+        pointsToLoad = (dyn_string)dfile.ddacorrespondencetable[1];
     else
-        modifyMappingOfDataPointsAndDataPointElementsFromFileSelList(dfile.dsdp);
+        pointsToLoad = dfile.dsdp;
+    collectImportPoints(dfile.mdp, pointsToLoad, mdp, mdpe);
 
     setMaxValueToProgressBars(pLoadBars, pLoadBarMain, loadBox, isalldata, mappinglen(mdp), mappinglen(mdpe), mappinglen(mdpt));
     setMinValueToProgressBars(pLoadBars, pLoadBarMain, loadBox, isalldata);

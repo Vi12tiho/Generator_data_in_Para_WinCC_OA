@@ -134,6 +134,10 @@ void setDpCommonConfig(mapping dp, int numConfig = -1) {
             continue;
         }
 
+        if (getType(values[CONFIG_COMMON_NAME]) != MAPPING_VAR) {
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpName + "|_common должен быть объектом JSON", MessageType::warning));
+            continue;
+        }
         attributes = values[CONFIG_COMMON_NAME];
 
         if (mappinglen(attributes) == 0) {
@@ -326,24 +330,19 @@ void setCommonConfig(mapping dpes, int numConfig = -1) {
     }
 }
 /*
- * \brief           @
- * \note            @
- * \param[in]       @
- * \param[in]       @
+ * \brief           Загружает адрес и назначение драйвера для выбранных DPE.
  */
 void setDistribAndAddressConfig(mapping dpes, int numConfig = -1) {
 
     dyn_anytype     daAttrArray;
-    mapping         attributes, configs, drivers;
+    mapping         attributes, distrib, configs, drivers;
     dyn_string      dpsPollGroup, dpOpcUa, dpOpcUaServer, dpOpcUaSubscription, dpModPlk, dpOpcServer, dpOpcGroup;
-    int             addressType, addressDataType, addressDirection, distribDriver, distribType, elementType, iType;//
+    int             addressType, addressDataType, addressDirection, distribDriver, elementType;
     uint            addressOffset, addressSubIndex;
     string          addressDriverIdent, addressReference, addressPollGroup, addressConnection, dpe;
-    bool            addressInternal, addressLowLevel, addressActive, isGood, result, firstInModbus, firstInOpc, firstInOpcUa;//
+    bool            addressInternal, addressLowLevel, addressActive, driversLoaded, firstInModbus, firstInOpc, firstInOpcUa;
 
-    drivers       = createMappingOfDriversManager();
-    dpsPollGroup  = getPollGroups();
-    isGood        = true;
+    driversLoaded = false;
     firstInModbus = false;
     firstInOpc    = false;
     firstInOpcUa  = false;
@@ -359,43 +358,27 @@ void setDistribAndAddressConfig(mapping dpes, int numConfig = -1) {
         dpe     = mappingGetKey(dpes, j);
         configs = mappingGetValue(dpes, j);
 
-        /*Если конфигурационный элемент уже есть то он будет удален*/
-        dpGet(dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_TYPE, iType);
-
-        if (iType != DPCONFIG_NONE) {
-
-            dpSetWait(dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_ACTIVE, false);
-            dpSetWait(dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_TYPE,   DPCONFIG_NONE);
-        }
-
-        dpGet(dpe + ":" + CONFIG_DISTRIB_NAME + ".." + DISTRIB_TYPE, iType);
-
-        if (iType != DPCONFIG_NONE)
-            dpSetWait(dpe + ":" + CONFIG_DISTRIB_NAME + ".." + DISTRIB_TYPE, DPCONFIG_NONE);
-
-        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_DISTRIB_NAME);
-
-        if (result)
+        if (checkErrors(configs, distrib, elementType, dpe, __FUNCTION__, CONFIG_DISTRIB_NAME))
+            continue;
+        if (checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ADDRESS_NAME))
             continue;
 
-        /*def value*/
+        // Адрес связан с назначением драйвера. Требуем $remove в обоих разделах, чтобы неполный JSON не разорвал привязку.
+        if (mappingHasKey(distrib, "$remove") || mappingHasKey(attributes, "$remove")) {
+            if (isConfigRemoval(attributes) && isConfigRemoval(distrib)) {
+                if (clearImportConfig(dpe, CONFIG_ADDRESS_NAME, ADDRESS_ACTIVE))
+                    clearImportConfig(dpe, CONFIG_DISTRIB_NAME);
+            } else {
+                messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Для удаления адреса задайте $remove в обоих разделах _address и _distrib", MessageType::warning));
+            }
+            continue;
+        }
+
         distribDriver = 0;
-        distribType   = 0;
+        if (mappingHasKey(distrib, DISTRIB_DRIVER))
+            distribDriver = (int)distrib[DISTRIB_DRIVER];
 
-        if (mappingHasKey(attributes, DISTRIB_DRIVER)) {
-
-            distribDriver   = (int)attributes[DISTRIB_DRIVER];
-            distribType     = DPCONFIG_DISTRIBUTION_INFO;
-        }
-
-        attributes.clear();
-
-        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ADDRESS_NAME);
-
-        if (result)
-            continue;
-
-        /*def value*/
+        // При частичной загрузке у следующего DPE может отсутствовать поле, заполненное у предыдущего.
         addressType           = 0;
         addressDataType       = 0;
         addressDirection      = 0;
@@ -446,20 +429,22 @@ void setDistribAndAddressConfig(mapping dpes, int numConfig = -1) {
             addressActive       = (bool)attributes[ADDRESS_ACTIVE];
         }
 
-        if (distribDriver == 0 && addressDriverIdent == "") {
+        if (distribDriver <= 0 || addressDriverIdent == "" || addressType != DPCONFIG_PERIPH_ADDR_MAIN) {
 
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Не указан номер менеджера драйвера или не указан тип протокола. Твой номер драйвера: " + distribDriver + ". Твой протокол: " + addressDriverIdent, MessageType::warning));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Некорректные _driver, _drv_ident или _type у адреса", MessageType::warning));
             continue;
         }
 
-        if (!mappingHasKey(drivers, PROTOCOL_DRIVER[addressDriverIdent]) || !drivers[PROTOCOL_DRIVER[addressDriverIdent]]["num"].contains(distribDriver)) {
+        if (!driversLoaded) {
+            drivers = createMappingOfDriversManager();
+            dpsPollGroup = getPollGroups();
+            driversLoaded = true;
+        }
+        if (!mappingHasKey(PROTOCOL_DRIVER, addressDriverIdent) || !mappingHasKey(drivers, PROTOCOL_DRIVER[addressDriverIdent]) || !drivers[PROTOCOL_DRIVER[addressDriverIdent]]["num"].contains(distribDriver)) {
 
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет драйвера для данного протокола. Твой номер драйвера: " + distribDriver + ". Твой протокол: " + addressDriverIdent + ". Номера менеджеров которые есть для заливаемого протокола: " + dynStringToString(drivers[PROTOCOL_DRIVER[addressDriverIdent]]["num"], ","), MessageType::warning));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет драйвера для данного протокола. Твой номер драйвера: " + distribDriver + ". Твой протокол: " + addressDriverIdent, MessageType::warning));
             continue;
         }
-
-        dpSetWait(dpe + ":" + CONFIG_DISTRIB_NAME + ".." +  DISTRIB_TYPE,   distribType,
-                  dpe + ":" + CONFIG_DISTRIB_NAME + ".." +  DISTRIB_DRIVER, distribDriver);
 
         daAttrArray = makeDynAnytype(addressType, addressDataType, addressDirection, addressOffset, addressSubIndex, addressDriverIdent, addressReference, addressPollGroup, addressConnection, addressInternal, addressLowLevel, addressActive);
 
@@ -468,26 +453,26 @@ void setDistribAndAddressConfig(mapping dpes, int numConfig = -1) {
             if (!firstInModbus)
                 firstInModbus = getModPlkServers(dpModPlk);
 
-            modbus(dpe, dpsPollGroup, distribDriver, daAttrArray);
+            modbus(dpe, dpsPollGroup, distribDriver, daAttrArray, dpModPlk);
 
         } else if (patternMatch("OPC", addressDriverIdent) || patternMatch("opc", addressDriverIdent)|| patternMatch("Opc", addressDriverIdent)) {
 
             if (!firstInOpc)
                 firstInOpc = getOpcServers(dpOpcServer, dpOpcGroup);
 
-            opc(dpe, dpsPollGroup, distribDriver, daAttrArray);
+            opc(dpe, dpsPollGroup, distribDriver, daAttrArray, dpOpcServer, dpOpcGroup);
 
         } else if (patternMatch("OPCUA", addressDriverIdent) || patternMatch("opcua", addressDriverIdent)|| patternMatch("Opcua", addressDriverIdent)) {
 
             if (!firstInOpcUa)
                 firstInOpcUa = getOpcUaServers(dpOpcUa, dpOpcUaServer, dpOpcUaSubscription);
 
-            opcua(dpe, dpsPollGroup, distribDriver, daAttrArray);
+            opcua(dpe, dpsPollGroup, distribDriver, daAttrArray, dpOpcUa, dpOpcUaServer, dpOpcUaSubscription);
 
         } else if (patternMatch("SNMP", addressDriverIdent) || patternMatch("snmp", addressDriverIdent)|| patternMatch("Snmp", addressDriverIdent)) {
 
             /*
-             * Need to add function of get snmp servers
+             * Для проверки сервера SNMP нужен список серверов из проекта.
              */
 
             snmp(dpe, dpsPollGroup, distribDriver, daAttrArray);
@@ -497,10 +482,7 @@ void setDistribAndAddressConfig(mapping dpes, int numConfig = -1) {
     }
 }
 /*
- * \brief           @
- * \note            @
- * \param[in]       @
- * \param[in]       @
+ * \brief           Собирает параметры архива по диапазонам из раздела _archive выбранного DPE.
  */
 void setArchiveConfig(mapping dpes, int numConfig = -1) {
 
@@ -527,51 +509,49 @@ void setArchiveConfig(mapping dpes, int numConfig = -1) {
         dpe     = mappingGetKey(dpes, j);
         configs = mappingGetValue(dpes, j);
 
-        /*Если конфигурационный элемент уже есть то он будет удален*/
-        dpGet(dpe + ":" + CONFIG_ARCHIVE_NAME + ".." + ARCHIVE_TYPE, archiveType);
-
-        if (archiveType != DPCONFIG_NONE) {
-
-            dpSetWait(dpe + ":" + CONFIG_ARCHIVE_NAME + ".." + ARCHIVE_ARCHIVE, false);
-            dpSetWait(dpe + ":" + CONFIG_ARCHIVE_NAME + ".." + ARCHIVE_TYPE, DPCONFIG_NONE);
-        }
-
         result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ARCHIVE_NAME);
 
         if (result)
             continue;
 
-        /*def value*/
-        archiveStdTol     = 0.0;
-        archiveStdTime    = 0.0;
-        archiveType       = 0;
-        archiveInterv     = 0;
-        archiveIntervtype = 0;
-        archiveStdType    = 0;
-        archiveRoundVal   = 0;
-        archiveClass      = "";
-        archiveRoundInv   = false;
-        archiveArchive    = false;
+        if (handleConfigRemoval(dpe, CONFIG_ARCHIVE_NAME, attributes, ARCHIVE_ARCHIVE))
+            continue;
 
-        /*Вытаскиваем все атрибуты, да можно было этого не делать а сразу все или вообще через массив пиздануть так еще проще типа но нет:)*/
-        if (mappingHasKey(attributes, ARCHIVE_TYPE)) {
+        archiveSettingExist = DPCONFIG_NONE;
+        archiveArchive = false;
+        if (mappingHasKey(attributes, ARCHIVE_TYPE))
             archiveSettingExist = (int)attributes[ARCHIVE_TYPE];
-        }
         if (mappingHasKey(attributes, ARCHIVE_ARCHIVE)) {
             archiveArchive = (bool)attributes[ARCHIVE_ARCHIVE];
         }
 
+        // Ищем диапазон по любому его атрибуту. Диапазон без _class тоже должен попасть на проверку в nga().
         numranges = 0;
-
+        dyn_string rangeKeys = dynPatternMatch(".*", (dyn_string)mappingKeys(attributes));
+        int matchedKeys = 0;
         for (uint i = 1; i <= 4; i++) {
-
-            if (!mappingHasKey(attributes, "." + (string)i + "." + ARCHIVE_CLASS))
-                break;
-
-            numranges = i;
+            int count = dynlen(dynPatternMatch("." + (string)i + ".*", rangeKeys));
+            if (count > 0) {
+                numranges = i;
+                matchedKeys += count;
+            }
+        }
+        if (matchedKeys != dynlen(rangeKeys)) {
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|Некорректный номер диапазона архива", MessageType::warning));
+            continue;
         }
 
         for (uint i = 1; i <= numranges; i++) {
+
+            archiveStdTol     = 0.0;
+            archiveStdTime    = 0.0;
+            archiveType       = 0;
+            archiveInterv     = 0;
+            archiveIntervtype = 0;
+            archiveStdType    = 0;
+            archiveRoundVal   = 0;
+            archiveClass      = "";
+            archiveRoundInv   = false;
 
             if (mappingHasKey(attributes, "." + (string)i + "." + ARCHIVE_TYPE)) {
                 archiveType = (int)attributes["." + (string)i + "." + ARCHIVE_TYPE];
@@ -624,10 +604,7 @@ void setArchiveConfig(mapping dpes, int numConfig = -1) {
     }
 }
 /*
- * \brief           @
- * \note            @
- * \param[in]       @
- * \param[in]       @
+ * \brief           Передаёт параметры _alert_hdl обработчику по типу элемента или выполняет явное удаление.
  */
 void setAlertHdlConfig(mapping dpes, int numConfig = -1) {
 
@@ -635,7 +612,7 @@ void setAlertHdlConfig(mapping dpes, int numConfig = -1) {
     mapping         attributes, configs;
     langString      alerthdlHelp;
     int             alerthdlMinPrio, alerthdlType, elementType, err;
-    string          alerthdlHelp, alerthdlPanel, dpe;
+    string          alerthdlPanel, dpe;
     bool            alerthdlActive, alerthdlDiscreteStates, alerthdlMultiInstance, isGood, result;
 
     isGood = true;
@@ -653,19 +630,12 @@ void setAlertHdlConfig(mapping dpes, int numConfig = -1) {
 
         result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ALERT_HDL_NAME);
 
-        /*Если конфигурационный элемент уже есть то он будет удален*/
-        dpGet(dpe + ":" + CONFIG_ALERT_HDL_NAME + ".." + ALERT_HDL_TYPE, alerthdlType);
-
-        if (alerthdlType != DPCONFIG_NONE) {
-
-            dpSetWait(dpe + ":" + CONFIG_ALERT_HDL_NAME + ".." + ALERT_HDL_ACTIVE, false);
-            dpSetWait(dpe + ":" + CONFIG_ALERT_HDL_NAME + ".." + ALERT_HDL_TYPE, DPCONFIG_NONE);
-        }
-
         if (result)
             continue;
+        if (handleConfigRemoval(dpe, CONFIG_ALERT_HDL_NAME, attributes, ALERT_HDL_ACTIVE))
+            continue;
 
-        /*def value*/
+        // Параметры панели и обработчика аларма относятся только к текущему DPE.
         alerthdlPanelParam.clear();
         alerthdlType            = 0;
         alerthdlMinPrio         = 0;
@@ -706,8 +676,6 @@ void setAlertHdlConfig(mapping dpes, int numConfig = -1) {
             messagelist.addMessage(Message(smsg, MessageType::warning));
             continue;
         }
-
-        dpSetWait(dpe + ":" + CONFIG_ALERT_HDL_NAME + ".." + ALERT_HDL_TYPE, alerthdlType);
 
         if (alerthdlPanel != "") {
 
@@ -784,9 +752,7 @@ void setAlertClassConfig(mapping dpes, int numConfig = -1) {
 }
 */
 /*
- * \brief           @
- * \note            @
- * \param[in]       @
+ * \brief           Дополняет переданные DPE выбранными конфигурациями из Para перед выгрузкой в JSON.
  */
 void getConfig(mapping &dpes, bit32 configs) {
 

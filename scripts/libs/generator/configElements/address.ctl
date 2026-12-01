@@ -1,4 +1,5 @@
 #uses "generator/consts.ctl"
+#uses "generator/helper.ctl"
 #uses "classes/Log.ctl"
 
 /*
@@ -195,24 +196,37 @@ bool getOpcUaServers(dyn_string &dpOpcUa, dyn_string &dpOpcUaServer, dyn_string 
     return true;
 }
 /*
- * \brief           Shared functions from all address functions
- * \note            @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \return          @@@
+ * \brief           Проверяет группу опроса и записывает общие для драйверов атрибуты адреса.
+ * \return          true, если обработчик протокола должен прекратить настройку этого DPE.
  */
-bool sharedFunctionality(string dpe, dyn_string dpsPollGroup, dyn_anytype daAttrArray) {
-
-    /*Общие части во всех функция*/
-    dpSetWait(dpe + ":" + "_address" + ".." + "_reference",      daAttrArray[7],
-              dpe + ":" + "_address" + ".." + "_direction",      daAttrArray[3]);
+bool sharedFunctionality(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray) {
 
     if ((daAttrArray[3] == DPATTR_ADDR_MODE_INPUT_POLL || daAttrArray[3] == DPATTR_ADDR_MODE_IO_POLL) && (daAttrArray[8] == "" || dynlen(dpsPollGroup) == 0 || !dpsPollGroup.contains("_" + daAttrArray[8]))) {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нарушено одно из условий для группы опроса. 1 Для точки не указана группа опроса " + dpe + ". 2 Нет Ни одной группы опроса в проекте" + ". 3 Неверно указана группа опроса для точки " + dpe, MessageType::error));
-        dpSetWait(dpe + ":" + "_address" + ".." + "_direction", DPATTR_ADDR_MODE_UNDEFINED);
         return true;
     }
+
+    // Пока прежний адрес не снят, сохраняем его привязку к драйверу в _distrib.
+    if (!clearImportConfig(dpe, CONFIG_ADDRESS_NAME, ADDRESS_ACTIVE))
+        return true;
+    if (!clearImportConfig(dpe, CONFIG_DISTRIB_NAME))
+        return true;
+
+    int rc = dpSetWait(dpe + ":_distrib.._type", DPCONFIG_DISTRIBUTION_INFO,
+                       dpe + ":_distrib.._driver", distribDriver);
+    dyn_errClass errors = getLastError();
+    if (!importConfigIoOk("dpSetWait", dpe + ":_distrib", rc, errors))
+        return true;
+    rc = dpSetWait(dpe + ":_address.._type", daAttrArray[1],
+                   dpe + ":_address.._drv_ident", daAttrArray[6],
+                   dpe + ":_address.._active", false);
+    errors = getLastError();
+    if (!importConfigIoOk("dpSetWait", dpe + ":_address", rc, errors))
+        return true;
+
+    dpSetWait(dpe + ":" + "_address" + ".." + "_reference",      daAttrArray[7],
+              dpe + ":" + "_address" + ".." + "_direction",      daAttrArray[3]);
 
     if (daAttrArray[3] == DPATTR_ADDR_MODE_INPUT_POLL || daAttrArray[3] == DPATTR_ADDR_MODE_IO_POLL)
         dpSetWait(dpe + ":" + "_address" + ".." + "_poll_group", "_" + daAttrArray[8]);
@@ -229,13 +243,7 @@ bool sharedFunctionality(string dpe, dyn_string dpsPollGroup, dyn_anytype daAttr
     return false;
 }
 /*
- * \brief           Set attributes to dpe if you work with modbus driver
- * \note            You can read information about attributes that used in this function in winccoa documentation
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
+ * \brief           Проверяет код функции Modbus и номер драйвера из адреса перед заменой конфигурации.
  */
 void modbus(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpModPlk) {
 
@@ -251,16 +259,16 @@ void modbus(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype 
         return;
     }
 
-    dpSetWait(dpe + ":" + "_address" + ".." + "_type",       daAttrArray[1],
-              dpe + ":" + "_address" + ".." + "_drv_ident",  daAttrArray[6],
-              dpe + ":" + "_address" + ".." + "_active",     false);
-
     if (daAttrArray[3] == 0) {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Направление не указано", MessageType::error));
         return;
     }
 
+    if (dynlen(ref) < 3) {
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Неполная ссылка MODBUS", MessageType::error));
+        return;
+    }
     fcnumber = getModbusFcNumbers(ref[1], daAttrArray[3]);
 
     if (!fcnumber.contains((int)ref[3])) {
@@ -289,21 +297,13 @@ void modbus(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype 
         return;
     }
 
-    result = sharedFunctionality(dpe, dpsPollGroup, daAttrArray);
+    result = sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
 
     if (result)
         return;
 }
 /*
- * \brief           Set attributes to dpe if you work with opcua driver
- * \note            You can read information about attributes that used in this function in winccoa documentation
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
+ * \brief           Проверяет сервер OPC UA и указанную в адресе подписку перед заменой конфигурации.
  */
 void opcua(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpOpcUa, dyn_string dpOpcUaServer, dyn_string dpOpcUaSubscription) {
 
@@ -317,10 +317,6 @@ void opcua(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype d
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "addressType равен 0 либо неопределен", MessageType::error));
         return;
     }
-
-    dpSetWait(dpe + ":" + "_address" + ".." + "_type",       daAttrArray[1],
-              dpe + ":" + "_address" + ".." + "_drv_ident",  daAttrArray[6],
-              dpe + ":" + "_address" + ".." + "_active",     false);
 
     if (daAttrArray[7] == "") {
 
@@ -348,7 +344,7 @@ void opcua(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype d
         return;
     }
 
-    if (ref[2] != "") {
+    if (dynlen(ref) >= 2 && ref[2] != "") {
 
         if (dynlen(dpOpcUaServer) == 0) {
 
@@ -369,40 +365,25 @@ void opcua(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype d
         }
     }
 
-    result = sharedFunctionality(dpe, dpsPollGroup, daAttrArray);
+    result = sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
 
     if (result)
         return;
 }
 /*
- * \brief           Set attributes to dpe if you work with opc driver
- * \note            You can read information about attributes that used in this function in winccoa documentation
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- */
-/*
- * \Need Test
+ * \brief           Проверяет тип адреса и наличие ссылки OPC перед записью общих атрибутов.
+ * \note            Проверка на стенде с драйвером OPC ещё требуется.
  */
 void opc(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpOpcServer, dyn_string dpOpcGroup) {
 
     dyn_string  ref, dspattern;
     bool        result;
 
-    ref = strsplit(addressReference, "$");
-
     if (daAttrArray[1] == 0) {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "addressType равен 0 либо неопределен", MessageType::error));
         return;
     }
-
-    dpSetWait(dpe + ":" + "_address" + ".." + "_type",       daAttrArray[1],
-              dpe + ":" + "_address" + ".." + "_drv_ident",  daAttrArray[6],
-              dpe + ":" + "_address" + ".." + "_active",     false);
 
     if (daAttrArray[7] == "") {
 
@@ -452,21 +433,14 @@ void opc(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daA
         }
     }*/
 
-    result = sharedFunctionality(dpe, dpsPollGroup, daAttrArray);
+    result = sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
 
     if (result)
         return;
 }
 /*
- * \brief           Set attributes to dpe if you work with opc driver
- * \note            You can read information about attributes that used in this function in winccoa documentation
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- */
-/*
- * \Need Test
+ * \brief           Проверяет тип адреса и наличие ссылки SNMP перед записью общих атрибутов.
+ * \note            Проверка на стенде с драйвером SNMP ещё требуется.
  */
 void snmp(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray) {
 
@@ -479,10 +453,6 @@ void snmp(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype da
         return;
     }
 
-    dpSetWait(dpe + ":" + "_address" + ".." + "_type",           daAttrArray[1],
-              dpe + ":" + "_address" + ".." + "_drv_ident",      daAttrArray[6],
-              dpe + ":" + "_address" + ".." + "_active",         false);
-
     if (daAttrArray[7] == "") {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет ссылки(адреса)", MessageType::error));
@@ -531,7 +501,7 @@ void snmp(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype da
         }
     }*/
 
-    result = sharedFunctionality(dpe, dpsPollGroup, daAttrArray);
+    result = sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
 
     if (result)
         return;
