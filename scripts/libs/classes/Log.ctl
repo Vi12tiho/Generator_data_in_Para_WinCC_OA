@@ -278,7 +278,7 @@ class MessageListIntoPanelLog : public IObserver {
       for (int i = 1; i <= dynlen(dsmsg); i++)
           msg += "[" + dsmsg[i] + "]";
 
-      syb_addLogEntry(msg);
+      addLogEntry(msg);
   }
 
   ~MessageListIntoPanelLog(){}

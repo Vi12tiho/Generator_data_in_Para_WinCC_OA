@@ -788,7 +788,7 @@ void setAlertClassConfig(mapping dpes, int numConfig = -1) {
  * \note            @
  * \param[in]       @
  */
-void getConfig(mapping dpes, bit32 configs) {
+void getConfig(mapping &dpes, bit32 configs) {
 
     uint _original     = getBit(configs, 0);
     uint _common       = getBit(configs, 1);
@@ -894,7 +894,6 @@ void getDpCommonConfig(mapping &dp, int numConfig = -1) {
 void getOriginalConfig(mapping &dpes, int numConfig = -1){
 
     mapping  attributes, configs;
-    anytype  value;
     string   dpe;
     int      elementType, err;
 
@@ -907,12 +906,12 @@ void getOriginalConfig(mapping &dpes, int numConfig = -1){
         configs     = mappingGetValue(dpes, j);
         elementType = configs[DPE_ELEMENTTYPE];
 
-        /*def value*/
-        value = NULL;
+        anytype value;
 
         if (!mappingHasKey(configs, CONFIG_ORIGINAL_NAME)) { /*Проверка есть ли конфиг элемент Original у dpe*/
 
-            dpGet(dpe + ":_original.._value", value);
+            if (dpGet(dpe + ":_original.._value", value) != 0)
+                continue;
 
             switch (elementType)
             {
