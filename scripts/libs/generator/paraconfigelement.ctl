@@ -176,6 +176,21 @@ bool setDpCommonConfig(mapping dp, int numConfig = -1) {
  * \param[in]       @
  * \param[in]       @
  */
+// Проверяем весь текст до записи в DP. Префикс 0x также позволяет передать пустой BLOB через ячейку Excel.
+string decodeOriginalBlob(anytype value, blob &bytes) {
+    if (getType(value) != STRING_VAR)
+        return "Для BLOB нужна строка с HEX-байтами, например 0x0012";
+    string hex = value;
+    if (strtolower(substr(hex, 0, 2)) == "0x")
+        hex = substr(hex, 2);
+    else if (hex == "")
+        return "Для пустого BLOB укажите строку 0x";
+    if (strlen(hex) % 2 != 0 || regexpIndex("[^0-9A-Fa-f]", hex) != -1)
+        return "В BLOB нужны две шестнадцатеричные цифры на байт, без пробелов";
+    bytes = hex;
+    return "";
+}
+
 bool setOriginalConfig(mapping dpes, int numConfig = -1) {
     bool ok = true;
 
@@ -236,6 +251,17 @@ bool setOriginalConfig(mapping dpes, int numConfig = -1) {
               case DPEL_CHAR:
                 err = dpSetWait(dpe, (char)attributes[ORIG_VALUE]);
                 break;
+              case DPEL_BLOB: {
+                blob bytes;
+                string reason = decodeOriginalBlob(attributes[ORIG_VALUE], bytes);
+                if (reason != "") {
+                    messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|" + reason, MessageType::warning));
+                    ok = false;
+                    continue;
+                }
+                err = dpSetWait(dpe, bytes);
+                break;
+              }
               case DPEL_DPID:
                 // В старых выгрузках 0 — заглушка. При загрузке оставляем цель ссылки из текущего проекта.
                 if ((string)attributes[ORIG_VALUE] == "0") {
@@ -926,6 +952,15 @@ void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false)
 
         if (!mappingHasKey(configs, CONFIG_ORIGINAL_NAME)) { /*Проверка есть ли конфиг элемент Original у dpe*/
 
+            // Читаем именно байты. Строка с префиксом сохраняет в JSON и Excel ведущие нули и пустой буфер.
+            if (elementType == DPEL_BLOB) {
+                blob bytes;
+                int rc = dpGet(dpe + ":_original.._value", bytes);
+                dyn_errClass errors = getLastError();
+                if (importConfigIoOk("Выгрузка BLOB", dpe, rc, errors))
+                    dpes[dpe][CONFIG_ORIGINAL_NAME] = makeMapping(ORIG_VALUE, "0x" + (string)bytes);
+                continue;
+            }
             if (dpGet(dpe + ":_original.._value", value) != 0)
                 continue;
 

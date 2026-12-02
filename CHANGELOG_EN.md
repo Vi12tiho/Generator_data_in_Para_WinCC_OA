@@ -2,6 +2,12 @@
 
 [Russian version](CHANGELOG.md)
 
+## 2026-12-02 — BLOB values in JSON
+
+- Full and selective exports store BLOB bytes in `_original.value` as a hex string such as `"0x0001FF"`. Import preserves every byte, including leading and trailing zeros. Use `"0x"` for an empty BLOB.
+- An omitted `value` keeps the current data. For a number from an older Excel file or an invalid hex string, the panel reports the element and the reason for skipping it and preserves the existing bytes.
+- Samples of 0, 6, and 257 bytes were preserved after saving in Excel and importing back into `ParaGenerator_Test`.
+
 ## 2026-12-02 — Portable JSON export
 
 - **Portable export (no dpNo)** applies to full and selective exports. The file name ends in `_portable.json`. Each DP retains its name and `dpType`, and each DPE retains its full path.
