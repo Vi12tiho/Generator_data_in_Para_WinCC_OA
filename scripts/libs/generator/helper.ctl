@@ -90,11 +90,12 @@ mapping createMappingOfDriversManager() {
  * \param[in]       @
  * \param[in]       @
  */
-bool checkErrors(mapping configs, mapping &attributes, int &elementType, string dpe, string functionname, string configname) {
+bool checkErrors(mapping configs, mapping &attributes, int &elementType, string dpe, string functionname, string configname, bool &ok) {
 
     if (!dpExists(dpe)) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|" + "Не существует точки", MessageType::info));
+        ok = false;
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|DPE отсутствует в проекте", MessageType::error));
         return true;
     }
 
@@ -103,11 +104,17 @@ bool checkErrors(mapping configs, mapping &attributes, int &elementType, string 
 
     if (!mappingHasKey(configs, DPE_ELEMENTTYPE)) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|" + "Не указан тип данных для точки, заполнять ее не будем", MessageType::info));
+        ok = false;
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|Не указан dpElementType", MessageType::error));
         return true;
     }
 
-    elementType = configs[DPE_ELEMENTTYPE];
+    elementType = dpElementType(dpe);
+    if ((string)configs[DPE_ELEMENTTYPE] != (string)elementType) {
+        ok = false;
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|Тип DPE не совпадает с dpElementType в JSON", MessageType::error));
+        return true;
+    }
 
     // Если в JSON раздел пропущен или пуст, оставляем текущие настройки DPE в Para.
     if (!mappingHasKey(configs, configname)) {
@@ -117,6 +124,7 @@ bool checkErrors(mapping configs, mapping &attributes, int &elementType, string 
     }
 
     if (getType(configs[configname]) != MAPPING_VAR) {
+        ok = false;
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|" + configname + " должен быть объектом JSON", MessageType::warning));
         return true;
     }
@@ -163,6 +171,14 @@ void collectImportPoints(mapping &filePoints, dyn_string names, mapping &points,
     }
 }
 
+// Архивная группа и класс аларма задаются именем корневой DP, с системным префиксом или без него.
+bool importReferenceExists(string name, string typeName) {
+    if (name.endsWith(".")) name.remove(name.length() - 1, 1);
+    if (name == "" || !dpExists(name)) return false;
+    if (name != dpSubStr(name, DPSUB_DP) && name != dpSubStr(name, DPSUB_SYS_DP)) return false;
+    return dpTypeName(name) == typeName;
+}
+
 // Для удаления раздел должен содержать ровно одно поле $remove с логическим значением true.
 bool isConfigRemoval(mapping attributes) {
     if (mappinglen(attributes) != 1 || !mappingHasKey(attributes, "$remove"))
@@ -181,6 +197,12 @@ bool importConfigIoOk(string operation, string attribute, int rc, dyn_errClass e
         detail += ", " + getErrorText(errors);
     messagelist.addMessage(Message((string)getCurrentTime() + "|" + operation + "|" + attribute + "|" + detail, MessageType::error));
     return false;
+}
+
+// Считываем ошибки сразу после записи. Перед возвратом из обработчика в журнал попадают DPE и операция.
+bool importWriteOk(string attribute, int rc) {
+    dyn_errClass errors = getLastError();
+    return importConfigIoOk("Запись", attribute, rc, errors);
 }
 
 int readImportConfigType(string attribute) {
@@ -235,17 +257,11 @@ bool clearImportConfig(string dpe, string configName, string activeAttribute = "
     return false;
 }
 
-// Если в разделе есть $remove, возвращаем true даже при ошибке в команде. Иначе вызывающий код начнёт обычную замену.
-bool handleConfigRemoval(string dpe, string configName, mapping attributes, string activeAttribute) {
-    if (!mappingHasKey(attributes, "$remove"))
-        return false;
-
-    if (isConfigRemoval(attributes))
-        clearImportConfig(dpe, configName, activeAttribute);
-    else
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + configName + " ожидает единственное поле $remove со значением true", MessageType::warning));
-
-    return true;
+// Вызывающий код уже обнаружил $remove. Результат отличает успешное удаление от отказа.
+bool removeRequestedConfig(string dpe, string configName, mapping attributes, string activeAttribute) {
+    if (isConfigRemoval(attributes)) return clearImportConfig(dpe, configName, activeAttribute);
+    messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + configName + " ожидает единственное поле $remove со значением true", MessageType::warning));
+    return false;
 }
 /*
  * \brief           Вспомогательная функция получения строки из файла .cat

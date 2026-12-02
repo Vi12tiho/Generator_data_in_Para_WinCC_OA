@@ -32,389 +32,154 @@
 /*       Start of the Dp and DpType function block         */
 /***********************************************************/
 
-/*
- * \brief           Change DpType in Para
- * \note            If both DpTypes not equal(that you get from file and in Para)
- * \param[in]       _types:  array of data type Dpe
- * \param[in]       _elements: array of Dpe
- * \param[in]       dptTreeName: name DpType
- * \return          -1 if error, 0 if not chaged, 1 if changed
- */
-int changeDpType(dyn_dyn_int _types, dyn_dyn_string _elements, string dptTreeName) {
+// В CTRL 3.18 список типов доступен и без библиотек графической панели.
+bool importTypeExists(string name) {
+    dyn_string matches = dpTypes(name);
+    return matches.contains(name);
+}
 
-    dyn_dyn_string elements;
-    dyn_dyn_int    types;
-    bool           includeSubTypes;
+// В файлах Excel пустые позиции дерева могут быть записаны строкой "", в выгрузке Para — нулём.
+bool importTypeArray(int t) {
+    return t == DYN_ANYTYPE_VAR || t == DYN_STRING_VAR || t == DYN_INT_VAR ||
+           t == DYN_DYN_ANYTYPE_VAR || t == DYN_DYN_STRING_VAR || t == DYN_DYN_INT_VAR;
+}
 
-    includeSubTypes = false;/*default value*/
+string readImportType(string name, mapping definition, dyn_dyn_string &elements, dyn_dyn_int &types, dyn_string &refs) {
+    if (!mappingHasKey(definition, DPT_ELEMENTS) || !mappingHasKey(definition, DPT_TYPES))
+        return "Отсутствует массив elements или types";
+    anytype names = definition[DPT_ELEMENTS], codes = definition[DPT_TYPES];
+    if (!importTypeArray(getType(names)) || !importTypeArray(getType(codes)))
+        return "Поля elements и types должны быть массивами";
+    if (names.count() == 0 || names.count() != codes.count())
+        return "Количество строк elements и types различается либо равно нулю";
 
-    dpTypeGet(dptTreeName, elements, types, includeSubTypes);
+    for (int i = 1; i <= names.count(); i++) {
+        dyn_anytype erow, trow;
+        if (importTypeArray(getType(names[i]))) erow = names[i];
+        else erow = makeDynAnytype(names[i]);
+        if (importTypeArray(getType(codes[i]))) trow = codes[i];
+        else trow = makeDynAnytype(codes[i]);
+        if (!dynlen(erow) || !dynlen(trow)) return "Пустая строка дерева " + (string)i;
+        for (int j = 1; j <= dynlen(erow); j++) {
+            if (getType(erow[j]) != STRING_VAR) return "Некорректное имя в строке " + (string)i;
+            elements[i][j] = erow[j];
+        }
+        for (int j = 1; j <= dynlen(trow); j++) {
+            string code = (string)trow[j];
+            int n = (int)trow[j];
+            if (code != "" && (code != (string)n || n < 0))
+                return "Некорректный код типа в строке " + (string)i;
+            types[i][j] = n;
+        }
+        // dpTypeGet допускает пустые столбцы справа. В строке ссылки после имени элемента идёт имя DPT.
+        while (dynlen(elements[i]) > 0 && elements[i][dynlen(elements[i])] == "") dynRemove(elements[i], dynlen(elements[i]));
+        while (dynlen(types[i]) > 0 && types[i][dynlen(types[i])] == 0) dynRemove(types[i], dynlen(types[i]));
+        int depth = dynlen(types[i]);
+        int width = dynlen(elements[i]);
+        if (depth == 0 || width == 0) return "Пустая строка дерева " + (string)i;
+        bool ref = types[i][depth] == DPEL_TYPEREF;
+        if (width != depth + (int)ref || elements[i][depth] == "")
+            return "Несовместимые пути elements и types в строке " + (string)i;
+        if (i == 1 && (depth != 1 || elements[i][1] != name))
+            return "Корневое имя в elements не совпадает с ключом DPT " + name;
+        if (ref && !refs.contains(elements[i][width])) refs.append(elements[i][width]);
+    }
+    return "";
+}
 
-    if (_types.count() != _elements.count()) {
-        return -1;
-    } else if (elements.count() != _elements.count()) {
-
-        dpTypeChange(_elements, _types);
-        return 1;
-    } else {
-        /*Удаляем лишние элементы слева до момента появления непустого значения ибо они нам не нужны и могут плохо повлиять на функкцию dpTypeChange()*/
-        eraseDataFromEndInDynDyn(_elements, "");
-        eraseDataFromEndInDynDyn(_types, 0);
-
-        for (uint i = 1; i <= elements.count(); i++) {
-
-            if (elements[i].count() == _elements[i].count() && types[i].count() == _types[i].count()) {
-
-              if (elements[i].count() == types[i].count() && _elements[i].count() == _types[i].count()) {
-
-                  for (uint j = elements[i].count(); j >= 1; j--) {
-
-                      if (types[i][j] != _types[i][j] || elements[i][j] != _elements[i][j]) {
-
-                          dpTypeChange(_elements, _types);
-                          return 1;
-                      }
-                  }
-              } else {
-                  /*Количество элементов может совпадать, но вот тип элемента нет*/
-                  for (uint j = elements[i].count(); j >= 1; j--) {
-
-                      if (j > types[i].count()) {
-
-                          if (elements[i][j] != _elements[i][j]) {
-
-                              dpTypeChange(_elements, _types);
-                              return 1;
-                          }
-                      } else {
-
-                            if (types[i][j] != _types[i][j] && elements[i][j] != _elements[i][j]){
-
-                                dpTypeChange(_elements, _types);
-                                return 1;
-                            }
-                        }
-                    }
-                }
-            } else {
-
-                dpTypeChange(_elements, _types);
-                return 1;
-            }
+// Сохраняем и успешный результат, и причину отказа. Наличие старого DPT не подтверждает успешную замену.
+string importPointType(string name, mapping &definitions, mapping &selected, mapping &results, mapping &visiting) {
+    if (mappingHasKey(results, name)) return results[name];
+    if (mappingHasKey(visiting, name)) return "Циклическая ссылка на DPT " + name;
+    visiting.insert(name, true);
+    string reason;
+    dyn_dyn_string elements, previousElements;
+    dyn_dyn_int types, previousTypes;
+    dyn_string refs;
+    if (!mappingHasKey(definitions, name) || getType(definitions[name]) != MAPPING_VAR)
+        reason = "Отсутствует определение DPT " + name;
+    else
+        reason = readImportType(name, definitions[name], elements, types, refs);
+    for (int i = 1; reason == "" && i <= dynlen(refs); i++) {
+        string ref = refs[i];
+        if (mappingHasKey(results, ref) || mappingHasKey(selected, ref) || !importTypeExists(ref)) {
+            string failure = importPointType(ref, definitions, selected, results, visiting);
+            if (failure != "") reason = "Ссылка на " + ref + ": " + failure;
         }
     }
-
-    return 0;
-}
-/*
- * \brief           Check refDpType
- * \note            If DpTypes if ref in another DpType firstly we must create ref DpType
- * \param[in]       _types: array of data type Dpe
- * \param[in]       _elements: array of Dpe
- * \return          true if has refDpType and this dpType exist otherwise false
- */
-bool hasRefDpType(dyn_dyn_int _types, dyn_dyn_string _elements, dyn_string &refDpTypeName, string dptName) {
-
-    mapping mDpType;
-    bool    bhasRefDpType, hasRefDpTypeInArray;
-
-    bhasRefDpType = false;/*default value*/
-
-    eraseDataFromEndInDynDyn(_elements, "");
-    eraseDataFromEndInDynDyn(_types, 0);
-
-    for (uint j = 1; j <= _types.count(); j++) {
-
-        if (_types[j][_types[j].count()] == DPEL_TYPEREF) {
-
-            bhasRefDpType = true;
-
-            if (refDpTypeName.count() == 0) {
-
-                refDpTypeName.append(_elements[j][_elements[j].count()]);
-                messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Обнаружена ссыльная DpType: " + _elements[j][_elements[j].count()] + ". Для DpType: " + dptName, MessageType::warning));
-            } else {
-
-                /*Проверяем есть ли другие dpt которые не добавлены в массив, кроме той что уже добавили*/
-                hasRefDpTypeInArray = false; /*Is refDpType in array yet*/
-
-                for (int i = 1; i <= refDpTypeName.count(); i++) {
-
-                    if (refDpTypeName[i] == _elements[j][_elements[j].count()])
-                        hasRefDpTypeInArray = true;
-                }
-
-                if (!hasRefDpTypeInArray) {
-
-                    refDpTypeName.append(_elements[j][_elements[j].count()]);
-                    messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Обнаружена еще одна ссыльная DpType: " + _elements[j][_elements[j].count()] + ". Для DpType: " + dptName, MessageType::warning));
+    if (reason == "") {
+        int rc = 0;
+        string operation;
+        if (importTypeExists(name)) {
+            operation = "dpTypeGet";
+            rc = dpTypeGet(name, previousElements, previousTypes, false);
+            dyn_errClass readErrors = getLastError();
+            if (rc != 0 || dynlen(readErrors) > 0)
+                reason = operation + " rc=" + (string)rc + " " + getErrorText(readErrors);
+            else {
+                eraseDataFromEndInDynDyn(previousElements, "");
+                eraseDataFromEndInDynDyn(previousTypes, 0);
+                if (previousElements != elements || previousTypes != types) {
+                    operation = "dpTypeChange";
+                    rc = dpTypeChange(elements, types);
                 }
             }
-        }
-    }
-
-    return bhasRefDpType;
-}
-/*
- * \brief           @@@
- * \note            @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \return          @@@
- */
-int createRefDpType(mapping dpts, mapping recursionData, mapping mRefDpType, string namesOfRefDpTypes) {
-
-    mapping   m;
-
-    messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Запускаем рекурсию для создания ссылочных dpt которой(ых) нет в Para: " + namesOfRefDpTypes, MessageType::warning));
-
-    m  = mappinglen(recursionData) == 0 ? dpts : recursionData;
-
-    return createDpType(mRefDpType, m);
-}
-/*
- * \brief           @@@
- * \note            @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \param[in]       @@@
- * \return          @@@
- */
-mapping selectRefDpTypesFromMapping(mapping dpts, mapping recursionData, dyn_string refDpTypeName) {
-
-    mapping  mRefDpType, m;
-    int      res = 0;
-
-    m = mappinglen(recursionData) == 0 ? dpts : recursionData;
-
-    for (uint j = 1; j <= refDpTypeName.count(); j++) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Запускаем проверку. Есть ли Dpt в переданных начальных данных, которая используется как ссылка", MessageType::info));
-
-        if (mappingHasKey(m, refDpTypeName[j]))
-            mRefDpType.insert(refDpTypeName[j], m[refDpTypeName[j]]);
-        else
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "В начальных данных нет DpType: " + refDpTypeName[j] + ", которая используется как ссылка", MessageType::warning));
-    }
-
-    return mRefDpType;
-}
-/*
- * \brief           @@@
- * \note            @@@
- * \param[in]       @@@
- * \return          @@@
- */
-bool isAllRefsDpTypesExists(dyn_string refDpTypeName) {
-
-    int     j                   = 1;
-    int     k                   = refDpTypeName.count();
-    bool    bIsRefDpTypeExists  = true;
-
-    while (j <= k) {
-
-        bIsRefDpTypeExists &= dpTypeExists(refDpTypeName[j]);
-        j++;
-    }
-
-    return bIsRefDpTypeExists;
-}
-/*
- * \brief           @@@
- * \note            @@@
- * \param[in]       @@@
- * \return          @@@
- */
-void deleteExistsRefDpTypesFromArray(dyn_string &refDpTypeName) {
-
-    int     j                   = 1;
-    int     k                   = refDpTypeName.count();
-    bool    bIsRefDpTypeExists  = true;
-
-    while (j <= k) {
-
-        bIsRefDpTypeExists = dpTypeExists(refDpTypeName[j]);
-
-        if (!bIsRefDpTypeExists) {
-
-            j++;
         } else {
-            refDpTypeName.removeAt(j - 1);
-            k--;
+            operation = "dpTypeCreate";
+            rc = dpTypeCreate(elements, types);
         }
+        dyn_errClass errors = getLastError();
+        if (reason == "" && (rc != 0 || dynlen(errors) > 0 || !importTypeExists(name)))
+            reason = operation + " rc=" + (string)rc + " " + getErrorText(errors);
     }
+    visiting.remove(name);
+    results.insert(name, reason);
+    return reason;
 }
-/*
- * \brief           @@@
- * \note            @@@
- * \param[in]       @@@
- * \return          @@@
- */
-bool hasRefsDpTypesCreate(dyn_string refDpTypeName) {
 
-    bool hasRefDpTypeCreated = true;
-
-    for (uint j = 1; j <= refDpTypeName.count(); j++) {
-
-        hasRefDpTypeCreated &= dpTypeExists(refDpTypeName[j]);
-
-        if (!hasRefDpTypeCreated)
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Dpt: " + refDpTypeName[j] + ", не создался", MessageType::error));
+// Возвращает причину отказа отдельно для каждой DP. Обновлять можно только точку ожидаемого типа.
+string importPoint(string name, mapping values, bool create, mapping &typeResults, int systemNumber) {
+    if (name == "" || strpos(name, ".") >= 0) return "Ожидалось имя корневой DP";
+    if (!mappingHasKey(values, DP_DPTYPE) || getType(values[DP_DPTYPE]) != STRING_VAR || values[DP_DPTYPE] == "")
+        return "Не указан dpType";
+    string typeName = values[DP_DPTYPE];
+    if (mappingHasKey(typeResults, typeName) && typeResults[typeName] != "")
+        return "DPT " + typeName + ": " + (string)typeResults[typeName];
+    if (!importTypeExists(typeName)) return "DPT " + typeName + " отсутствует в проекте";
+    if (dpExists(name)) {
+        string actual = dpTypeName(name);
+        if (actual != typeName) return "Ожидался DPT " + typeName + ", в проекте " + actual;
+        return "";
     }
-
-    refDpTypeName.clear();
-
-    return hasRefDpTypeCreated;
+    if (!create) return "DP отсутствует, создание точек выключено";
+    int rc;
+    if (mappingHasKey(values, DP_NUMBER)) {
+        unsigned number = (unsigned)values[DP_NUMBER];
+        if ((string)number != (string)values[DP_NUMBER]) return "Некорректный dpNo";
+        rc = dpCreate(name, typeName, systemNumber, number);
+    } else
+        rc = dpCreate(name, typeName, systemNumber);
+    dyn_errClass errors = getLastError();
+    if (rc != 0 || dynlen(errors) > 0 || !dpExists(name))
+        return "dpCreate " + typeName + " rc=" + (string)rc + " " + getErrorText(errors);
+    return "";
 }
-/*
- * \brief           Create DpType in Para
- * \param[in]       dpts: mapping of DpTypes name
- * \param[in]       recursionData: mapping of recurs data its dptypes
- * \return          @@@
- */
+
+// Сохраняем точку входа для CTRL-скриптов, вызывающих создание типов без панели.
 int createDpType(mapping dpts = makeMapping(), mapping recursionData = makeMapping()) {
-
-    mapping         parametrs, mRefDpTypes;
-    dyn_dyn_int     types;
-    dyn_dyn_string  elements;
-    dyn_string      refDpTypeName;
-    int             dataType1, dataType2, err, result, refDpRypeCreated;
-    string          dptName, namesOfRefDpTypes;
-    bool            hasrefdptype, refDpTypeExists, hasRefDpTypeCreated;
-
-    if (mappinglen(dpts) == 0) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Пустой маппинг dpts", MessageType::fatal));
-        return 1;
-    }
-
-    /*Серьезная задача на дальнейшее развитие данной функции. При создание dpt, могут появляться ссылочные dpt и в данной функции мы учитываем их повление.
-      Но когда мы создаем сначала ссылочные dpt а потом ту что ссылалась на них, то не убираем ссылочные из маппинга хотя стоило бы. Поскольку прогресс бар должен отображать,
-      но у него возникают несостыковки. Количество просчитаных dpt меньше чем обходов внутри цикла, так как мы дополнитенльно рекурсивно вызываем эту же функцию для создания
-      ссылочных dpt, но не убираем их из маппинга после их создания в рекурсивный момент. Так вот все сводится к то что надо заменить цикл for и поставить цикл while и отслежить
-      кто уже создался и кого в расчет не брать.*/
+    if (!mappinglen(dpts)) return 1;
+    mapping definitions = mappinglen(recursionData) ? recursionData : dpts;
+    mapping results, visiting;
+    int failed = 0;
     for (int i = 1; i <= mappinglen(dpts); i++) {
-
-        if(isFunctionDefined("OnPBar"))
-            onProgressBars(pLoadBars, pLoadBarMain, 0);
-
-        dptName   = mappingGetKey(dpts, i);
-        parametrs = mappingGetValue(dpts, i);
-
-        dataType1 = getType(parametrs[DPT_ELEMENTS]);
-        dataType2 = getType(parametrs[DPT_TYPES]);
-
-        if (parametrs[DPT_ELEMENTS].count() == 0 || parametrs[DPT_TYPES].count() == 0) {
-
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нет одного из массивов: types или elements";
-            messagelist.addMessage(Message(smsg, MessageType::error));
-            continue;
-        }
-
-        if (dataType1 != DYN_DYN_STRING_VAR) {
-
-            switch (dataType1)
-            {
-              case DYN_STRING_VAR:
-                elements = dynStringToDynDynString(parametrs["elements"]);
-                break;
-              case DYN_ANYTYPE_VAR:
-                elements = dynAnytypeToDynDynString(parametrs["elements"]);
-                break;
-              case DYN_DYN_ANYTYPE_VAR:
-                elements = (dyn_dyn_string)parametrs["elements"];
-                break;
-            }
-        } else {
-            elements = parametrs[DPT_ELEMENTS];
-        }
-
-        if (dataType2 != DYN_DYN_INT_VAR) {
-
-            switch (dataType2)
-            {
-              case DYN_INT_VAR:
-                types = dynIntToDynDynInt(parametrs["types"]);
-                break;
-              case DYN_ANYTYPE_VAR:
-                types = dynAnytypeToDynDynInt(parametrs["types"]);
-                break;
-              case DYN_DYN_ANYTYPE_VAR:
-                types = (dyn_dyn_int)parametrs["types"];
-                break;
-            }
-        } else {
-            types = parametrs[DPT_TYPES];
-        }
-
-        if (dpTypeExists(dptName)) {
-
-            err = changeDpType(types, elements, dptName);
-            continue;
-        }
-
-        /*Проверка есть ли ссыльные dpt у текущей dpt*/
-        hasrefdptype = hasRefDpType(types, elements, refDpTypeName, dptName);
-
-        if (hasrefdptype) {
-
-            /*Если ссыльные dpt у текущей dpt имеются, то проверим существую ли они в Para. Те которых нет надо будет создать. Если есть dpt которой нет в Para то вернетс false*/
-            refDpTypeExists = isAllRefsDpTypesExists(refDpTypeName);
-            /*Если в Para есть все ссылочные dpt то можем создать текущую*/
-            if (refDpTypeExists) {
-
-                messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Создаем Dpt, так как все ссылочные dpt уже есть в Para: " + dptName, MessageType::warning));
-                dpTypeCreate(elements, types);
-                continue;
-            }
-            /*Удаляем те ссылочные которые уже существуют в Para*/
-            deleteExistsRefDpTypesFromArray(refDpTypeName);
-            /*Отбираем ссыльные dpt которые есть в начальных данных, если не хватает то вышестоящий dpt не должны быть создана*/
-            mRefDpTypes = selectRefDpTypesFromMapping(dpts, recursionData, refDpTypeName);
-
-            if (mappinglen(mRefDpTypes) != dynlen(refDpTypeName)) {
-
-                messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Dpt: " + dptName + ", не будет создана так как не хватает начальных данных для создания ссылочных dpt для текущей dpt", MessageType::error));
-
-                /*Объясню  почему так. Если у нас самый первый проход в функции, то ретерн выйдет из функции, но есть и другие dpt которые надо создать. А в случае если у нас запущена рекурсия */
-                if (mappinglen(recursionData) == 0)
-                    continue;
-                else
-                    return 2;
-            }
-
-            /*Мы проверили есть ли у dpt ссыльные dpt, затем проверили не существуют ли они в Para, затем проверили есть ли все ссыльные dpt в начальных данных!! чтобы можно было в дальнейшем их создать*/
-
-            namesOfRefDpTypes = dynStringToString(refDpTypeName, "|");
-
-            refDpRypeCreated = createRefDpType(dpts, recursionData, mRefDpTypes, namesOfRefDpTypes);
-
-            /*Проверяем создалась ли ссыльная dpt*/
-            if (!(bool)refDpRypeCreated)
-                hasRefDpTypeCreated = hasRefsDpTypesCreate(refDpTypeName);
-
-            if (!hasRefDpTypeCreated || refDpRypeCreated >= 1) {/*Если получиили 1 или 2 в refDpRypeCreated*/
-
-                messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Dpt: " + dptName + ", не будет создана так как произошла ошибка при создании ссылочных dpt для текущей dpt", MessageType::error));
-
-                if (mappinglen(recursionData) == 0)
-                    continue;
-                else
-                    return 2;
-            }
-             //Создаем основную dpt для которой создавались все ссыльные dpt
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Создаем Dpt после рекурсивного создания всех ссыльных Dpt которые в ней используются: " + dptName, MessageType::warning));
-            dpTypeCreate(elements, types);
-        } else {
-
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Создаем Dpt: " + dptName, MessageType::warning));
-            dpTypeCreate(elements, types);
+        string name = mappingGetKey(dpts, i);
+        string reason = importPointType(name, definitions, dpts, results, visiting);
+        if (reason != "") {
+            messagelist.addMessage(Message((string)getCurrentTime() + "|DPT|" + name + "|" + reason, MessageType::error));
+            failed = 1;
         }
     }
-
-    return 0;
+    return failed;
 }
 /*
  * \brief           Delete DpType with refDpType in Para
@@ -523,54 +288,12 @@ void deleteDpType(dyn_string dptPattern = makeDynString("*"), int systemID = get
  * \param[in]       _sysnum: When creating a data point on a remote system in a distributed system, this parameter must contain the system number.
  */
 void createDp(mapping dps = makeMapping(), int _sysnum = 1) {
-
-    mapping parametrs;
-    int sysnum;
-    string dpName;
-
-    if (_sysnum == 1)
-        sysnum = getSystemId();
-
-    if (mappinglen(dps) == 0) {
-
-        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "В функцию не были переданые данные!";
-        messagelist.addMessage(Message(smsg, MessageType::error));
-        return;
-    }
-
+    mapping typeResults;
     for (int i = 1; i <= mappinglen(dps); i++) {
-
-        if(isFunctionDefined("OnPBar"))
-            onProgressBars(pLoadBars, pLoadBarMain, 1);
-
-        dpName    = mappingGetKey(dps, i);
-        parametrs = mappingGetValue(dps, i);
-
-        if(dpExists(dpName)) {
-
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Dp уже есть в проекте: " + dpName;
-            messagelist.addMessage(Message(smsg, MessageType::error));
-            continue;
-        }
-
-        if(!mappingHasKey(parametrs, DP_DPTYPE)) {
-
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нет ключа указывающего принадлежность dp к dpt в маппинге который был передан в функцию: " + dpName;
-            messagelist.addMessage(Message(smsg, MessageType::error));
-            continue;
-        }
-
-        if (!dpTypeExists(parametrs[DP_DPTYPE])) {
-
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "dpt не создана: " + parametrs[DP_DPTYPE];
-            messagelist.addMessage(Message(smsg, MessageType::error));
-            continue;
-        }
-
-        if (mappingHasKey(parametrs, DP_NUMBER))
-            dpCreate(dpName,parametrs[DP_DPTYPE],sysnum,parametrs[DP_NUMBER]);
-        else
-            dpCreate(dpName,parametrs[DP_DPTYPE],sysnum);
+        string name = mappingGetKey(dps, i);
+        string reason = importPoint(name, dps[name], true, typeResults, _sysnum == 1 ? getSystemId() : _sysnum);
+        if (reason != "")
+            messagelist.addMessage(Message((string)getCurrentTime() + "|DP|" + name + "|" + reason, MessageType::error));
     }
 }
 /*

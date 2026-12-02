@@ -1,0 +1,168 @@
+#uses "generator/parapoints.ctl"
+#uses "generator/paraconfigelement.ctl"
+
+// Журнал содержит имя каждого пропущенного объекта. Первую причину показываем и в итоговом окне.
+void importIssue(string objectName, string reason, dyn_string &issues) {
+    string detail = objectName + " — " + reason;
+    dynAppend(issues, detail);
+    messagelist.addMessage(Message((string)getCurrentTime() + "|Загрузка JSON|" + objectName + "|" + reason, MessageType::error));
+}
+
+string applyImportSection(string dpe, mapping &values, string section, int bit, mapping &catalogs) {
+    if (!mappingHasKey(values, section) && (bit != 2 || !mappingHasKey(values, CONFIG_DISTRIB_NAME))) return "";
+    mapping attrs, distrib;
+    if (mappingHasKey(values, section)) {
+        if (getType(values[section]) != MAPPING_VAR) return "Ожидался объект JSON";
+        attrs = values[section];
+    }
+    if (bit == 2 && mappingHasKey(values, CONFIG_DISTRIB_NAME)) {
+        if (getType(values[CONFIG_DISTRIB_NAME]) != MAPPING_VAR) return "_distrib должен быть объектом JSON";
+        distrib = values[CONFIG_DISTRIB_NAME];
+    }
+    if (mappinglen(attrs) == 0 && mappinglen(distrib) == 0) return "";
+
+    if (!dpExists(dpe)) return "DPE отсутствует в проекте";
+    if (!mappingHasKey(values, DPE_ELEMENTTYPE)) return "Не указан dpElementType";
+    int actual = dpElementType(dpe);
+    if ((string)values[DPE_ELEMENTTYPE] != (string)actual)
+        return "dpElementType в JSON " + (string)values[DPE_ELEMENTTYPE] + ", в проекте " + (string)actual;
+
+    // Маркер удаления не требует существования драйвера, группы архива или класса аларма из старого JSON.
+    if (mappingHasKey(attrs, "$remove") || mappingHasKey(distrib, "$remove")) {
+        if (bit < 2 || !isConfigRemoval(attrs)) return "Некорректная команда $remove";
+        if (bit == 2 && !isConfigRemoval(distrib)) return "Для удаления нужны $remove в _address и _distrib";
+    } else if (bit == 2) {
+        if (mappinglen(attrs) == 0 || mappinglen(distrib) == 0) return "Для адреса нужны оба раздела _address и _distrib";
+        if (!mappingHasKey(catalogs, "drivers")) catalogs["drivers"] = createMappingOfDriversManager();
+        if (!mappingHasKey(attrs, ADDRESS_IDENT) || !mappingHasKey(distrib, DISTRIB_DRIVER))
+            return "Не указан _address._drv_ident или _distrib._driver";
+        string ident = attrs[ADDRESS_IDENT];
+        int driver = (int)distrib[DISTRIB_DRIVER];
+        mapping drivers = catalogs["drivers"];
+        if ((string)driver != (string)distrib[DISTRIB_DRIVER]) return "Некорректный номер драйвера";
+        if (driver < 1 || !mappingHasKey(PROTOCOL_DRIVER, ident) ||
+            !mappingHasKey(drivers, PROTOCOL_DRIVER[ident]) || !drivers[PROTOCOL_DRIVER[ident]]["num"].contains(driver))
+            return "В проекте отсутствует драйвер " + ident + " №" + (string)driver;
+        if (!makeDynString("MODBUS", "OPC", "OPCUA", "SNMP").contains(ident))
+            return "Загрузка адресов для " + ident + " не поддерживается";
+    } else if (bit == 3) {
+        // Пустой класс допустим для нормального диапазона. Любой заданный класс должен быть корневой DP типа _AlertClass.
+        for (int i = 1; i <= mappinglen(attrs); i++) {
+            string key = mappingGetKey(attrs, i);
+            if (key != ALERT_HDL_CLASS && !patternMatch(".*._class", key)) continue;
+            string alertClass = attrs[key];
+            if (alertClass == "" && key != ALERT_HDL_CLASS) continue;
+            if (!importReferenceExists(alertClass, "_AlertClass"))
+                return key + ": отсутствует класс аларма _AlertClass «" + alertClass + "»";
+        }
+    } else if (bit == 4) {
+        for (int i = 1; i <= mappinglen(attrs); i++) {
+            string key = mappingGetKey(attrs, i);
+            if (!patternMatch(".*._class", key)) continue;
+            string group = attrs[key];
+            if (!importReferenceExists(group, "_NGA_Group"))
+                return key + ": отсутствует архивная группа _NGA_Group «" + group + "»";
+            attrs[key] = dpSubStr(group, DPSUB_DP);
+        }
+        if (!useNGA()) return "Загрузка _archive поддерживается для архива NGA";
+    }
+
+    mapping params = makeMapping(dpe, values);
+    params[dpe][section] = attrs;
+    int start = messagelist.messageCount();
+    bool ok;
+    switch (bit) {
+        case 0: ok = setOriginalConfig(params, 2); break;
+        case 1: ok = setCommonConfig(params, 3); break;
+        case 2: ok = setDistribAndAddressConfig(params, 4, catalogs); break;
+        case 3: ok = setAlertHdlConfig(params, 5); break;
+        case 4: ok = setArchiveConfig(params, 6); break;
+    }
+    if (!ok) return messagelist.issueSince(start, dpe);
+    return "";
+}
+
+// Сначала создаём выбранные типы и точки. К настройкам допускаем только подтверждённые DP этого импорта.
+dyn_string importParaSelection(mapping &definitions, mapping &selected, mapping &points, dyn_string names,
+                               bool loadTypes, bool loadPoints, bit32 configMask, bool stopOnError) {
+    dyn_string issues, ready;
+    mapping typeResults, visiting, catalogs;
+    if (loadTypes) {
+        if (!mappinglen(selected)) {
+            importIssue("Загрузка DPT", "В выбранных данных нет определений типов", issues);
+            if (stopOnError) return issues;
+        }
+        for (int i = 1; i <= mappinglen(selected); i++) {
+            string name = mappingGetKey(selected, i);
+            if (isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars, pLoadBarMain, 0);
+            string reason = importPointType(name, definitions, selected, typeResults, visiting);
+            if (reason != "") {
+                // В строгом режиме до цикла DP не дойдём. Перечисляем зависимые точки уже в причине остановки.
+                if (stopOnError && (loadPoints || configMask != 0)) {
+                    dyn_string children;
+                    for (int j = 1; j <= dynlen(names); j++) {
+                        string dp = names[j];
+                        if (mappingHasKey(points, dp) && getType(points[dp]) == MAPPING_VAR &&
+                            mappingHasKey(points[dp], DP_DPTYPE) && points[dp][DP_DPTYPE] == name) dynAppend(children, dp);
+                    }
+                    if (dynlen(children)) reason += ". Пропущены DP: " + strjoin(children, ", ");
+                }
+                importIssue("Пропущен DPT " + name, reason, issues);
+                if (stopOnError) return issues;
+            }
+        }
+    }
+    if (!loadPoints && configMask == 0) return issues;
+    if (!dynlen(names)) {
+        importIssue("Загрузка DP", "В выбранных данных нет точек", issues);
+        return issues;
+    }
+    for (int i = 1; i <= dynlen(names); i++) {
+        string name = names[i];
+        string reason;
+        if (!mappingHasKey(points, name) || getType(points[name]) != MAPPING_VAR) reason = "Нет объекта DP в JSON";
+        else reason = importPoint(name, points[name], loadPoints, typeResults, getSystemId());
+        if (loadPoints && isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars, pLoadBarMain, 1);
+        if (reason != "") {
+            importIssue("Пропущена DP " + name, reason, issues);
+            if (stopOnError) return issues;
+            continue;
+        }
+        dynAppend(ready, name);
+        if (loadPoints && mappingHasKey(points[name], CONFIG_COMMON_NAME)) {
+            if (getType(points[name][CONFIG_COMMON_NAME]) != MAPPING_VAR)
+                reason = "_common должен быть объектом JSON";
+            else if (!setDpCommonConfig(makeMapping(name, points[name])))
+                reason = "Ошибка записи общих свойств DP";
+            if (reason != "") {
+                importIssue("DP " + name + " / _common", reason, issues);
+                if (stopOnError) return issues;
+            }
+        }
+    }
+    dyn_string sections = makeDynString(CONFIG_ORIGINAL_NAME, CONFIG_COMMON_NAME, CONFIG_ADDRESS_NAME, CONFIG_ALERT_HDL_NAME, CONFIG_ARCHIVE_NAME);
+    for (int i = 1; configMask != 0 && i <= dynlen(ready); i++) {
+        string name = ready[i];
+        mapping row = points[name];
+        for (int j = 1; j <= mappinglen(row); j++) {
+            string dpe = mappingGetKey(row, j);
+            if (dpe == DP_DPTYPE || dpe == DP_NUMBER || dpe == CONFIG_COMMON_NAME) continue;
+            // Проверяем владельца по записи файла: ошибочный путь не должен изменить соседнюю DP.
+            if ((dpe != name && strpos(dpe, name + ".") != 0) || getType(row[dpe]) != MAPPING_VAR) {
+                importIssue("Пропущен DPE " + dpe, "Некорректная запись элемента DP " + name, issues);
+                if (stopOnError) return issues;
+                continue;
+            }
+            mapping values = row[dpe];
+            for (int k = 1; k <= dynlen(sections); k++) {
+                if (!getBit(configMask, k - 1)) continue;
+                string reason = applyImportSection(dpe, values, sections[k], k - 1, catalogs);
+                if (reason != "") {
+                    importIssue("DPE " + dpe + " / " + sections[k], reason, issues);
+                    if (stopOnError) return issues;
+                }
+            }
+        }
+    }
+    return issues;
+}

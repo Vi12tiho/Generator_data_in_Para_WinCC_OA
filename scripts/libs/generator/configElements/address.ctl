@@ -203,7 +203,7 @@ bool sharedFunctionality(string dpe, dyn_string dpsPollGroup, int distribDriver,
 
     if ((daAttrArray[3] == DPATTR_ADDR_MODE_INPUT_POLL || daAttrArray[3] == DPATTR_ADDR_MODE_IO_POLL) && (daAttrArray[8] == "" || dynlen(dpsPollGroup) == 0 || !dpsPollGroup.contains("_" + daAttrArray[8]))) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нарушено одно из условий для группы опроса. 1 Для точки не указана группа опроса " + dpe + ". 2 Нет Ни одной группы опроса в проекте" + ". 3 Неверно указана группа опроса для точки " + dpe, MessageType::error));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нарушено одно из условий для группы опроса. 1 Для точки не указана группа опроса " + dpe + ". 2 Нет Ни одной группы опроса в проекте" + ". 3 Неверно указана группа опроса для точки " + dpe, MessageType::error));
         return true;
     }
 
@@ -225,27 +225,27 @@ bool sharedFunctionality(string dpe, dyn_string dpsPollGroup, int distribDriver,
     if (!importConfigIoOk("dpSetWait", dpe + ":_address", rc, errors))
         return true;
 
-    dpSetWait(dpe + ":" + "_address" + ".." + "_reference",      daAttrArray[7],
-              dpe + ":" + "_address" + ".." + "_direction",      daAttrArray[3]);
+    if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_address" + ".." + "_reference",      daAttrArray[7],
+              dpe + ":" + "_address" + ".." + "_direction",      daAttrArray[3]))) return true;
 
     if (daAttrArray[3] == DPATTR_ADDR_MODE_INPUT_POLL || daAttrArray[3] == DPATTR_ADDR_MODE_IO_POLL)
-        dpSetWait(dpe + ":" + "_address" + ".." + "_poll_group", "_" + daAttrArray[8]);
+        if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_address" + ".." + "_poll_group", "_" + daAttrArray[8]))) return true;
 
-    dpSetWait(dpe + ":" + "_address" + ".." + "_datatype",       daAttrArray[2]);
+    if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_address" + ".." + "_datatype",       daAttrArray[2]))) return true;
 
-    dpSetWait(dpe + ":" + "_address" + ".." + "_offset",         daAttrArray[4],
-              dpe + ":" + "_address" + ".." + "_subindex",       daAttrArray[5]);
+    if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_address" + ".." + "_offset",         daAttrArray[4],
+              dpe + ":" + "_address" + ".." + "_subindex",       daAttrArray[5]))) return true;
 
-    dpSetWait(dpe + ":" + "_address" + ".." + "_lowlevel",       daAttrArray[11],
-              dpe + ":" + "_address" + ".." + "_internal",       daAttrArray[10]);
-    dpSetWait(dpe + ":" + "_address" + ".." + "_active",         daAttrArray[12]);
+    if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_address" + ".." + "_lowlevel",       daAttrArray[11],
+              dpe + ":" + "_address" + ".." + "_internal",       daAttrArray[10]))) return true;
+    if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_address" + ".." + "_active",         daAttrArray[12]))) return true;
 
     return false;
 }
 /*
  * \brief           Проверяет код функции Modbus и номер драйвера из адреса перед заменой конфигурации.
  */
-void modbus(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpModPlk) {
+bool modbus(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpModPlk) {
 
     dyn_int     fcnumber;
     dyn_string  dspattern, ref;
@@ -256,31 +256,31 @@ void modbus(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype 
     if (daAttrArray[1] == 0) {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "addressType равен 0 либо неопределен", MessageType::error));
-        return;
+        return false;
     }
 
     if (daAttrArray[3] == 0) {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Направление не указано", MessageType::error));
-        return;
+        return false;
     }
 
     if (dynlen(ref) < 3) {
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Неполная ссылка MODBUS", MessageType::error));
-        return;
+        return false;
     }
     fcnumber = getModbusFcNumbers(ref[1], daAttrArray[3]);
 
     if (!fcnumber.contains((int)ref[3])) {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Неправильно указан FC в адресе", MessageType::error));
-        return;
+        return false;
     }
 
     if (daAttrArray[7] == "") {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет ссылки(адреса)", MessageType::error));
-        return;
+        return false;
     }
 
     dspattern = dynPatternMatch("*" + ref[2], dpModPlk);
@@ -288,24 +288,21 @@ void modbus(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype 
     if (distribDriver != (int)ref[2]) {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Неверно указан ПЛК. № драйвера и № ПЛК разнятся", MessageType::error));
-        return;
+        return false;
     }
 
     if (dynlen(dspattern) == 0) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нет внутренней точки _Mod_Plc_" + ref[2], MessageType::error));
-        return;
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет внутренней точки _Mod_Plc_" + ref[2], MessageType::error));
+        return false;
     }
 
-    result = sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
-
-    if (result)
-        return;
+    return !sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
 }
 /*
  * \brief           Проверяет сервер OPC UA и указанную в адресе подписку перед заменой конфигурации.
  */
-void opcua(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpOpcUa, dyn_string dpOpcUaServer, dyn_string dpOpcUaSubscription) {
+bool opcua(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpOpcUa, dyn_string dpOpcUaServer, dyn_string dpOpcUaSubscription) {
 
     dyn_string  ref, dspattern;
     bool        result;
@@ -315,66 +312,63 @@ void opcua(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype d
     if (daAttrArray[1] == 0) {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "addressType равен 0 либо неопределен", MessageType::error));
-        return;
+        return false;
     }
 
     if (daAttrArray[7] == "") {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет ссылки(адреса)", MessageType::error));
-        return;
+        return false;
     }
 
     dspattern = dynPatternMatch("*" + (string)distribDriver, dpOpcUa);
 
     if (dynlen(dspattern) == 0) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нет точки _OPCUA" + (string)distribDriver, MessageType::error));
-        return;
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет точки _OPCUA" + (string)distribDriver, MessageType::error));
+        return false;
     }
 
     if (dynlen(dpOpcUaServer) == 0) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нет точек у _OPCUAServer", MessageType::error));
-        return;
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет точек у _OPCUAServer", MessageType::error));
+        return false;
     }
 
     if (!dpOpcUaServer.contains("_" + ref[1])) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нет точки " + ref[1], MessageType::error));
-        return;
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет точки " + ref[1], MessageType::error));
+        return false;
     }
 
     if (dynlen(ref) >= 2 && ref[2] != "") {
 
         if (dynlen(dpOpcUaServer) == 0) {
 
-          messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нет точек у _OPCUASubscription", MessageType::error));
-          return;
+          messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет точек у _OPCUASubscription", MessageType::error));
+          return false;
         }
 
         if (!dpOpcUaSubscription.contains("_" + ref[2])) {
 
-          messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нет точки " + ref[2], MessageType::error));
-          return;
+          messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет точки " + ref[2], MessageType::error));
+          return false;
         }
 
         if (daAttrArray[3] != 0 && !(daAttrArray[3] == DPATTR_ADDR_MODE_INPUT_SPONT ^ daAttrArray[3] == DPATTR_ADDR_MODE_IO_SPONT)) {
 
-          messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Ошибка в направлении и режиме опроса", MessageType::error));
-          return;
+          messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Ошибка в направлении и режиме опроса", MessageType::error));
+          return false;
         }
     }
 
-    result = sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
-
-    if (result)
-        return;
+    return !sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
 }
 /*
  * \brief           Проверяет тип адреса и наличие ссылки OPC перед записью общих атрибутов.
  * \note            Проверка на стенде с драйвером OPC ещё требуется.
  */
-void opc(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpOpcServer, dyn_string dpOpcGroup) {
+bool opc(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpOpcServer, dyn_string dpOpcGroup) {
 
     dyn_string  ref, dspattern;
     bool        result;
@@ -382,13 +376,13 @@ void opc(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daA
     if (daAttrArray[1] == 0) {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "addressType равен 0 либо неопределен", MessageType::error));
-        return;
+        return false;
     }
 
     if (daAttrArray[7] == "") {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет ссылки(адреса)", MessageType::error));
-        return;
+        return false;
     }
 
     /*Нужны доработки*/
@@ -433,16 +427,13 @@ void opc(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daA
         }
     }*/
 
-    result = sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
-
-    if (result)
-        return;
+    return !sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
 }
 /*
  * \brief           Проверяет тип адреса и наличие ссылки SNMP перед записью общих атрибутов.
  * \note            Проверка на стенде с драйвером SNMP ещё требуется.
  */
-void snmp(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray) {
+bool snmp(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray) {
 
     dyn_string  ref, dspattern;
     bool        result;
@@ -450,13 +441,13 @@ void snmp(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype da
     if (daAttrArray[1] == 0) {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "addressType равен 0 либо неопределен", MessageType::error));
-        return;
+        return false;
     }
 
     if (daAttrArray[7] == "") {
 
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет ссылки(адреса)", MessageType::error));
-        return;
+        return false;
     }
 
     /*Нужны доработки*/
@@ -501,10 +492,7 @@ void snmp(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype da
         }
     }*/
 
-    result = sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
-
-    if (result)
-        return;
+    return !sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
 }
 /***********************************************************/
 /*              End of the  function block                 */

@@ -78,7 +78,7 @@ bool getNgaGroups(dyn_string &dpNga) {
  * \brief           Заменяет настройки архива NGA для одного DPE.
  * \note            Проверяем все диапазоны до снятия _archive. Ошибка даже в последнем диапазоне должна сохранить прежний архив.
  */
-void nga(string dpe, int elementType, int archiveSettingExist, bool archiveArchive, dyn_dyn_anytype ddaAttrArray, dyn_string dpNga) {
+bool nga(string dpe, int elementType, int archiveSettingExist, bool archiveArchive, dyn_dyn_anytype ddaAttrArray, dyn_string dpNga) {
 
     if (elementType != DPEL_UINT &&
         elementType != DPEL_INT &&
@@ -96,15 +96,15 @@ void nga(string dpe, int elementType, int archiveSettingExist, bool archiveArchi
         elementType != DPEL_BIT64 &&
         elementType != DPEL_TIME) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Not needed datatype", MessageType::error));
-        return;
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Тип DPE не поддерживает архивирование", MessageType::error));
+        return false;
     }
 
     if (archiveSettingExist != DPCONFIG_DB_ARCHIVEINFO || dynlen(ddaAttrArray) == 0) {
 
         smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Заполнять не будем. Некорректное значение у переменной archiveSettingExist: " + archiveSettingExist;
         messagelist.addMessage(Message(smsg, MessageType::error));
-        return;
+        return false;
     }
 
     for (int i = 1; i <= dynlen(ddaAttrArray); i++) {
@@ -113,45 +113,45 @@ void nga(string dpe, int elementType, int archiveSettingExist, bool archiveArchi
 
             smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Заполнять не будем. Некорректное значение у переменной archiveType: " + ddaAttrArray[i][1];
             messagelist.addMessage(Message(smsg, MessageType::error));
-            return;
+            return false;
         }
 
         if (ddaAttrArray[i][2] == "") {
 
             smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Заполнять не будем. Некорректное значение у переменной archiveClass: " + ddaAttrArray[i][2];
             messagelist.addMessage(Message(smsg, MessageType::error));
-            return;
+            return false;
         }
 
         if (!dpNga.contains(ddaAttrArray[i][2])) {
 
             smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Заполнять не будем. Нет архивной группы у NGA: " + ddaAttrArray[i][2];
             messagelist.addMessage(Message(smsg, MessageType::error));
-            return;
+            return false;
         }
 
         if (ddaAttrArray[i][5] < 0 || ddaAttrArray[i][5] > 9) {
 
             smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Заполнять не будем. Некорректное значение у переменной archiveStdType: " + ddaAttrArray[i][5];
             messagelist.addMessage(Message(smsg, MessageType::error));
-            return;
+            return false;
         }
 
     }
 
     if (!clearImportConfig(dpe, CONFIG_ARCHIVE_NAME, ARCHIVE_ARCHIVE))
-        return;
+        return false;
     if (!writeImportConfigAttribute(dpe + ":_archive.._type", archiveSettingExist))
-        return;
+        return false;
 
     for (int i = 1; i <= dynlen(ddaAttrArray); i++) {
-        dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_type", ddaAttrArray[i][1]);
-        dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_class", ddaAttrArray[i][2]);
+        if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_type", ddaAttrArray[i][1]))) return false;
+        if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_class", ddaAttrArray[i][2]))) return false;
 
         /*dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_interv", ddaAttrArray[i][3],
                   dpe + ":" + "_archive" + "." + (string)i + "." + "_interv_type", ddaAttrArray[i][4]);*/
 
-        dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_std_type", ddaAttrArray[i][5]);
+        if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_std_type", ddaAttrArray[i][5]))) return false;
 
         time t;
         float e;
@@ -163,24 +163,24 @@ void nga(string dpe, int elementType, int archiveSettingExist, bool archiveArchi
           case DPATTR_VALUE_SMOOTH:
           case DPATTR_VALUE_REL_SMOOTH:
 
-            dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_std_tol", ddaAttrArray[i][6]);
+            if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_std_tol", ddaAttrArray[i][6]))) return false;
             break;
           case DPATTR_TIME_AND_VALUE_SMOOTH:
           case DPATTR_TIME_OR_VALUE_SMOOTH:
           case DPATTR_TIME_AND_VALUE_REL_SMOOTH:
           case DPATTR_TIME_OR_VALUE_REL_SMOOTH:
 
-            dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_std_tol", ddaAttrArray[i][6]);
+            if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_std_tol", ddaAttrArray[i][6]))) return false;
 
             t = (time)((float)t + ddaAttrArray[i][7]);
-            dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_std_time", t);
+            if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_std_time", t))) return false;
             break;
           case DPATTR_TIME_SMOOTH:
           case DPATTR_OLD_NEW_AND_TIME_SMOOTH:
           case DPATTR_OLD_NEW_OR_TIME_SMOOTH:
 
             t = (time)((float)t + ddaAttrArray[i][7]);
-            dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_std_time", t);
+            if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_archive" + "." + (string)i + "." + "_std_time", t))) return false;
             break;
           case DPATTR_COMPARE_OLD_NEW:
             break;
@@ -192,7 +192,8 @@ void nga(string dpe, int elementType, int archiveSettingExist, bool archiveArchi
                   dpe + ":" + "_archive" + "." + (string)i + "." + "_round_inv", ddaAttrArray[i][9]);*/
     }
 
-    dpSetWait(dpe + ":" + "_archive" + ".." + "_archive", archiveArchive);
+    if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_archive" + ".." + "_archive", archiveArchive))) return false;
+    return true;
 }
 /*
  * \Need Test

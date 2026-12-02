@@ -232,7 +232,7 @@ class MessageListIntoFile : public IObserver {
 
     dyn_string dsmsg;
     uint       count;
-    string     command, _stdout, _stderr, msg;
+    string     msg;
 
     dsmsg = stringToDynString(_message.getText());
     count = dsmsg.count();
@@ -248,8 +248,12 @@ class MessageListIntoFile : public IObserver {
           for (int i = 1; i <= dynlen(dsmsg); i++)
               msg += "[" + dsmsg[i] + "]";
 
-          command = "echo " + msg + " >> " + logFilePath;
-          system(command, _stdout, _stderr);
+          // Имена и причины из JSON записываем как текст, включая кавычки и спецсимволы.
+          file logFile = fopen(logFilePath, "a");
+          if (logFile != 0) {
+              fputs(msg + "\n", logFile);
+              fclose(logFile);
+          }
           break;
     }
   }
@@ -301,6 +305,20 @@ class MessageList{
    * \brief           The function returns .
    * \return          string filePath Full native path to the json file.
    */
+  public int messageCount() { return messages.count(); }
+
+  // Для краткого итога берём причину именно этой операции и этой точки.
+  public string issueSince(int start, string objectName) {
+      for (int i = messages.count() - 1; i >= start; i--) {
+          if (messages[i].getType() == MessageType::info) continue;
+          string msg = messages[i].getText();
+          int offset = strpos(msg, "|" + objectName + "|");
+          if (offset >= 0) return substr(msg, offset + objectName.length() + 2);
+          if (strpos(msg, "|" + objectName + ":") >= 0) return msg;
+      }
+      return "Обработка прервана. Подробности в журнале.";
+  }
+
   public vector<Message> getMessage() {
       return messages;
   }

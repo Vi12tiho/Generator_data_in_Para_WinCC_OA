@@ -24,7 +24,7 @@
  <events>
   <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/consts.ctl&quot;
 #uses &quot;generator/helper.ctl&quot;
-#uses &quot;generator/parapoints.ctl&quot;
+#uses &quot;generator/import.ctl&quot;
 #uses &quot;generator/uploaddata.ctl&quot;
 #uses &quot;generator/panel.ctl&quot;
 #uses &quot;generator/progressbar.ctl&quot;
@@ -406,7 +406,7 @@ void manageDisplayItemsInDpFileSelList() {
 mapping createMappingOfSelectedDataPointTypesFromFileList() {
 
     dyn_string  dpts = dynlen(dfile.dsseldpt) != 0 ? dfile.dsseldpt : dfile.dsdpt;
-    mapping     _dpt, parametrs;
+    mapping     _dpt;
 
     if (dpts.count() == 0)
         return makeMapping();
@@ -421,8 +421,7 @@ mapping createMappingOfSelectedDataPointTypesFromFileList() {
             continue;
         }
 
-        parametrs = dfile.mdpt[dpts[i]];
-        _dpt.insert(dpts[i], parametrs);
+        _dpt.insert(dpts[i], dfile.mdpt[dpts[i]]);
     }
 
     return _dpt;
@@ -2328,55 +2327,30 @@ void checkDataSize() {
     initProgressBars(pLoadBars, pLoadBarMain, loadBox, isalldata);
     startThreadInProgressBars(pLoadBars, pLoadBarMain, loadBox, isalldata, loadCircle);
 
-    if (CheckBoxLoadConfig.state(0)) {
-        /**/
-        if (dynlen(dfile.dsdpt) == 0) {
+    bit32 configs;
+    for (int i = 0; i &lt; 5; i++)
+        setBit(configs, i, CheckBoxLoadConfig.state(i + 2));
+    bool loadTypes = CheckBoxLoadConfig.state(0), loadPoints = CheckBoxLoadConfig.state(1);
+    bool strict = StopOnImportError.state(0);
+    dyn_string issues = importParaSelection(dfile.mdpt, mdpt, dfile.mdp, pointsToLoad, loadTypes, loadPoints, configs, strict);
 
-            messagelist.addMessage(Message((string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;LoadDataToParaBtn&quot; + &quot;|&quot; + &quot;Нет DpType в структуре&quot;, MessageType::error));
-            return;
-        }
-        /**/
-        createDpType(mdpt);
-        updateDataPointTypesWhenLoadDataToPara();
-        updateDataWhenLoadDataToPara();
-    }
-    if (CheckBoxLoadConfig.state(1)) {
-        /**/
-        if (dynlen(dfile.dsdp) == 0) {
-
-            messagelist.addMessage(Message((string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;LoadDataToParaBtn&quot; + &quot;|&quot; + &quot;Нет Dp в структуре&quot;, MessageType::error));
-            return;
-        }
-        /**/
-        createDp(mdp);
-        setDpCommonConfig(mdp);
-        updateDataPointsWhenLoadDataToPara();
-        updateDataWhenLoadDataToPara();
-    }
-    if (CheckBoxLoadConfig.state(2) ||
-        CheckBoxLoadConfig.state(3) ||
-        CheckBoxLoadConfig.state(4) ||
-        CheckBoxLoadConfig.state(5) ||
-        CheckBoxLoadConfig.state(6)) {
-
-        if (dynlen(dfile.dsdp) == 0) {
-
-            messagelist.addMessage(Message(smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;LoadDataToParaBtn&quot; + &quot;|&quot; + &quot;Нет Dp в структуре&quot;, MessageType::error));
-            return;
-        }
-
-        bit32 configs;
-        /**/
-        setBit(configs, 0, CheckBoxLoadConfig.state(2));//original
-        setBit(configs, 1, CheckBoxLoadConfig.state(3));//common
-        setBit(configs, 2, CheckBoxLoadConfig.state(4));//address
-        setBit(configs, 3, CheckBoxLoadConfig.state(5));//alert_hdl
-        setBit(configs, 4, CheckBoxLoadConfig.state(6));//archive
-        /**/
-        setConfig(mdpe, configs);
-    }
-
+    if (loadTypes) updateDataPointTypesWhenLoadDataToPara();
+    if (loadPoints) updateDataPointsWhenLoadDataToPara();
+    if (loadTypes || loadPoints) updateDataWhenLoadDataToPara();
     stopThreadInProgressBars(pLoadBars, pLoadBarMain, loadBox, isalldata, loadCircle);
+
+    if (dynlen(issues) &gt; 0) {
+        string title = strict ? &quot;Загрузка остановлена&quot; : &quot;Загрузка завершена с пропусками&quot;;
+        string first = issues[1];
+        int separator = strpos(first, &quot; — &quot;);
+        if (separator &gt; 0) first = substr(first, 0, separator);
+        if (first.length() &gt; 46) first = substr(first, 0, 43) + &quot;...&quot;;
+        string summary = title + &quot;. Ошибок: &quot; + (string)dynlen(issues) + &quot;\n&quot; + first + &quot;\nПодробнее в журнале панели.&quot;;
+        // Даже с выключенным выводом обычных сообщений причины доступны в таблице панели.
+        if (!CheckBoxMessage.state(2))
+            for (int i = 1; i &lt;= dynlen(issues); i++) addLogEntry(issues[i]);
+        ChildPanelOnCentralModal(&quot;vision/MessageWarning&quot;, title, makeDynString(summary));
+    }
 }
 ]]></script>
    </events>
@@ -2689,31 +2663,42 @@ void checkDataSize() {
     </extended>
    </properties>
   </shape>
-  <shape Name="SPACER24" shapeType="SPACER" layerId="0">
+  <shape Name="StopOnImportError" shapeType="CHECK_BOX" layerId="0">
    <properties>
     <prop name="serialId">240</prop>
     <prop name="Type"></prop>
-    <prop name="RefPoint">773.92394549323 236.7959496232094</prop>
+    <prop name="RefPoint">664 236</prop>
     <prop name="Enable">True</prop>
     <prop name="Visible">True</prop>
-    <prop name="ForeColor">{0,0,0}</prop>
-    <prop name="BackColor">{255,255,255}</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_Transparent</prop>
     <prop name="TabOrder">213</prop>
     <prop name="ToolTipText">
      <prop name="en_US.utf8"></prop>
-     <prop name="ru_RU.utf8"></prop>
+     <prop name="ru_RU.utf8">Без флажка загрузка продолжится со следующей исправной точкой или разделом.</prop>
+     <prop name="de_AT.utf8"></prop>
     </prop>
-    <prop name="TransparentForMouse">True</prop>
-    <prop name="minimumSize">-1 15</prop>
-    <prop name="maximumSize">-1 20</prop>
-    <prop name="sizePolicy">
-     <sizePolicy vertical="Preferred" horizontal="Preferred"/>
-    </prop>
-    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="minimumSize">210 24</prop>
+    <prop name="maximumSize">16777215 26</prop>
+    <prop name="layoutAlignment">AlignLeft|AlignLeading</prop>
     <prop name="snapMode">Point</prop>
-    <prop name="Location">773.92394549323 236.7959496232094</prop>
-    <prop name="Size">42 15</prop>
-    <prop name="Orientation">vertical</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">Noto Sans,-1,11,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="ru_RU.utf8">Noto Sans,-1,11,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="de_AT.utf8">Noto Sans,-1,11,5,50,0,0,0,0,0,Regular</prop>
+    </prop>
+    <prop name="Location">664 236</prop>
+    <prop name="Size">290 24</prop>
+    <prop name="Listitems">
+     <prop name="Item">
+      <prop name="Text">
+       <prop name="en_US.utf8">Stop on first error</prop>
+       <prop name="ru_RU.utf8">Остановить при первой ошибке</prop>
+       <prop name="de_AT.utf8">Bei erstem Fehler stoppen</prop>
+      </prop>
+      <prop name="Select">False</prop>
+     </prop>
+    </prop>
    </properties>
   </shape>
   <shape Name="SPACER25" shapeType="SPACER" layerId="0">

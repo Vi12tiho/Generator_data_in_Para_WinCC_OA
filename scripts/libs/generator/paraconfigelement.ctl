@@ -101,7 +101,8 @@ void setConfig(mapping dpes, bit32 configs) {
  * \param[in]       @
  * \param[in]       @
  */
-void setDpCommonConfig(mapping dp, int numConfig = -1) {
+bool setDpCommonConfig(mapping dp, int numConfig = -1) {
+    bool ok = true;
 
     mapping  attributes, values;
     string   alias, desc, dpName;
@@ -157,12 +158,17 @@ void setDpCommonConfig(mapping dp, int numConfig = -1) {
             desc = attributes[COMMON_DESCRIPTION];
         }
 
-        if (desc != "")
-            dpSetDescription(dpName + ".", desc);
+        if (desc != "" && !importWriteOk(dpName + ".", dpSetDescription(dpName + ".", desc))) {
+            ok = false;
+            continue;
+        }
 
-        if (alias != "")
-            dpSetAlias(dpName + ".", alias);
+        if (alias != "" && !importWriteOk(dpName + ".", dpSetAlias(dpName + ".", alias))) {
+            ok = false;
+            continue;
+        }
     }
+    return ok;
 }
 /*
  * \brief           @
@@ -170,7 +176,8 @@ void setDpCommonConfig(mapping dp, int numConfig = -1) {
  * \param[in]       @
  * \param[in]       @
  */
-void setOriginalConfig(mapping dpes, int numConfig = -1) {
+bool setOriginalConfig(mapping dpes, int numConfig = -1) {
+    bool ok = true;
 
     mapping  attributes, configs;
     string   dpe;
@@ -190,7 +197,7 @@ void setOriginalConfig(mapping dpes, int numConfig = -1) {
         dpe     = mappingGetKey(dpes, j);
         configs = mappingGetValue(dpes, j);
 
-        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ORIGINAL_NAME);
+        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ORIGINAL_NAME, ok);
 
         if (result)
             continue;
@@ -200,49 +207,53 @@ void setOriginalConfig(mapping dpes, int numConfig = -1) {
             switch (elementType)
             {
               case DPEL_BOOL:
-                dpSetWait(dpe, (bool)attributes[ORIG_VALUE]);
+                err = dpSetWait(dpe, (bool)attributes[ORIG_VALUE]);
 				        break;
               case DPEL_INT:
-                dpSetWait(dpe, (int)attributes[ORIG_VALUE]);
+                err = dpSetWait(dpe, (int)attributes[ORIG_VALUE]);
                 break;
               case DPEL_LONG:
-                dpSetWait(dpe, (long)attributes[ORIG_VALUE]);
+                err = dpSetWait(dpe, (long)attributes[ORIG_VALUE]);
                 break;
               case DPEL_STRING:
-                dpSetWait(dpe, (string)attributes[ORIG_VALUE]);
+                err = dpSetWait(dpe, (string)attributes[ORIG_VALUE]);
                 break;
               case DPEL_UINT:
-                dpSetWait(dpe, (uint)attributes[ORIG_VALUE]);
+                err = dpSetWait(dpe, (uint)attributes[ORIG_VALUE]);
                 break;
               case DPEL_ULONG:
-                dpSetWait(dpe, (ulong)attributes[ORIG_VALUE]);
+                err = dpSetWait(dpe, (ulong)attributes[ORIG_VALUE]);
                 break;
               case DPEL_FLOAT:
-                dpSetWait(dpe, (float)attributes[ORIG_VALUE]);
+                err = dpSetWait(dpe, (float)attributes[ORIG_VALUE]);
                 break;
               case DPEL_BIT32:
-                dpSetWait(dpe, (ulong)attributes[ORIG_VALUE]);
+                err = dpSetWait(dpe, (ulong)attributes[ORIG_VALUE]);
                 break;
               case DPEL_BIT64:
-                dpSetWait(dpe, (ulong)attributes[ORIG_VALUE]);
+                err = dpSetWait(dpe, (ulong)attributes[ORIG_VALUE]);
                 break;
               case DPEL_CHAR:
-                dpSetWait(dpe, (char)attributes[ORIG_VALUE]);
+                err = dpSetWait(dpe, (char)attributes[ORIG_VALUE]);
                 break;
               case DPEL_DPID:
-                dpSetWait(dpe, 0);
+                err = dpSetWait(dpe, 0);
                 break;
               case DPEL_LANGSTRING:
-                dpSetWait(dpe, (dyn_string)attributes[ORIG_VALUE]);
+                err = dpSetWait(dpe, (dyn_string)attributes[ORIG_VALUE]);
                 break;
               case DPEL_TIME:
-                dpSetWait(dpe, (time)attributes[ORIG_VALUE]);
+                err = dpSetWait(dpe, (time)attributes[ORIG_VALUE]);
                 break;
               default:
-                break;
+                messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|Запись значения этого типа не поддерживается", MessageType::warning));
+                ok = false;
+                continue;
             }
+            if (!importWriteOk(dpe, err)) ok = false;
         }
     }
+    return ok;
 }
 /*
  * \brief           @
@@ -250,7 +261,8 @@ void setOriginalConfig(mapping dpes, int numConfig = -1) {
  * \param[in]       @
  * \param[in]       @
  */
-void setCommonConfig(mapping dpes, int numConfig = -1) {
+bool setCommonConfig(mapping dpes, int numConfig = -1) {
+    bool ok = true;
 
     mapping  attributes, configs;
     string   alias, desc, format, unit, dpe;
@@ -270,7 +282,7 @@ void setCommonConfig(mapping dpes, int numConfig = -1) {
         dpe     = mappingGetKey(dpes, j);
         configs = mappingGetValue(dpes, j);
 
-        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_COMMON_NAME);
+        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_COMMON_NAME, ok);
 
         if (result)
             continue;
@@ -294,11 +306,15 @@ void setCommonConfig(mapping dpes, int numConfig = -1) {
             unit    = (string)attributes[COMMON_UNIT];
         }
 
-        if (alias != "")
-            dpSetAlias(dpe, alias);
+        if (alias != "" && !importWriteOk(dpe, dpSetAlias(dpe, alias))) {
+            ok = false;
+            continue;
+        }
 
-        if (desc != "")
-            dpSetDescription(dpe, desc);
+        if (desc != "" && !importWriteOk(dpe, dpSetDescription(dpe, desc))) {
+            ok = false;
+            continue;
+        }
 
         /*Если нужны единицы измерения на другие типы данных раскомментируйте*/
         if (elementType == DPEL_UINT ||
@@ -321,18 +337,24 @@ void setCommonConfig(mapping dpes, int numConfig = -1) {
             /*elementType == DPEL_DYN_STRING ||*/
             elementType == DPEL_FLOAT) {
 
-            if (format != "" && format[0] == "%")
-                dpSetFormat(dpe, format);
+            if (format != "" && format[0] == "%" && !importWriteOk(dpe, dpSetFormat(dpe, format))) {
+                ok = false;
+                continue;
+            }
 
-            if (unit != "")
-                dpSetUnit(dpe, unit);
+            if (unit != "" && !importWriteOk(dpe, dpSetUnit(dpe, unit))) {
+                ok = false;
+                continue;
+            }
         }
     }
+    return ok;
 }
 /*
  * \brief           Загружает адрес и назначение драйвера для выбранных DPE.
  */
-void setDistribAndAddressConfig(mapping dpes, int numConfig = -1) {
+bool setDistribAndAddressConfig(mapping dpes, int numConfig = -1, mapping catalogs = makeMapping()) {
+    bool ok = true;
 
     dyn_anytype     daAttrArray;
     mapping         attributes, distrib, configs, drivers;
@@ -358,17 +380,17 @@ void setDistribAndAddressConfig(mapping dpes, int numConfig = -1) {
         dpe     = mappingGetKey(dpes, j);
         configs = mappingGetValue(dpes, j);
 
-        if (checkErrors(configs, distrib, elementType, dpe, __FUNCTION__, CONFIG_DISTRIB_NAME))
+        if (checkErrors(configs, distrib, elementType, dpe, __FUNCTION__, CONFIG_DISTRIB_NAME, ok))
             continue;
-        if (checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ADDRESS_NAME))
+        if (checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ADDRESS_NAME, ok))
             continue;
 
         // Адрес связан с назначением драйвера. Требуем $remove в обоих разделах, чтобы неполный JSON не разорвал привязку.
         if (mappingHasKey(distrib, "$remove") || mappingHasKey(attributes, "$remove")) {
             if (isConfigRemoval(attributes) && isConfigRemoval(distrib)) {
-                if (clearImportConfig(dpe, CONFIG_ADDRESS_NAME, ADDRESS_ACTIVE))
-                    clearImportConfig(dpe, CONFIG_DISTRIB_NAME);
+                if (!clearImportConfig(dpe, CONFIG_ADDRESS_NAME, ADDRESS_ACTIVE) || !clearImportConfig(dpe, CONFIG_DISTRIB_NAME)) ok = false;
             } else {
+                ok = false;
                 messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Для удаления адреса задайте $remove в обоих разделах _address и _distrib", MessageType::warning));
             }
             continue;
@@ -432,17 +454,19 @@ void setDistribAndAddressConfig(mapping dpes, int numConfig = -1) {
         if (distribDriver <= 0 || addressDriverIdent == "" || addressType != DPCONFIG_PERIPH_ADDR_MAIN) {
 
             messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Некорректные _driver, _drv_ident или _type у адреса", MessageType::warning));
+            ok = false;
             continue;
         }
 
         if (!driversLoaded) {
-            drivers = createMappingOfDriversManager();
+            drivers = mappingHasKey(catalogs, "drivers") ? catalogs["drivers"] : createMappingOfDriversManager();
             dpsPollGroup = getPollGroups();
             driversLoaded = true;
         }
         if (!mappingHasKey(PROTOCOL_DRIVER, addressDriverIdent) || !mappingHasKey(drivers, PROTOCOL_DRIVER[addressDriverIdent]) || !drivers[PROTOCOL_DRIVER[addressDriverIdent]]["num"].contains(distribDriver)) {
 
             messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет драйвера для данного протокола. Твой номер драйвера: " + distribDriver + ". Твой протокол: " + addressDriverIdent, MessageType::warning));
+            ok = false;
             continue;
         }
 
@@ -453,21 +477,21 @@ void setDistribAndAddressConfig(mapping dpes, int numConfig = -1) {
             if (!firstInModbus)
                 firstInModbus = getModPlkServers(dpModPlk);
 
-            modbus(dpe, dpsPollGroup, distribDriver, daAttrArray, dpModPlk);
+            if (!modbus(dpe, dpsPollGroup, distribDriver, daAttrArray, dpModPlk)) ok = false;
 
         } else if (patternMatch("OPC", addressDriverIdent) || patternMatch("opc", addressDriverIdent)|| patternMatch("Opc", addressDriverIdent)) {
 
             if (!firstInOpc)
                 firstInOpc = getOpcServers(dpOpcServer, dpOpcGroup);
 
-            opc(dpe, dpsPollGroup, distribDriver, daAttrArray, dpOpcServer, dpOpcGroup);
+            if (!opc(dpe, dpsPollGroup, distribDriver, daAttrArray, dpOpcServer, dpOpcGroup)) ok = false;
 
         } else if (patternMatch("OPCUA", addressDriverIdent) || patternMatch("opcua", addressDriverIdent)|| patternMatch("Opcua", addressDriverIdent)) {
 
             if (!firstInOpcUa)
                 firstInOpcUa = getOpcUaServers(dpOpcUa, dpOpcUaServer, dpOpcUaSubscription);
 
-            opcua(dpe, dpsPollGroup, distribDriver, daAttrArray, dpOpcUa, dpOpcUaServer, dpOpcUaSubscription);
+            if (!opcua(dpe, dpsPollGroup, distribDriver, daAttrArray, dpOpcUa, dpOpcUaServer, dpOpcUaSubscription)) ok = false;
 
         } else if (patternMatch("SNMP", addressDriverIdent) || patternMatch("snmp", addressDriverIdent)|| patternMatch("Snmp", addressDriverIdent)) {
 
@@ -475,16 +499,21 @@ void setDistribAndAddressConfig(mapping dpes, int numConfig = -1) {
              * Для проверки сервера SNMP нужен список серверов из проекта.
              */
 
-            snmp(dpe, dpsPollGroup, distribDriver, daAttrArray);
+            if (!snmp(dpe, dpsPollGroup, distribDriver, daAttrArray)) ok = false;
+        } else {
+            messagelist.addMessage(Message((string)getCurrentTime() + "|_address|" + dpe + "|Не поддержан протокол " + addressDriverIdent, MessageType::error));
+            ok = false;
         }
 
         daAttrArray.clear();
     }
+    return ok;
 }
 /*
  * \brief           Собирает параметры архива по диапазонам из раздела _archive выбранного DPE.
  */
-void setArchiveConfig(mapping dpes, int numConfig = -1) {
+bool setArchiveConfig(mapping dpes, int numConfig = -1) {
+    bool ok = true;
 
     dyn_dyn_anytype ddaAttrArray;
     dyn_string      dpNga;
@@ -509,13 +538,15 @@ void setArchiveConfig(mapping dpes, int numConfig = -1) {
         dpe     = mappingGetKey(dpes, j);
         configs = mappingGetValue(dpes, j);
 
-        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ARCHIVE_NAME);
+        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ARCHIVE_NAME, ok);
 
         if (result)
             continue;
 
-        if (handleConfigRemoval(dpe, CONFIG_ARCHIVE_NAME, attributes, ARCHIVE_ARCHIVE))
+        if (mappingHasKey(attributes, "$remove")) {
+            if (!removeRequestedConfig(dpe, CONFIG_ARCHIVE_NAME, attributes, ARCHIVE_ARCHIVE)) ok = false;
             continue;
+        }
 
         archiveSettingExist = DPCONFIG_NONE;
         archiveArchive = false;
@@ -538,6 +569,7 @@ void setArchiveConfig(mapping dpes, int numConfig = -1) {
         }
         if (matchedKeys != dynlen(rangeKeys)) {
             messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|Некорректный номер диапазона архива", MessageType::warning));
+            ok = false;
             continue;
         }
 
@@ -589,24 +621,19 @@ void setArchiveConfig(mapping dpes, int numConfig = -1) {
             if (!firstInNga)
                 firstInNga = getNgaGroups(dpNga);
 
-            nga(dpe, elementType, archiveSettingExist, archiveArchive, ddaAttrArray, dpNga);
-        } else if (useRDBArchive() && useRDBGroups()) {
-            /*Требуется доработка и тестирование*/
-            /*rdb(dpe, elementType, archiveSettingExist, archiveArchive, ddaAttrArray);*/
-        } else if (useValueArchive()) {
-            /*Требуется доработка и тестирование*/
-            /*hdb(dpe, elementType, archiveSettingExist, archiveArchive, ddaAttrArray);*/
+            if (!nga(dpe, elementType, archiveSettingExist, archiveArchive, ddaAttrArray, dpNga)) ok = false;
         } else {
-
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Неопределен тип архивации в проекте", MessageType::fatal));
-            return;
+            messagelist.addMessage(Message((string)getCurrentTime() + "|_archive|" + dpe + "|Загрузка архива поддерживается для NGA", MessageType::error));
+            ok = false;
         }
     }
+    return ok;
 }
 /*
  * \brief           Передаёт параметры _alert_hdl обработчику по типу элемента или выполняет явное удаление.
  */
-void setAlertHdlConfig(mapping dpes, int numConfig = -1) {
+bool setAlertHdlConfig(mapping dpes, int numConfig = -1) {
+    bool ok = true;
 
     dyn_string      alerthdlPanelParam;
     mapping         attributes, configs;
@@ -628,12 +655,14 @@ void setAlertHdlConfig(mapping dpes, int numConfig = -1) {
         dpe     = mappingGetKey(dpes, j);
         configs = mappingGetValue(dpes, j);
 
-        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ALERT_HDL_NAME);
+        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_ALERT_HDL_NAME, ok);
 
         if (result)
             continue;
-        if (handleConfigRemoval(dpe, CONFIG_ALERT_HDL_NAME, attributes, ALERT_HDL_ACTIVE))
+        if (mappingHasKey(attributes, "$remove")) {
+            if (!removeRequestedConfig(dpe, CONFIG_ALERT_HDL_NAME, attributes, ALERT_HDL_ACTIVE)) ok = false;
             continue;
+        }
 
         // Параметры панели и обработчика аларма относятся только к текущему DPE.
         alerthdlPanelParam.clear();
@@ -674,6 +703,7 @@ void setAlertHdlConfig(mapping dpes, int numConfig = -1) {
 
             smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Некорректное значение у _alert_hdl.._type: " + alerthdlType;
             messagelist.addMessage(Message(smsg, MessageType::warning));
+            ok = false;
             continue;
         }
 
@@ -687,19 +717,23 @@ void setAlertHdlConfig(mapping dpes, int numConfig = -1) {
         }
 
         if (elementType == DPEL_BOOL) {
-            setAlerthdlBoolDataType(dpe, attributes, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive, alerthdlMultiInstance, alerthdlDiscreteStates);
+            ok = setAlerthdlBoolDataType(dpe, attributes, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive, alerthdlMultiInstance, alerthdlDiscreteStates) && ok;
         } else if (elementType == DPEL_UINT || elementType == DPEL_INT || elementType == DPEL_ULONG || elementType == DPEL_LONG || elementType == DPEL_FLOAT) {
-            setAlerthdlRealNumbers(dpe, attributes, elementType, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive, alerthdlMultiInstance, alerthdlDiscreteStates);
+            ok = setAlerthdlRealNumbers(dpe, attributes, elementType, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive, alerthdlMultiInstance, alerthdlDiscreteStates) && ok;
         } else if (elementType == DPEL_STRING || elementType == DPEL_BLOB || elementType == DPEL_CHAR || elementType == DPEL_DPID || elementType == DPEL_LANGSTRING  || elementType == DPEL_STRUCT || elementType == DPEL_TIME) {
-            setAlerthdlGroupDataType(dpe, attributes, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive);
+            ok = setAlerthdlGroupDataType(dpe, attributes, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive) && ok;
         } else if (elementType == DPEL_BIT32 || elementType == DPEL_BIT64) {
 
             if (alerthdlDiscreteStates || alerthdlMultiInstance)
-                setAlerthdlRealNumbers(dpe, attributes, elementType, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive, alerthdlMultiInstance, alerthdlDiscreteStates);
+                ok = setAlerthdlRealNumbers(dpe, attributes, elementType, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive, alerthdlMultiInstance, alerthdlDiscreteStates) && ok;
             else
-                setAlerthdlGroupDataType(dpe, attributes, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive);
+                ok = setAlerthdlGroupDataType(dpe, attributes, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive) && ok;
+        } else {
+            messagelist.addMessage(Message((string)getCurrentTime() + "|_alert_hdl|" + dpe + "|Не поддержан тип DPE " + (string)elementType, MessageType::error));
+            ok = false;
         }
     }
+    return ok;
 }
 /*
  * \brief           @

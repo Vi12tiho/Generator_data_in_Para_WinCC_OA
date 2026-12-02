@@ -94,14 +94,14 @@ bool createImportAlert(string dpe, mapping attributes, int expectedType) {
  * \param[in]       @
  * \param[in]       @
  */
-void setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio, langString alerthdlHelp, string alerthdlPanel, dyn_string alerthdlPanelParam, bool alerthdlActive, bool alerthdlMultiInstance, bool alerthdlDiscreteStates) {
+bool setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio, langString alerthdlHelp, string alerthdlPanel, dyn_string alerthdlPanelParam, bool alerthdlActive, bool alerthdlMultiInstance, bool alerthdlDiscreteStates) {
 
     bit64           alerthdlStatus64Pattern;
     langString      alerthdlText, alerthdlText0, alerthdlText1, alerthdlWentText;
     uint            alerthdlAckUser;
     int             alerthdlType, alerthdlOrigHdl; // maybe alerthdlHystType
     string          alerthdlAddText, alerthdlClass, alerthdlMatch, alerthdlStatus64Match;
-    bool            alerthdlImpulse, alerthdlOkRange, alerthdlOrigHdl, isGood; // maybe alerthdlOrigHdl
+    bool            alerthdlImpulse, alerthdlOkRange, isGood;
 
     /*def value*/
     alerthdlOrigHdl         = 0;
@@ -136,34 +136,34 @@ void setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
         if (mappingHasKey(attributes, ALERT_HDL_OK_RANGE))
             alerthdlOkRange   = (bool)attributes[ALERT_HDL_OK_RANGE];
 
-        if (!dpExists(alerthdlClass)) {
+        if (!importReferenceExists(alerthdlClass, "_AlertClass")) {
 
             messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Не существует Алерт-класс: " + alerthdlClass, MessageType::error));
-            return;
+            return false;
         }
 
         if (!alerthdlClass.contains("."))
             alerthdlClass += ".";
 
         if (!createImportAlert(dpe, attributes, DPCONFIG_ALERT_BINARYSIGNAL))
-            return;
+            return false;
 
-        dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_multi_instance",    alerthdlMultiInstance,
+        if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_multi_instance",    alerthdlMultiInstance,
                   dpe + ":" + "_alert_hdl" + ".." + "_text0",             alerthdlText0,
                   dpe + ":" + "_alert_hdl" + ".." + "_text1",             alerthdlText1,
-                  dpe + ":" + "_alert_hdl" + ".." + "_class",             alerthdlClass);
+                  dpe + ":" + "_alert_hdl" + ".." + "_class",             alerthdlClass))) return false;
 
-        dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_min_prio",          alerthdlMinPrio,
+        if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_min_prio",          alerthdlMinPrio,
                   dpe + ":" + "_alert_hdl" + ".." + "_panel",             alerthdlPanel,
                   dpe + ":" + "_alert_hdl" + ".." + "_panel_param",       alerthdlPanelParam,
-                  dpe + ":" + "_alert_hdl" + ".." + "_help",              alerthdlHelp);
+                  dpe + ":" + "_alert_hdl" + ".." + "_help",              alerthdlHelp))) return false;
 
         if (!alerthdlMultiInstance) { // alarmmode == PARA_ALARM_MODE_CONTINUOUS
 
-            dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_orig_hdl",       alerthdlOrigHdl,
+            if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_orig_hdl",       alerthdlOrigHdl,
                       dpe + ":" + "_alert_hdl" + ".." + "_ok_range",       alerthdlOkRange,
                       dpe + ":" + "_alert_hdl" + ".." + "_impulse",        alerthdlImpulse,
-                      dpe + ":" + "_alert_hdl" + ".." + "_active",         alerthdlActive);
+                      dpe + ":" + "_alert_hdl" + ".." + "_active",         alerthdlActive))) return false;
 
         } else if (alerthdlMultiInstance) { // alarmmode == PARA_ALARM_MODE_MULTIINSTANCE
 
@@ -176,13 +176,14 @@ void setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
             if (alerthdlImpulse)
                alerthdlImpulse = false;
 
-            dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_orig_hdl",       alerthdlOrigHdl,
+            if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_orig_hdl",       alerthdlOrigHdl,
                       dpe + ":" + "_alert_hdl" + ".." + "_ok_range",       alerthdlOkRange,
                       dpe + ":" + "_alert_hdl" + ".." + "_impulse",        alerthdlImpulse,
-                      dpe + ":" + "_alert_hdl" + ".." + "_active",         alerthdlActive);
+                      dpe + ":" + "_alert_hdl" + ".." + "_active",         alerthdlActive))) return false;
 
         } else {
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "None correct alert_hdl settings", MessageType::error));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Параметры аларма несовместимы", MessageType::error));
+            return false;
         }
     } else if (alerthdlType == DPCONFIG_ALERT_NONBINARYSIGNAL){ // DPCONFIG_ALERT_NONBINARYSIGNAL == 13
 
@@ -279,11 +280,11 @@ void setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
                         messagelist.addMessage(Message(smsg, MessageType::error));
                         alerthdlActive = false;
                     }
-                    if (!dpExists(alerthdlClass)) {
+                    if (!importReferenceExists(alerthdlClass, "_AlertClass")) {
 
                         smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "DP " + alerthdlClass + " не существует";
                         messagelist.addMessage(Message(smsg, MessageType::error));
-                        return;
+                        return false;
                     }
 
                     if (!(alerthdlMatch != "1" ^ alerthdlMatch != "0")) {
@@ -357,20 +358,25 @@ void setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
             dynAppend(daAttrValues, alerthdlImpulse);
 
             if (dynlen(dsDpeWithConfigAndAtrr) < 2)
-                return;
+                return false;
 
             dynAppend(dsDpeWithConfigAndAtrr, dpe + ":" + "_alert_hdl" + ".." + ALERT_HDL_ACTIVE);
             dynAppend(daAttrValues, (bool)alerthdlActive);
 
             if (!createImportAlert(dpe, attributes, DPCONFIG_ALERT_NONBINARYSIGNAL))
-                return;
-            dpSetWait(dsDpeWithConfigAndAtrr, daAttrValues);
+                return false;
+            if (!importWriteOk(dpe, dpSetWait(dsDpeWithConfigAndAtrr, daAttrValues))) return false;
 
         } else {
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "None correct alert_hdl settings";
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Не задан дискретный режим для двоичного DPE";
             messagelist.addMessage(Message(smsg, MessageType::error));
+            return false;
         }
+    } else {
+        messagelist.addMessage(Message((string)getCurrentTime() + "|_alert_hdl|" + dpe + "|Несовместимый тип аларма " + (string)alerthdlType, MessageType::error));
+        return false;
     }
+    return true;
 }
 /*
  * \brief           @
@@ -385,7 +391,7 @@ void setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
  * \param[in]       @
  * \param[in]       @
  */
-void setAlerthdlGroupDataType(string dpe, mapping attributes, int alerthdlMinPrio, langString alerthdlHelp, string alerthdlPanel, dyn_string alerthdlPanelParam, bool alerthdlActive) {
+bool setAlerthdlGroupDataType(string dpe, mapping attributes, int alerthdlMinPrio, langString alerthdlHelp, string alerthdlPanel, dyn_string alerthdlPanelParam, bool alerthdlActive) {
 
     dyn_string      dsAlerthdlHelp, dsAlerthdlText0, dsAlerthdlText1, alerthdlDpList;
     langString      alerthdlText0, alerthdlText1;
@@ -461,22 +467,22 @@ void setAlerthdlGroupDataType(string dpe, mapping attributes, int alerthdlMinPri
       alerthdlNonAck            = (bool)attributes[ALERT_HDL_NON_ACK];
     }
 
-    if (!dpExists(alerthdlClass)) {
+    if (!importReferenceExists(alerthdlClass, "_AlertClass")) {
 
         smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Не существует Алерт-класс: " + alerthdlClass;
         messagelist.addMessage(Message(smsg, MessageType::info));
-        return;
+        return false;
     }
 
     if (!alerthdlClass.contains("."))
         alerthdlClass += ".";
 
     if (!createImportAlert(dpe, attributes, DPCONFIG_SUM_ALERT))
-        return;
+        return false;
 
-    dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_text0",             alerthdlText0,
+    if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_text0",             alerthdlText0,
               dpe + ":" + "_alert_hdl" + ".." + "_text1",             alerthdlText1,
-              dpe + ":" + "_alert_hdl" + ".." + "_class",             alerthdlClass);
+              dpe + ":" + "_alert_hdl" + ".." + "_class",             alerthdlClass))) return false;
 
     if (alerthdlAckHasPrio > 1 || alerthdlAckHasPrio < 0 )
         alerthdlAckHasPrio = 0;
@@ -484,7 +490,7 @@ void setAlerthdlGroupDataType(string dpe, mapping attributes, int alerthdlMinPri
     if (alerthdlOrder > 3 || alerthdlOrder < 0 )
         alerthdlOrder = 0;
 
-    dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_ack_has_prio",      alerthdlAckHasPrio,
+    if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_ack_has_prio",      alerthdlAckHasPrio,
               dpe + ":" + "_alert_hdl" + ".." + "_order",             alerthdlOrder,
               dpe + ":" + "_alert_hdl" + ".." + "_prio_pattern",      alerthdlPrioPattern,
               dpe + ":" + "_alert_hdl" + ".." + "_abbr_pattern",      alerthdlAbbrPattern,
@@ -492,7 +498,7 @@ void setAlerthdlGroupDataType(string dpe, mapping attributes, int alerthdlMinPri
               dpe + ":" + "_alert_hdl" + ".." + "_non_ack",           alerthdlNonAck,
               dpe + ":" + "_alert_hdl" + ".." + "_came_ack",          alerthdlCameAck,
               dpe + ":" + "_alert_hdl" + ".." + "_pair_ack",          alerthdlPairAck,
-              dpe + ":" + "_alert_hdl" + ".." + "_both_ack",          alerthdlBothAck);
+              dpe + ":" + "_alert_hdl" + ".." + "_both_ack",          alerthdlBothAck))) return false;
 
     if (alerthdlDpPattern != "" && dynlen(alerthdlDpList) != 0) {
 
@@ -517,21 +523,22 @@ void setAlerthdlGroupDataType(string dpe, mapping attributes, int alerthdlMinPri
             alerthdlDpList = makeDynString("");
     }
 
-    dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_dp_list",           alerthdlDpList,
-              dpe + ":" + "_alert_hdl" + ".." + "_dp_pattern",        alerthdlDpPattern);
+    if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_dp_list",           alerthdlDpList,
+              dpe + ":" + "_alert_hdl" + ".." + "_dp_pattern",        alerthdlDpPattern))) return false;
 
-    dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_panel",             alerthdlPanel,
+    if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_panel",             alerthdlPanel,
               dpe + ":" + "_alert_hdl" + ".." + "_panel_param",       alerthdlPanelParam,
               /*dpe + ":" + "_alert_hdl" + ".." + "_min_prio",          (string)alerthdlMinPrio,*/
-              dpe + ":" + "_alert_hdl" + ".." + "_help",              alerthdlHelp);
+              dpe + ":" + "_alert_hdl" + ".." + "_help",              alerthdlHelp))) return false;
 
     if (alerthdlFilterThreshold == -1) {
         alerthdlFilterThreshold = 1;
     }
 
-    dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_filter_threshold",      alerthdlFilterThreshold,
+    if (!importWriteOk(dpe, dpSetWait(dpe + ":" + "_alert_hdl" + ".." + "_filter_threshold",      alerthdlFilterThreshold,
               dpe + ":" + "_alert_hdl" + ".." + "_force_filter_active",   alerthdlForceFilterActive,
-              dpe + ":" + "_alert_hdl" + ".." + "_active",                alerthdlActive);
+              dpe + ":" + "_alert_hdl" + ".." + "_active",                alerthdlActive))) return false;
+    return true;
 }
 /*
  * \brief           @
@@ -747,7 +754,7 @@ void setAlerthdlFloatLimits(string dpe, dyn_dyn_anytype &ddaAttrArray, mapping &
  * \param[in]       @
  * \param[in]       @
  */
-void setAlerthdlRealNumbers(string dpe, mapping attributes, int elementType, int alerthdlMinPrio, langString alerthdlHelp, string alerthdlPanel, dyn_string alerthdlPanelParam, bool alerthdlActive, bool alerthdlMultiInstance, bool alerthdlDiscreteStates) {
+bool setAlerthdlRealNumbers(string dpe, mapping attributes, int elementType, int alerthdlMinPrio, langString alerthdlHelp, string alerthdlPanel, dyn_string alerthdlPanelParam, bool alerthdlActive, bool alerthdlMultiInstance, bool alerthdlDiscreteStates) {
 
     dyn_dyn_anytype ddaAttrArray;
     dyn_anytype     daAttrValues;
@@ -757,7 +764,7 @@ void setAlerthdlRealNumbers(string dpe, mapping attributes, int elementType, int
     unsigned        alerthdlNumRanges;
     int             alerthdlOrigHdl, alerthdlType, alerthdlHystType; // maybe alerthdlHystType
     string          alerthdlAddText, alerthdlClass, alerthdlMatch, alerthdlStatus64Match;
-    bool            alerthdlImpulse, alerthdlLowerIncl, alerthdlOrigHdl, alerthdlUpperIncl, alerthdlNeg, isGood; // maybe alerthdlOrigHdl
+    bool            alerthdlImpulse, alerthdlLowerIncl, alerthdlUpperIncl, alerthdlNeg, isGood; // maybe alerthdlOrigHdl
 
     /*def value*/
     alerthdlOrigHdl         = 0;
@@ -776,7 +783,7 @@ void setAlerthdlRealNumbers(string dpe, mapping attributes, int elementType, int
 
     if (alerthdlNumRanges == 0) {
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "У аларма не указаны диапазоны", MessageType::warning));
-        return;
+        return false;
     }
 
     ddaAttrArray[1][1]  = ALERT_HDL_TYPE;
@@ -806,10 +813,10 @@ void setAlerthdlRealNumbers(string dpe, mapping attributes, int elementType, int
 
         if (alerthdlClass != "") {
 
-            if (!dpExists(alerthdlClass)) {
+            if (!importReferenceExists(alerthdlClass, "_AlertClass")) {
                 smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Не существует Алерт-класс: " + alerthdlClass;
                 messagelist.addMessage(Message(smsg, MessageType::error));
-                return;
+                return false;
             }
 
             if (!alerthdlClass.contains("."))
@@ -1142,15 +1149,16 @@ void setAlerthdlRealNumbers(string dpe, mapping attributes, int elementType, int
     }
 
     if (dynlen(dsDpeWithConfigAndAtrr) < 2)
-        return;
+        return false;
 
     dynAppend(dsDpeWithConfigAndAtrr, dpe + ":" + "_alert_hdl" + ".." + ALERT_HDL_ACTIVE);
     dynAppend(daAttrValues, (bool)alerthdlActive);
 
     if (!createImportAlert(dpe, attributes, DPCONFIG_ALERT_NONBINARYSIGNAL))
-        return;
+        return false;
 
-    dpSetWait(dsDpeWithConfigAndAtrr, daAttrValues);
+    if (!importWriteOk(dpe, dpSetWait(dsDpeWithConfigAndAtrr, daAttrValues))) return false;
+    return true;
 }
 /*
  * \brief           @
