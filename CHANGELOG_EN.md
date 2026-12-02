@@ -2,6 +2,14 @@
 
 [Russian version](CHANGELOG.md)
 
+## 2026-12-02 — transfer DPID links by name
+
+| Before | After |
+| --- | --- |
+| DPID links had to be assigned again in another project. Regular exports wrote `0` and portable exports omitted the value. | With **Transfer DPID by name** enabled, both exports write the target name. For example, `Valve_7` refers to the whole DP, `Valve_7.` to its root element, and `Valve_7.State` to a DPE. When importing **Original value**, the panel resolves names after creating the selected points. |
+| A named link in a file could stop a strict import. | The option is off by default and named links are skipped. With the option enabled, a missing target preserves the current link and the log identifies both the source element and the target name. Empty links and legacy `0` placeholders preserve the local link in both modes. |
+| Starting a selective export during a full export could interrupt the first export. | Both exports finish in sequence. Each file uses the points and settings selected when its button was pressed. |
+
 ## 2026-12-02 — re-importing timestamps
 
 | Before | After |

@@ -449,14 +449,14 @@ public mapping createMappingOfDataPointElementsFromSelectedDataPointsFromParaLis
 }
 // Обе кнопки собирают документ заново. При выборе одних конфигов их DPE всё равно нужен родитель с именем и типом DP.
 public mapping buildParaExport(dyn_string typeNames, dyn_string pointNames, mapping &elements, bool includeTypes,
-                               bool includePoints, bit32 configs, bool portable = false) {
+                               bool includePoints, bit32 configs, bool portable = false, bool namedDpid = false) {
     mapping types, points;
     if (includeTypes)
         types = createMappingOfSelectedDataPointTypesFromParaList(typeNames);
     if (includePoints || configs != 0) {
         points = createMappingOfSelectedDataPointsFromParaList(typeNames, pointNames, portable);
         if (includePoints) getDpCommonConfig(points);
-        if (configs != 0) getConfig(elements, configs, portable);
+        if (configs != 0) getConfig(elements, configs, portable, namedDpid);
         pasteDataPointElementsIntoDataPoints(points, elements);
     }
     return unionDataPointsAndDataPointTypes(types, points);

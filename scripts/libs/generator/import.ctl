@@ -8,7 +8,8 @@ void importIssue(string objectName, string reason, dyn_string &issues) {
     messagelist.addMessage(Message((string)getCurrentTime() + "|Загрузка JSON|" + objectName + "|" + reason, MessageType::error));
 }
 
-string applyImportSection(string dpe, mapping &values, string section, int bit, mapping &catalogs) {
+string applyImportSection(string dpe, mapping &values, string section, int bit, mapping &catalogs,
+                          bool namedDpid = false, mapping skippedPoints = makeMapping()) {
     if (!mappingHasKey(values, section) && (bit != 2 || !mappingHasKey(values, CONFIG_DISTRIB_NAME))) return "";
     mapping attrs, distrib;
     if (mappingHasKey(values, section)) {
@@ -82,7 +83,7 @@ string applyImportSection(string dpe, mapping &values, string section, int bit, 
     int start = messagelist.messageCount();
     bool ok;
     switch (bit) {
-        case 0: ok = setOriginalConfig(params, 2); break;
+        case 0: ok = setOriginalConfig(params, 2, namedDpid, skippedPoints); break;
         case 1: ok = setCommonConfig(params, 3); break;
         case 2: ok = setDistribAndAddressConfig(params, 4, catalogs); break;
         case 3: ok = setAlertHdlConfig(params, 5); break;
@@ -94,9 +95,9 @@ string applyImportSection(string dpe, mapping &values, string section, int bit, 
 
 // Сначала создаём выбранные типы и точки. К настройкам допускаем только подтверждённые DP этого импорта.
 dyn_string importParaSelection(mapping &definitions, mapping &selected, mapping &points, dyn_string names,
-                               bool loadTypes, bool loadPoints, bit32 configMask, bool stopOnError) {
+                               bool loadTypes, bool loadPoints, bit32 configMask, bool stopOnError, bool namedDpid = false) {
     dyn_string issues, ready;
-    mapping typeResults, visiting, catalogs;
+    mapping typeResults, visiting, catalogs, skippedPoints;
     if (loadTypes) {
         if (!mappinglen(selected)) {
             importIssue("Загрузка DPT", "В выбранных данных нет определений типов", issues);
@@ -134,6 +135,7 @@ dyn_string importParaSelection(mapping &definitions, mapping &selected, mapping 
         else reason = importPoint(name, points[name], loadPoints, typeResults, getSystemId());
         if (loadPoints && isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars, pLoadBarMain, 1);
         if (reason != "") {
+            skippedPoints[name] = true;
             importIssue("Пропущена DP " + name, reason, issues);
             if (stopOnError) return issues;
             continue;
@@ -166,7 +168,7 @@ dyn_string importParaSelection(mapping &definitions, mapping &selected, mapping 
             mapping values = row[dpe];
             for (int k = 1; k <= dynlen(sections); k++) {
                 if (!getBit(configMask, k - 1)) continue;
-                string reason = applyImportSection(dpe, values, sections[k], k - 1, catalogs);
+                string reason = applyImportSection(dpe, values, sections[k], k - 1, catalogs, namedDpid, skippedPoints);
                 if (reason != "") {
                     importIssue("DPE " + dpe + " / " + sections[k], reason, issues);
                     if (stopOnError) return issues;

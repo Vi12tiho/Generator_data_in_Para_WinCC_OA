@@ -191,7 +191,27 @@ string decodeOriginalBlob(anytype value, blob &bytes) {
     return "";
 }
 
-bool setOriginalConfig(mapping dpes, int numConfig = -1) {
+// Обратное преобразование ID в имя отличает всю DP от корневого DPE с точкой в конце.
+// Оно также отсекает адреса конфигов, у которых dpGetId может вернуть ID родительского элемента.
+string resolveDpidName(string name, string &target, mapping skippedPoints = makeMapping()) {
+    int sep = strpos(name, ":");
+    string systemName = sep < 0 ? getSystemName() : substr(name, 0, sep + 1);
+    string path = sep < 0 ? name : substr(name, sep + 1);
+    if (systemName == ":" || path == "" || strpos(path, ":") >= 0)
+        return "Ожидается имя DP или DPE, получено «" + name + "»";
+    target = systemName + path;
+    int sys = getSystemId(systemName), element;
+    unsigned number;
+    if (sys < 1 || !dpGetId(target, number, element) || dpGetName(number, element, sys) != target)
+        return "Цель DPID «" + name + "» не найдена по точному имени";
+    if (mappinglen(skippedPoints) && systemName == getSystemName()) {
+        string dp = substr(dpGetName(number, 0, sys), strlen(systemName));
+        if (mappingHasKey(skippedPoints, dp)) return "Целевая DP «" + dp + "» пропущена при загрузке";
+    }
+    return "";
+}
+
+bool setOriginalConfig(mapping dpes, int numConfig = -1, bool namedDpid = false, mapping skippedPoints = makeMapping()) {
     bool ok = true;
 
     mapping  attributes, configs;
@@ -274,15 +294,24 @@ bool setOriginalConfig(mapping dpes, int numConfig = -1) {
                 err = dpSetWait(dpe, bytes);
                 break;
               }
-              case DPEL_DPID:
-                // В старых выгрузках 0 — заглушка. При загрузке оставляем цель ссылки из текущего проекта.
-                if ((string)attributes[ORIG_VALUE] == "0") {
-                    messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|Пропущена заглушка DPID = 0", MessageType::info));
-                } else {
-                    messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|Перенос значения DPID не поддерживается, локальная ссылка сохранена", MessageType::warning));
-                    ok = false;
+              case DPEL_DPID: {
+                anytype raw = attributes[ORIG_VALUE];
+                // Заглушка старых файлов и пустое значение не снимают действующую ссылку.
+                if (getType(raw) == ANYTYPE_VAR || (string)raw == "0" || (getType(raw) == STRING_VAR && (string)raw == "")) continue;
+                if (!namedDpid && getType(raw) == STRING_VAR) {
+                    messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|Перенос DPID по имени выключен, местная ссылка сохранена", MessageType::info));
+                    continue;
                 }
-                continue;
+                string target;
+                string reason = getType(raw) == STRING_VAR ? resolveDpidName((string)raw, target, skippedPoints) : "Ожидается текстовое имя цели DPID";
+                if (reason != "") {
+                    messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|" + reason + ". Местная ссылка сохранена", MessageType::warning));
+                    ok = false;
+                    continue;
+                }
+                err = dpSetWait(dpe + ":_original.._value", target);
+                break;
+              }
               case DPEL_LANGSTRING:
                 err = dpSetWait(dpe, (dyn_string)attributes[ORIG_VALUE]);
                 break;
@@ -876,7 +905,7 @@ void setAlertClassConfig(mapping dpes, int numConfig = -1) {
 /*
  * \brief           Дополняет переданные DPE выбранными конфигурациями из Para перед выгрузкой в JSON.
  */
-void getConfig(mapping &dpes, bit32 configs, bool portable = false) {
+void getConfig(mapping &dpes, bit32 configs, bool portable = false, bool namedDpid = false) {
 
     uint _original     = getBit(configs, 0);
     uint _common       = getBit(configs, 1);
@@ -890,7 +919,7 @@ void getConfig(mapping &dpes, bit32 configs, bool portable = false) {
 
         smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _original";
         messagelist.addMessage(Message(smsg, MessageType::info));
-        getOriginalConfig(dpes, 2, portable);
+        getOriginalConfig(dpes, 2, portable, namedDpid);
     }
     if (_common != 0) {
 
@@ -979,7 +1008,7 @@ void getDpCommonConfig(mapping &dp, int numConfig = -1) {
  * \param[in]       @
  * \param[in]       @
  */
-void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false) {
+void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false, bool namedDpid = false) {
 
     mapping  attributes, configs;
     string   dpe;
@@ -994,12 +1023,27 @@ void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false)
         configs     = mappingGetValue(dpes, j);
         elementType = configs[DPE_ELEMENTTYPE];
 
-        // Локальный идентификатор принадлежит исходному проекту. Остальные поля _original и конфиги DPE сохраняем.
-        if (portable && elementType == DPEL_DPID) {
+        if (elementType == DPEL_DPID) {
             mapping original;
             if (mappingHasKey(configs, CONFIG_ORIGINAL_NAME))
                 original = configs[CONFIG_ORIGINAL_NAME];
             if (mappingHasKey(original, ORIG_VALUE)) original.remove(ORIG_VALUE);
+            if (mappingHasKey(original, "_value")) original.remove("_value");
+            if (namedDpid) {
+                string value, target;
+                int rc = dpGet(dpe + ":_original.._value", value);
+                dyn_errClass errors = getLastError();
+                if (importConfigIoOk("Выгрузка DPID", dpe, rc, errors) && value != "") {
+                    string reason = resolveDpidName(value, target);
+                    if (reason != "")
+                        messagelist.addMessage(Message((string)getCurrentTime() + "|Выгрузка DPID|" + dpe + "|" + reason, MessageType::warning));
+                    else {
+                        // Местную цель ищем в проекте назначения. Явное имя другой системы сохраняем целиком.
+                        string systemName = getSystemName();
+                        original[ORIG_VALUE] = strpos(target, systemName) == 0 ? substr(target, strlen(systemName)) : target;
+                    }
+                }
+            } else if (!portable) original[ORIG_VALUE] = 0;
             dpes[dpe][CONFIG_ORIGINAL_NAME] = original;
             continue;
         }
@@ -1049,9 +1093,6 @@ void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false)
                 break;
               case DPEL_CHAR:
                 attributes.insert(ORIG_VALUE, (char)value);
-                break;
-              case DPEL_DPID:
-                attributes.insert(ORIG_VALUE, 0);
                 break;
               case DPEL_LANGSTRING:
                 attributes.insert(ORIG_VALUE, (dyn_string)value);
