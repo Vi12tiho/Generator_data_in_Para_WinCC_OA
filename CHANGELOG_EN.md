@@ -2,6 +2,12 @@
 
 [Russian version](CHANGELOG.md)
 
+## 2026-12-02 — re-importing timestamps
+
+| Before | After |
+| --- | --- |
+| Re-importing an exported `LastStart` value could replace the event date with today's date. | The panel preserves the date, time and milliseconds. For example, `2024-01-15T04:12:03.001Z` round-trips unchanged. An invalid UTC date leaves the previous value in place and the log identifies the element and input string. |
+
 ## 2026-12-02 — address and archive import
 
 | Before | After |

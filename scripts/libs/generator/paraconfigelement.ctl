@@ -286,9 +286,29 @@ bool setOriginalConfig(mapping dpes, int numConfig = -1) {
               case DPEL_LANGSTRING:
                 err = dpSetWait(dpe, (dyn_string)attributes[ORIG_VALUE]);
                 break;
-              case DPEL_TIME:
-                err = dpSetWait(dpe, (time)attributes[ORIG_VALUE]);
+              case DPEL_TIME: {
+                anytype raw = attributes[ORIG_VALUE];
+                time stamp;
+                if (getType(raw) == STRING_VAR && strpos((string)raw, "T") == 10) {
+                    // В 3.18 обычное приведение ISO-строки может подставить сегодняшнюю дату.
+                    // Выгрузка панели задаёт время UTC, старая запись Excel с точками — местное время.
+                    string iso = raw;
+                    bool valid = regexpIndex("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,3})?Z$", iso) == 0;
+                    if (valid) {
+                        string fraction = strlen(iso) > 20 ? substr(iso, 20, strlen(iso) - 21) : "";
+                        string canonical = substr(iso, 0, 19) + "." + substr(fraction + "000", 0, 3) + "Z";
+                        stamp = scanTimeUTC(canonical);
+                        valid = formatTimeUTC("ISO", stamp) == canonical;
+                    }
+                    if (!valid) {
+                        messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|Некорректная дата TIME в формате UTC: " + iso, MessageType::warning));
+                        ok = false;
+                        continue;
+                    }
+                } else stamp = (time)raw;
+                err = dpSetWait(dpe, stamp);
                 break;
+              }
               default:
                 messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|Запись значения этого типа не поддерживается", MessageType::warning));
                 ok = false;
