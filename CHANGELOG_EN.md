@@ -1,0 +1,50 @@
+# WinCC OA Generator Changelog
+
+[Russian version](CHANGELOG.md)
+
+## 2026-12-02 — Portable JSON export
+
+- **Portable export (no dpNo)** applies to full and selective exports. The file name ends in `_portable.json`. Each DP retains its name and `dpType`, and each DPE retains its full path.
+- For a local `DPID`, the panel omits only `_original.value`. The description and other selected configurations are preserved. Importing a legacy `0` placeholder also preserves the current link target.
+- A configuration-only export contains just the selected points and sections. It can be imported into a project that already contains the corresponding types.
+- Full and selective exports were imported back into `ParaGenerator_Test`. When the original point number was occupied, WinCC OA assigned the new point an available `dpNo`.
+
+## 2026-12-02 — Handling DPT and configuration errors during import
+
+- If WinCC OA cannot create or update a data point type (DPT), the panel skips its data points (DPs) and their settings. For an existing DP, the panel checks that it belongs to the expected type.
+- Before writing a configuration, the panel checks the data point element (DPE) type, driver number and protocol, archive group, and alert classes. If a check fails, the log identifies the DP or DPE, the configuration section, and the reason.
+- By default, the panel continues importing valid points and sections. Select **Stop on first error** to stop the import at the first failure. If any errors occur, the panel shows a single summary dialog.
+- Tests on `ParaGenerator_Test` covered both modes. Existing settings survived a failed import, and a subsequent import accepted the corrected type.
+
+## 2026-12-01 — Partial configuration imports from JSON
+
+- **Load to Para** uses the current DP selection. The panel reads `dpNo` and `_common` separately for each point, so a missing field no longer carries over from the previous point.
+- When importing a description, the panel preserves the address, driver assignment, archive settings, and alert settings if their JSON sections are missing or empty.
+- Use `{"$remove": true}` to remove an archive or alert configuration. To remove an address, specify this command in both `_address` and `_distrib`.
+- After removing a configuration, the panel checks `_type`. If the previous type is still present, the panel stops the replacement and logs the affected attribute.
+
+## 2026-12-01 — Full and selective JSON exports in WinCC OA 3.18
+
+- The panel now sends log entries to `addLogEntry`. The previous call used the undefined `syb_addLogEntry` function.
+- When exporting `_original`, the panel uses a separate `anytype` variable for each DPE. An assignment of `NULL` that stopped the export has been removed. If `dpGet` fails, the panel continues with the next DPE.
+- `getConfig` now takes its `mapping` parameter by reference, so selective exports include the configurations read from the project.
+
+### Verification on `ParaGenerator_Test`
+
+The panel imported the workbook’s JSON and created the `TEST_JSON_GEN` type and four points, `NPS1_NA1` through `NPS1_NA4`. For each point, the database returned `Speed = 42`, `PressureOut = 123`, and the Russian descriptions. Both full and selective exports produced JSON files. The selective export included this type, all four points, and the `_original` and `_common` sections.
+
+The comparison files are in the `tmpExcel` repository. The workbook exported `outputs/config.json`, and the panel exported `outputs/ParaGenerator_Test.json`. In the second row of `DPT.TEST_JSON_GEN.types`, the panel returned `[0, 24]`. The workbook had exported `["", 24]` in that row.
+
+**Database readback.** The source `DP` section contained 92 elements, and the panel exported 88. The `Settings` node remained in the `DPT` definition and was omitted from the `DP` section for all four points. Of the 52 populated source values, 32 matched. Each of the five differences below occurred for all four points.
+
+| Field and type | Workbook export | Panel export |
+| --- | --- | --- |
+| `RawData` (`BLOB`) | `12` | Empty `_original` object |
+| `ModeCode` (`CHAR`) | `"w"` | `119` |
+| `LinkedValve` (`DPID`) | `"FIRST_TEMP.DPID"` | `0` |
+| `StateText` (`LANGSTRING`) | `"asdvczываф"` | `["asdvczываф", ""]` |
+| `LastStart` (`TIME`) | `"1970.01.01 07:00:00.000"` | `"1970-01-01T04:00:00.000Z"` |
+
+## 2026-11-30 — Limitations when writing original values
+
+In the tested version, `setOriginalConfig` in `paraconfigelement.ctl` writes `0` for `DPID` and skips `BLOB`. The [sample JSON file](data/ExampleAlertsArchveAddress.json) shows how these values are represented.

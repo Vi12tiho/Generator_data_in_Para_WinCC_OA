@@ -1,4 +1,5 @@
 #uses "generator/consts.ctl"
+#uses "generator/paraconfigelement.ctl"
 #uses "classes/Log.ctl"
 /*
  * \file            uploaddata.ctl
@@ -369,61 +370,42 @@ public mapping createMappingOfSelectedDataPointTypesFromParaList(dyn_string dsda
  * \param[in]       @@@@
  * \return          @@@@
  */
-public mapping createMappingOfSelectedDataPointsFromParaList(dyn_string dsdatapointtypes = makeDynString(), dyn_string dppattern = makeDynString("*")) {
+public mapping createMappingOfSelectedDataPointsFromParaList(dyn_string dsdatapointtypes = makeDynString(),
+                                                            dyn_string dppattern = makeDynString("*"), bool portable = false) {
+    mapping points;
+    if (!dynlen(dsdatapointtypes)) return points;
 
-    dyn_string  dps;
-    mapping     mdatapoints;
-    unsigned    dpId;
-    int         elId;
-    string      datapointtypename;
-    bool        ignoreCase;
-
-    ignoreCase  = false;/*default value*/
-
-    if (dsdatapointtypes.count() == 0) {
-        /*DebugTN(__FUNCTION__, "Пустой маппинг dpt, ключей в нем нет");*/
-        return makeMapping();
+    dyn_string names = dppattern;
+    if (dynlen(names) == 1 && names[1] == "*") {
+        names.clear();
+        for (int i = 1; i <= dynlen(dsdatapointtypes); i++)
+            dynAppend(names, dpNames("*", dsdatapointtypes[i], false));
     }
 
-    if (dppattern.count() == 1 && dppattern[1] == "*") {
+    for (int i = 1; i <= dynlen(names); i++) {
+        if (isFunctionDefined("onProgressBars"))
+            onProgressBars(pUploadBars, pUploadBarMain, 1);
 
-        for(int i = 1; i <= dsdatapointtypes.count(); i++) {
-
-            dps = dpNames(dppattern[1], paradptkeys[i], ignoreCase);
-
-            if (dynlen(dps) == 0)
+        string name = dpSubStr(names[i], DPSUB_DP);
+        string typeName = dpTypeName(name);
+        if (typeName == "") {
+            messagelist.addMessage(Message((string)getCurrentTime() + "|Выгрузка JSON|" + name + "|Не удалось определить тип DP", MessageType::warning));
+            continue;
+        }
+        mapping fields = makeMapping(DP_DPTYPE, typeName);
+        // Имя и тип нужны также при загрузке одних конфигов. Локальный номер запрашиваем только для обычного JSON.
+        if (!portable) {
+            unsigned dpId;
+            int elId;
+            if (!dpGetId(name, dpId, elId)) {
+                messagelist.addMessage(Message((string)getCurrentTime() + "|Выгрузка JSON|" + name + "|Не удалось получить dpNo", MessageType::warning));
                 continue;
-
-            for(int j = 1; j <= dps.count(); j++) {
-
-                if(isFunctionDefined("onProgressBars"))
-                    onProgressBars(pUploadBars, pUploadBarMain, 1);
-
-                dps[j]               = dpSubStr(dps[j], DPSUB_DP);
-
-                dpGetId(dps[j], dpId, elId);
-
-                mdatapoints[dps[j]]  = makeMapping(DP_DPTYPE, paradptkeys[i],
-                                                   DP_NUMBER, dpId);
             }
+            fields[DP_NUMBER] = dpId;
         }
-    } else {
-
-        for(int i = 1; i <= dppattern.count(); i++) {
-
-            if(isFunctionDefined("onProgressBars"))
-                onProgressBars(pUploadBars, pUploadBarMain, 1);
-
-            dppattern[i]               = dpSubStr(dppattern[i], DPSUB_DP);
-
-            dpGetId(dppattern[i], dpId, elId);
-
-            datapointtypename          = dpTypeName(dppattern[i]);
-            mdatapoints[dppattern[i]]  = makeMapping(DP_DPTYPE, datapointtypename,
-                                                     DP_NUMBER, dpId);
-        }
+        points[name] = fields;
     }
-    return mdatapoints;
+    return points;
 }
 /*
  * \brief           @@@@
@@ -465,6 +447,21 @@ public mapping createMappingOfDataPointElementsFromSelectedDataPointsFromParaLis
 
     return mdatapointelements;
 }
+// Обе кнопки собирают документ заново. При выборе одних конфигов их DPE всё равно нужен родитель с именем и типом DP.
+public mapping buildParaExport(dyn_string typeNames, dyn_string pointNames, mapping &elements, bool includeTypes,
+                               bool includePoints, bit32 configs, bool portable = false) {
+    mapping types, points;
+    if (includeTypes)
+        types = createMappingOfSelectedDataPointTypesFromParaList(typeNames);
+    if (includePoints || configs != 0) {
+        points = createMappingOfSelectedDataPointsFromParaList(typeNames, pointNames, portable);
+        if (includePoints) getDpCommonConfig(points);
+        if (configs != 0) getConfig(elements, configs, portable);
+        pasteDataPointElementsIntoDataPoints(points, elements);
+    }
+    return unionDataPointsAndDataPointTypes(types, points);
+}
+
 /*
  * \brief           @@@@
  * \note            @@@@

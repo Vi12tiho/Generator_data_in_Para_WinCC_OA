@@ -237,8 +237,14 @@ bool setOriginalConfig(mapping dpes, int numConfig = -1) {
                 err = dpSetWait(dpe, (char)attributes[ORIG_VALUE]);
                 break;
               case DPEL_DPID:
-                err = dpSetWait(dpe, 0);
-                break;
+                // В старых выгрузках 0 — заглушка. При загрузке оставляем цель ссылки из текущего проекта.
+                if ((string)attributes[ORIG_VALUE] == "0") {
+                    messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|Пропущена заглушка DPID = 0", MessageType::info));
+                } else {
+                    messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|Перенос значения DPID не поддерживается, локальная ссылка сохранена", MessageType::warning));
+                    ok = false;
+                }
+                continue;
               case DPEL_LANGSTRING:
                 err = dpSetWait(dpe, (dyn_string)attributes[ORIG_VALUE]);
                 break;
@@ -788,7 +794,7 @@ void setAlertClassConfig(mapping dpes, int numConfig = -1) {
 /*
  * \brief           Дополняет переданные DPE выбранными конфигурациями из Para перед выгрузкой в JSON.
  */
-void getConfig(mapping &dpes, bit32 configs) {
+void getConfig(mapping &dpes, bit32 configs, bool portable = false) {
 
     uint _original     = getBit(configs, 0);
     uint _common       = getBit(configs, 1);
@@ -802,7 +808,7 @@ void getConfig(mapping &dpes, bit32 configs) {
 
         smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _original";
         messagelist.addMessage(Message(smsg, MessageType::info));
-        getOriginalConfig(dpes, 2);
+        getOriginalConfig(dpes, 2, portable);
     }
     if (_common != 0) {
 
@@ -891,7 +897,7 @@ void getDpCommonConfig(mapping &dp, int numConfig = -1) {
  * \param[in]       @
  * \param[in]       @
  */
-void getOriginalConfig(mapping &dpes, int numConfig = -1){
+void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false) {
 
     mapping  attributes, configs;
     string   dpe;
@@ -905,6 +911,16 @@ void getOriginalConfig(mapping &dpes, int numConfig = -1){
         dpe         = mappingGetKey(dpes, j);
         configs     = mappingGetValue(dpes, j);
         elementType = configs[DPE_ELEMENTTYPE];
+
+        // Локальный идентификатор принадлежит исходному проекту. Остальные поля _original и конфиги DPE сохраняем.
+        if (portable && elementType == DPEL_DPID) {
+            mapping original;
+            if (mappingHasKey(configs, CONFIG_ORIGINAL_NAME))
+                original = configs[CONFIG_ORIGINAL_NAME];
+            if (mappingHasKey(original, ORIG_VALUE)) original.remove(ORIG_VALUE);
+            dpes[dpe][CONFIG_ORIGINAL_NAME] = original;
+            continue;
+        }
 
         anytype value;
 

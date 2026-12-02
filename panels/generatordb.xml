@@ -526,8 +526,8 @@ void checkDataSize() {
     mapping  dptsize, dpsize;
     uint     sizeofmappingdatapointtypes, sizeofmappingdatapoints, sizeinmegabytes;
 
-    sizeofmappingdatapointtypes     = getSizeOfEachDataPointTypesAndTheirTotalSizeFromParaList(dpara.mdpt, dptsize);
-    sizeofmappingdatapoints         = getSizeOfEachDataPointsAndTheirTotalSizeFromParaList(dpara.mdp, dpsize);
+    sizeofmappingdatapointtypes     = getSizeOfEachDataPointTypesAndTheirTotalSizeFromParaList(dpara.mdata[KEY_DPT], dptsize);
+    sizeofmappingdatapoints         = getSizeOfEachDataPointsAndTheirTotalSizeFromParaList(dpara.mdata[KEY_DP], dpsize);
     sizeinmegabytes                 = getSizeOfAllDataInMegaBytes(sizeofmappingdatapointtypes, sizeofmappingdatapoints);
 
     if (sizeinmegabytes &gt; 40) {
@@ -1152,7 +1152,7 @@ void checkDataSize() {
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event)
 {
     /*Выгрузка всех данных с Para кроме внутренних точек*/
-    dyn_string dsdatapointtypenames;
+    bool portable = PortableExport.state(0);
     uint       err;
     string     filepath, filename, fileformat, projPath;
 
@@ -1168,7 +1168,7 @@ void checkDataSize() {
       filepath = projPath + &quot;data/&quot;;
     }
 
-    filename      = &quot;projectData&quot;;
+    filename      = portable ? &quot;projectData_portable&quot; : &quot;projectData&quot;;
     fileformat    = FILE_FORMAT_JSON;
     filepath      += filename + fileformat;
 
@@ -1182,26 +1182,13 @@ void checkDataSize() {
       initProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata);
       startThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
 
-      dpara.mdpt  = createMappingOfSelectedDataPointTypesFromParaList(dpara.dsdpt);
-      dpara.mdp   = createMappingOfSelectedDataPointsFromParaList(dpara.dsdpt, dpara.dsdp);
-
-      getDpCommonConfig(dpara.mdp);
-      getOriginalConfig(dpara.mdpe, 2);
-      getCommonConfig(dpara.mdpe, 3);
-      getDistribConfig(dpara.mdpe, 4);
-      getAddressConfig(dpara.mdpe, 4);
-      getArchiveConfig(dpara.mdpe, 5);
-      getAlertHdlConfig(dpara.mdpe, 6);
-
-      pasteDataPointElementsIntoDataPoints(dpara.mdp, dpara.mdpe);
+      dpara.mdata = buildParaExport(dpara.dsdpt, dpara.dsdp, dpara.mdpe, true, true, (bit32)31, portable);
       stopThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
 
       /*Добавить расчет размера файла который получится при заливке в него всех полученных данных*/
       /*checkDataSize();*/
 
       datatojson.setFilePath(filepath);
-
-      dpara.mdata = unionDataPointsAndDataPointTypes(dpara.mdpt, dpara.mdp);
 
       datatojson.setData(dpara.mdata);
 
@@ -2951,24 +2938,11 @@ void checkDataSize() {
             dfile.mdp   = data[KEY_DP];
             dfile.dsdp  = (dyn_string)mappingKeys(data[KEY_DP]);
         }
-        /**/
-        data.clear();
-        /**/
-        if (!mappingHasKey(data, KEY_CNS)) {
-
-            smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;ReadDataFromFileBtn&quot; + &quot;|&quot; + &quot;В выбранных json файлах отсутсвуют данные о CNS&quot;;
-            messagelist.addMessage(Message(smsg, MessageType::error));
-        } else {
-            /*cns = data[KEY_CNS];*/
+        // Выборочная выгрузка может содержать только DP. Их dpType указывает на тип в целевом проекте.
+        if (dynlen(dfile.dsdpt) == 0 &amp;&amp; dynlen(dfile.dsdp) == 0) {
+            messagelist.addMessage(Message((string)getCurrentTime() + &quot;|Чтение JSON|В файле нет типов и точек&quot;, MessageType::error));
+            return;
         }
-
-        if (dynlen(dfile.dsdpt) == 0) {
-
-          smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;ReadDataFromFileBtn&quot; + &quot;|&quot; + &quot;Пустые данные с json&quot;;
-          messagelist.addMessage(Message(smsg, MessageType::error));
-          return;
-        }
-        /**/
         dynSort(dfile.dsdpt);
         dynSort(dfile.dsdp);
     }
@@ -3399,6 +3373,7 @@ void checkDataSize() {
     }
 
     /*Выгрузка всех данных с Para кроме внутренних точек*/
+    bool portable = PortableExport.state(0);
     dyn_string dsfilenames, dps, dpts;
     mapping    dptsize, dpsize;
     uint       sizeofmappingdatapointtypes, sizeofmappingdatapoints, sizeinmegabytes, err;
@@ -3435,38 +3410,13 @@ void checkDataSize() {
     initProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata);
     startThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
 
-    if (CheckBoxUploadConfig.state(0)) {
+    bit32 configs;
+    for (int i = 0; i &lt; 5; i++)
+        setBit(configs, i, CheckBoxUploadConfig.state(i + 2));
 
-        dpara.mdpt  = createMappingOfSelectedDataPointTypesFromParaList(dpts);
-    }
-    if (CheckBoxUploadConfig.state(1)) {
-
-        dpara.mdp   = createMappingOfSelectedDataPointsFromParaList(dpts, dps);
-        getDpCommonConfig(dpara.mdp);
-        filename    += &quot;_&quot; + &quot;dp_common&quot;;
-    }
-
-    if (CheckBoxUploadConfig.state(2) ||
-        CheckBoxUploadConfig.state(3) ||
-        CheckBoxUploadConfig.state(4) ||
-        CheckBoxUploadConfig.state(5) ||
-        CheckBoxUploadConfig.state(6)) {
-
-        if (fileformat == FILE_FORMAT_JSON) {
-
-            bit32 configs;
-
-            setBit(configs, 0, CheckBoxUploadConfig.state(2));//original
-            setBit(configs, 1, CheckBoxUploadConfig.state(3));//common
-            setBit(configs, 2, CheckBoxUploadConfig.state(4));//address and distrib
-            setBit(configs, 3, CheckBoxUploadConfig.state(5));//alert_hdl
-            setBit(configs, 4, CheckBoxUploadConfig.state(6));//archive
-
-            getConfig(dpara.mdpe, configs);
-        }
-    }
-
-    pasteDataPointElementsIntoDataPoints(dpara.mdp, dpara.mdpe);
+    bool includePoints = CheckBoxUploadConfig.state(1);
+    dpara.mdata = buildParaExport(dpts, dps, dpara.mdpe, CheckBoxUploadConfig.state(0), includePoints, configs, portable);
+    if (includePoints) filename += &quot;_dp_common&quot;;
     stopThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
 
     /*Добавить расчет размера файла который получится при заливке в него всех полученных данных*/
@@ -3478,11 +3428,10 @@ void checkDataSize() {
             filename += &quot;_&quot; + dsfilenames[i];
     }
 
+    if (portable) filename += &quot;_portable&quot;;
     filepath += filename + fileformat;
 
     datatojson.setFilePath(filepath);
-
-    dpara.mdata = unionDataPointsAndDataPointTypes(dpara.mdpt, dpara.mdp);
 
     datatojson.setData(dpara.mdata);
 
@@ -3731,31 +3680,42 @@ void checkDataSize() {
     </extended>
    </properties>
   </shape>
-  <shape Name="SPACER34" shapeType="SPACER" layerId="0">
+  <shape Name="PortableExport" shapeType="CHECK_BOX" layerId="0">
    <properties>
     <prop name="serialId">284</prop>
     <prop name="Type"></prop>
-    <prop name="RefPoint">1071.653630796903 236.7918144112054</prop>
+    <prop name="RefPoint">956 236</prop>
     <prop name="Enable">True</prop>
     <prop name="Visible">True</prop>
-    <prop name="ForeColor">{0,0,0}</prop>
-    <prop name="BackColor">{255,255,255}</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_Transparent</prop>
     <prop name="TabOrder">245</prop>
     <prop name="ToolTipText">
-     <prop name="en_US.utf8"></prop>
-     <prop name="ru_RU.utf8"></prop>
+     <prop name="en_US.utf8">Applies to both exports. Omits dpNo and local DPID values. The file name ends in _portable.json.</prop>
+     <prop name="ru_RU.utf8">Для обеих кнопок выгрузки. Опускает dpNo и значение локальной ссылки DPID. Имя файла оканчивается на _portable.json.</prop>
+     <prop name="de_AT.utf8">Gilt für beide Exporte. Lässt dpNo und lokale DPID-Werte aus. Der Dateiname endet auf _portable.json.</prop>
     </prop>
-    <prop name="TransparentForMouse">True</prop>
-    <prop name="minimumSize">-1 15</prop>
-    <prop name="maximumSize">-1 20</prop>
-    <prop name="sizePolicy">
-     <sizePolicy vertical="Preferred" horizontal="Preferred"/>
-    </prop>
-    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="minimumSize">210 24</prop>
+    <prop name="maximumSize">16777215 26</prop>
+    <prop name="layoutAlignment">AlignLeft|AlignLeading</prop>
     <prop name="snapMode">Point</prop>
-    <prop name="Location">1071.653630796903 236.7918144112054</prop>
-    <prop name="Size">42 15</prop>
-    <prop name="Orientation">vertical</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">Noto Sans,-1,11,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="ru_RU.utf8">Noto Sans,-1,11,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="de_AT.utf8">Noto Sans,-1,11,5,50,0,0,0,0,0,Regular</prop>
+    </prop>
+    <prop name="Location">956 236</prop>
+    <prop name="Size">290 24</prop>
+    <prop name="Listitems">
+     <prop name="Item">
+      <prop name="Text">
+       <prop name="en_US.utf8">Portable export (no dpNo)</prop>
+       <prop name="ru_RU.utf8">Переносимый JSON без dpNo</prop>
+       <prop name="de_AT.utf8">Portabler Export ohne dpNo</prop>
+      </prop>
+      <prop name="Select">False</prop>
+     </prop>
+    </prop>
    </properties>
   </shape>
   <shape Name="SPACER35" shapeType="SPACER" layerId="0">
