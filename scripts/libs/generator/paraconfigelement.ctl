@@ -217,6 +217,18 @@ bool setOriginalConfig(mapping dpes, int numConfig = -1) {
         if (result)
             continue;
 
+        // В прежних JSON имя атрибута совпадало с именем в базе. Обе записи должны задавать одно значение.
+        if (mappingHasKey(attributes, "_value")) {
+            if (mappingHasKey(attributes, ORIG_VALUE) &&
+                jsonEncode(makeMapping(ORIG_VALUE, attributes[ORIG_VALUE])) != jsonEncode(makeMapping(ORIG_VALUE, attributes["_value"]))) {
+                messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|В _original.value и _original._value указаны разные значения", MessageType::warning));
+                ok = false;
+                continue;
+            }
+            // JSON null приходит как пустой anytype. Приведение его к числу затёрло бы прежнее значение нулём.
+            if (getType(attributes["_value"]) == ANYTYPE_VAR && elementType != DPEL_BLOB) continue;
+            attributes[ORIG_VALUE] = attributes["_value"];
+        }
         if (mappingHasKey(attributes, ORIG_VALUE)) {
 
             switch (elementType)
@@ -473,9 +485,6 @@ bool setDistribAndAddressConfig(mapping dpes, int numConfig = -1, mapping catalo
         if (mappingHasKey(attributes, ADDRESS_CONNECTION)) {
             addressConnection   = (string)attributes[ADDRESS_CONNECTION];
         }
-        if (mappingHasKey(attributes, ADDRESS_INTERNAL)) {
-            addressInternal     = (bool)attributes[ADDRESS_INTERNAL];
-        }
         if (mappingHasKey(attributes, ADDRESS_LOWLEVEL)) {
             addressLowLevel     = (bool)attributes[ADDRESS_LOWLEVEL];
         }
@@ -502,6 +511,27 @@ bool setDistribAndAddressConfig(mapping dpes, int numConfig = -1, mapping catalo
             continue;
         }
 
+        if (mappingHasKey(attributes, ADDRESS_INTERNAL)) {
+            anytype flag = attributes[ADDRESS_INTERNAL];
+            int flagType = getType(flag);
+            if (!(flagType == BOOL_VAR || flagType == INT_VAR || flagType == UINT_VAR || flagType == LONG_VAR || flagType == ULONG_VAR) ||
+                ((long)flag != 0 && (long)flag != 1)) {
+                messagelist.addMessage(Message((string)getCurrentTime() + "|_address|" + dpe + "|Для _address._internal укажите true, false, 1 или 0", MessageType::warning));
+                ok = false;
+                continue;
+            }
+            addressInternal = (bool)flag;
+        } else {
+            // Excel и старые файлы могут не содержать флаг. Считываем его до пересоздания существующего адреса.
+            int currentType = readImportConfigType(dpe + ":_address.._type");
+            if (currentType < 0) { ok = false; continue; }
+            if (currentType != DPCONFIG_NONE) {
+                string attribute = dpe + ":_address.._internal";
+                int rc = dpGet(attribute, addressInternal);
+                dyn_errClass errors = getLastError();
+                if (!importConfigIoOk("dpGet", attribute, rc, errors)) { ok = false; continue; }
+            }
+        }
         daAttrArray = makeDynAnytype(addressType, addressDataType, addressDirection, addressOffset, addressSubIndex, addressDriverIdent, addressReference, addressPollGroup, addressConnection, addressInternal, addressLowLevel, addressActive);
 
         if (patternMatch("MODBUS", addressDriverIdent) || patternMatch("modbus", addressDriverIdent)|| patternMatch("Modbus", addressDriverIdent)) {
@@ -1145,12 +1175,9 @@ void getAddressConfig(mapping &dpes, int numConfig = -1) {
           if (!dsConfigs.contains(CONFIG_ADDRESS_NAME))
               continue;
 
-          dpGet(dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_TYPE, addressType);
-
-          if (addressType == DPCONFIG_NONE)
+          addressType = readImportConfigType(dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_TYPE);
+          if (addressType <= DPCONFIG_NONE)
               continue;
-
-          attributes.insert(ADDRESS_TYPE, addressType);
 
           /*def value*/
           addressDataType       = 0;
@@ -1167,7 +1194,7 @@ void getAddressConfig(mapping &dpes, int numConfig = -1) {
 
           if (!mappingHasKey(configs, CONFIG_ADDRESS_NAME)) {
 
-              dpGet(dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_DATATYPE,    addressDataType,
+              int rc = dpGet(dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_DATATYPE,    addressDataType,
                     dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_DIRECTION,   addressDirection,
                     dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_OFFSET,      addressOffset,
                     dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_SUBINDEX,    addressSubIndex,
@@ -1177,10 +1204,13 @@ void getAddressConfig(mapping &dpes, int numConfig = -1) {
                     dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_INTERNAL,    addressInternal,
                     dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_LOWLEVEL,    addressLowLevel,
                     dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_ACTIVE,      addressActive);
+              dyn_errClass errors = getLastError();
+              if (!importConfigIoOk("Выгрузка _address", dpe, rc, errors)) continue;
 
               addressPollGroup = dpSubStr(addressPollGroup, DPSUB_DP);
               addressPollGroup.remove(0, 1);
 
+              attributes.insert(ADDRESS_TYPE,        addressType);
               attributes.insert(ADDRESS_DATATYPE,    addressDataType);
               attributes.insert(ADDRESS_DIRECTION,   addressDirection);
               attributes.insert(ADDRESS_OFFSET,      addressOffset);

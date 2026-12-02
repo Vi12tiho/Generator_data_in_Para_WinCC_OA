@@ -43,7 +43,9 @@ string applyImportSection(string dpe, mapping &values, string section, int bit, 
         if (driver < 1 || !mappingHasKey(PROTOCOL_DRIVER, ident) ||
             !mappingHasKey(drivers, PROTOCOL_DRIVER[ident]) || !drivers[PROTOCOL_DRIVER[ident]]["num"].contains(driver))
             return "В проекте отсутствует драйвер " + ident + " №" + (string)driver;
-        if (!makeDynString("MODBUS", "OPC", "OPCUA", "SNMP").contains(ident))
+        // В CTRL 3.18 метод contains работает с переменной массива.
+        dyn_string supportedProtocols = makeDynString("MODBUS", "OPC", "OPCUA", "SNMP");
+        if (!supportedProtocols.contains(ident))
             return "Загрузка адресов для " + ident + " не поддерживается";
     } else if (bit == 3) {
         // Пустой класс допустим для нормального диапазона. Любой заданный класс должен быть корневой DP типа _AlertClass.

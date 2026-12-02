@@ -2,6 +2,15 @@
 
 [Russian version](CHANGELOG.md)
 
+## 2026-12-02 — legacy original values and the address flag
+
+| Before | After |
+| --- | --- |
+| The panel silently skipped `_original._value` in older JSON files. The data point kept its previous value. | The panel reads both `_original._value` and `_original.value` and exports `_original.value`. If the two keys disagree, the log identifies the DPE and its previous value is preserved. |
+| Replacing an address reset an omitted `_address._internal` flag to `false`. Supplied flags were converted without validation. | An existing address keeps its flag when the key is omitted. New addresses default to `false`. Valid values are `true`, `false`, `1`, and `0`. An invalid value preserves the address and its driver assignment. |
+| If reading address attributes failed, the export could contain defaults, including `0` for `_internal`. | The export skips `_address` for the affected DPE. The log identifies the DPE and the read error. |
+| In CTRL 3.18, the protocol check could report `Cannot find value from previous execute` even for MODBUS. | MODBUS passes the check. For an unsupported protocol, the panel logs its name. |
+
 ## 2026-12-02 — BLOB values in JSON
 
 - Full and selective exports store BLOB bytes in `_original.value` as a hex string such as `"0x0001FF"`. Import preserves every byte, including leading and trailing zeros. Use `"0x"` for an empty BLOB.
