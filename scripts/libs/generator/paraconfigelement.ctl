@@ -401,7 +401,7 @@ bool setDistribAndAddressConfig(mapping dpes, int numConfig = -1, mapping catalo
     bool ok = true;
 
     dyn_anytype     daAttrArray;
-    mapping         attributes, distrib, configs, drivers;
+    mapping         attributes, distrib, configs, drivers, driversByPlc;
     dyn_string      dpsPollGroup, dpOpcUa, dpOpcUaServer, dpOpcUaSubscription, dpModPlk, dpOpcServer, dpOpcGroup;
     int             addressType, addressDataType, addressDirection, distribDriver, elementType;
     uint            addressOffset, addressSubIndex;
@@ -536,10 +536,16 @@ bool setDistribAndAddressConfig(mapping dpes, int numConfig = -1, mapping catalo
 
         if (patternMatch("MODBUS", addressDriverIdent) || patternMatch("modbus", addressDriverIdent)|| patternMatch("Modbus", addressDriverIdent)) {
 
-            if (!firstInModbus)
-                firstInModbus = getModPlkServers(dpModPlk);
+            if (!firstInModbus) {
+                if (mappingHasKey(catalogs, "modbusPlcs")) driversByPlc = catalogs["modbusPlcs"];
+                else {
+                    getModPlkServers(dpModPlk);
+                    if (!readModbusPlcs(dpe, dpModPlk, driversByPlc)) { ok = false; continue; }
+                }
+                firstInModbus = true;
+            }
 
-            if (!modbus(dpe, dpsPollGroup, distribDriver, daAttrArray, dpModPlk)) ok = false;
+            if (!modbus(dpe, dpsPollGroup, distribDriver, daAttrArray, dpModPlk, driversByPlc)) ok = false;
 
         } else if (patternMatch("OPC", addressDriverIdent) || patternMatch("opc", addressDriverIdent)|| patternMatch("Opc", addressDriverIdent)) {
 

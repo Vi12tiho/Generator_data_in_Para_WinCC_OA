@@ -2,6 +2,14 @@
 
 [Russian version](CHANGELOG.md)
 
+## 2026-12-02 — address and archive import
+
+| Before | After |
+| --- | --- |
+| The panel rejected a Modbus address when the PLC number differed from the driver number. | The panel looks up the PLC by `PlcNumber` and checks its configured `DrvNumber`. For example, driver 44 accepts `M.203.5.11` for PLC 203. |
+| An OPC DA address could replace a working address with a missing server, a missing group, or an empty ItemID. For OPC UA, the server and subscription only had to exist somewhere in the project. | Before replacing an OPC DA address, the panel checks the server, group, and presence of an ItemID. For OPC UA, it checks that the server belongs to the client and that the specified subscription belongs to the server. On failure, the panel keeps the address and driver and logs the DPE and reason. |
+| Importing archive settings on HDB or RDB could report a missing NGA group. | The panel reports that archive settings can be imported only on NGA. It preserves the existing HDB or RDB settings. |
+
 ## 2026-12-02 — legacy original values and the address flag
 
 | Before | After |

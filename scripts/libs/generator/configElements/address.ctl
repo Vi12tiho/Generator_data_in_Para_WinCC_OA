@@ -141,9 +141,8 @@ bool getModPlkServers(dyn_string &dpModPlk) {
  * \param[in]       @@@
  * \return          @@@
  */
-bool getOpcServers(dyn_string dpOpcServer, dyn_string dpOpcGroup) {
+bool getOpcServers(dyn_string &dpOpcServer, dyn_string &dpOpcGroup) {
 
-    dyn_string  ref, dspattern;
     string      dpPattern, dpTypeOpcServer, dpTypeOpcGroup;
     bool        ignoreCase;
 
@@ -242,191 +241,105 @@ bool sharedFunctionality(string dpe, dyn_string dpsPollGroup, int distribDriver,
 
     return false;
 }
-/*
- * \brief           Проверяет код функции Modbus и номер драйвера из адреса перед заменой конфигурации.
- */
-bool modbus(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpModPlk) {
-
-    dyn_int     fcnumber;
-    dyn_string  dspattern, ref;
-    bool        result;
-
-    ref = strsplit(daAttrArray[7], ".");
-
-    if (daAttrArray[1] == 0) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "addressType равен 0 либо неопределен", MessageType::error));
-        return false;
-    }
-
-    if (daAttrArray[3] == 0) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Направление не указано", MessageType::error));
-        return false;
-    }
-
-    if (dynlen(ref) < 3) {
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Неполная ссылка MODBUS", MessageType::error));
-        return false;
-    }
-    fcnumber = getModbusFcNumbers(ref[1], daAttrArray[3]);
-
-    if (!fcnumber.contains((int)ref[3])) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Неправильно указан FC в адресе", MessageType::error));
-        return false;
-    }
-
-    if (daAttrArray[7] == "") {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет ссылки(адреса)", MessageType::error));
-        return false;
-    }
-
-    dspattern = dynPatternMatch("*" + ref[2], dpModPlk);
-
-    if (distribDriver != (int)ref[2]) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Неверно указан ПЛК. № драйвера и № ПЛК разнятся", MessageType::error));
-        return false;
-    }
-
-    if (dynlen(dspattern) == 0) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет внутренней точки _Mod_Plc_" + ref[2], MessageType::error));
-        return false;
-    }
-
-    return !sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
+// Причина попадает в журнал и в итог загрузки вместе с именем DPE.
+bool rejectImportAddress(string dpe, string reason) {
+    messagelist.addMessage(Message((string)getCurrentTime() + "|_address|" + dpe + "|" + reason, MessageType::error));
+    return false;
 }
-/*
- * \brief           Проверяет сервер OPC UA и указанную в адресе подписку перед заменой конфигурации.
- */
+
+// Читаем обе настройки всех ПЛК одним запросом. На время одной загрузки используем один снимок.
+bool readModbusPlcs(string dpe, dyn_string points, mapping &driversByPlc) {
+    dyn_string attrs;
+    for (int i = 1; i <= dynlen(points); i++) {
+        dynAppend(attrs, points[i] + ".PlcNumber");
+        dynAppend(attrs, points[i] + ".DrvNumber");
+    }
+    driversByPlc.clear();
+    if (!dynlen(attrs)) return true;
+    dyn_anytype values;
+    int rc = dpGet(attrs, values);
+    dyn_errClass errors = getLastError();
+    if (!importConfigIoOk("Чтение _Mod_Plc", dpe, rc, errors)) return false;
+    if (dynlen(values) != dynlen(attrs)) return rejectImportAddress(dpe, "Не удалось прочитать все номера ПЛК MODBUS");
+    for (int i = 1; i < dynlen(values); i += 2) {
+        int plc = (int)values[i];
+        dyn_int drivers = makeDynInt();
+        if (mappingHasKey(driversByPlc, plc)) drivers = driversByPlc[plc];
+        dynAppend(drivers, (int)values[i+1]);
+        driversByPlc[plc] = drivers;
+    }
+    return true;
+}
+
+bool modbus(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpModPlk,
+            mapping driversByPlc = makeMapping()) {
+    dyn_string ref = strsplit(daAttrArray[7], ".");
+    if (daAttrArray[1] == 0 || daAttrArray[3] == 0)
+        return rejectImportAddress(dpe, "Не указан тип или направление адреса MODBUS");
+    if (dynlen(ref) < 4 || regexpIndex("^[0-9]+(:[0-9]+)?$",ref[4]) < 0 ||
+        regexpIndex("^[0-9]+$",ref[2]) < 0 || (float)ref[2] > 65535)
+        return rejectImportAddress(dpe, "В адресе MODBUS нужны номер ПЛК, код функции и адрес регистра");
+    dyn_int fcNumbers = getModbusFcNumbers(ref[1], daAttrArray[3]);
+    if (regexpIndex("^[0-9]+$",ref[3]) < 0 || !fcNumbers.contains((int)ref[3]))
+        return rejectImportAddress(dpe, "Неправильно указан FC в адресе MODBUS");
+
+    // Номер ПЛК хранится в PlcNumber. Имя внутренней точки может быть произвольным.
+    // DrvNumber = 0 возможен у настроенного ПЛК до запуска драйвера.
+    if (!mappinglen(driversByPlc) && dynlen(dpModPlk) && !readModbusPlcs(dpe, dpModPlk, driversByPlc)) return false;
+    if (mappingHasKey(driversByPlc, (int)ref[2])) {
+        dyn_int owners = driversByPlc[(int)ref[2]];
+        if (owners.contains(0) || owners.contains(distribDriver))
+            return !sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
+    }
+    return rejectImportAddress(dpe, "Не найден ПЛК MODBUS №" + ref[2] + " для драйвера №" + distribDriver);
+}
+
 bool opcua(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpOpcUa, dyn_string dpOpcUaServer, dyn_string dpOpcUaSubscription) {
+    dyn_string ref = strsplit(daAttrArray[7], "$");
+    if (daAttrArray[1] == 0 || daAttrArray[3] == 0)
+        return rejectImportAddress(dpe, "Не указан тип или направление адреса OPC UA");
+    // Без подписки встречается и короткая запись Server$$Variant$Item.
+    string reference = daAttrArray[7];
+    if (regexpIndex("^[^$]+[$][^$]*[$][0-9]+[$][0-9]+[$].+", reference) < 0 &&
+        regexpIndex("^[^$]+[$][$][0-9]+[$][^$].*", reference) < 0)
+        return rejectImportAddress(dpe, "Неполная ссылка OPC UA: нужны сервер и идентификатор узла");
+    string client = "_OPCUA" + (string)distribDriver;
+    string server = "_" + ref[1];
+    if (!dpOpcUa.contains(client)) return rejectImportAddress(dpe, "Не найдена точка клиента " + client);
+    if (!dpOpcUaServer.contains(server)) return rejectImportAddress(dpe, "Не найден сервер OPC UA «" + ref[1] + "»");
 
-    dyn_string  ref, dspattern;
-    bool        result;
-
-    ref = strsplit(daAttrArray[7], "$");
-
-    if (daAttrArray[1] == 0) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "addressType равен 0 либо неопределен", MessageType::error));
-        return false;
+    // Как в штатной панели 3.18, сервер выбирается из Config.Servers клиента,
+    // а подписка — из Config.Subscriptions этого сервера.
+    dyn_string assigned;
+    int rc = dpGet(client + ".Config.Servers", assigned);
+    dyn_errClass errors = getLastError();
+    if (!importConfigIoOk("Чтение " + client + ".Config.Servers", dpe, rc, errors)) return false;
+    if (!assigned.contains(ref[1])) return rejectImportAddress(dpe, "Сервер «" + ref[1] + "» не назначен клиенту " + client);
+    if (ref[2] != "") {
+        string subscription = "_" + ref[2];
+        if (!dpOpcUaSubscription.contains(subscription))
+            return rejectImportAddress(dpe, "Не найдена подписка OPC UA «" + ref[2] + "»");
+        rc = dpGet(server + ".Config.Subscriptions", assigned);
+        errors = getLastError();
+        if (!importConfigIoOk("Чтение " + server + ".Config.Subscriptions", dpe, rc, errors)) return false;
+        for (int i = 1; i <= dynlen(assigned); i++) assigned[i] = dpSubStr(assigned[i], DPSUB_DP);
+        if (!assigned.contains(subscription))
+            return rejectImportAddress(dpe, "Подписка «" + ref[2] + "» не назначена серверу «" + ref[1] + "»");
+        if (daAttrArray[3] != DPATTR_ADDR_MODE_INPUT_SPONT && daAttrArray[3] != DPATTR_ADDR_MODE_IO_SPONT)
+            return rejectImportAddress(dpe, "Для подписки OPC UA требуется спонтанный ввод");
     }
-
-    if (daAttrArray[7] == "") {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет ссылки(адреса)", MessageType::error));
-        return false;
-    }
-
-    dspattern = dynPatternMatch("*" + (string)distribDriver, dpOpcUa);
-
-    if (dynlen(dspattern) == 0) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет точки _OPCUA" + (string)distribDriver, MessageType::error));
-        return false;
-    }
-
-    if (dynlen(dpOpcUaServer) == 0) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет точек у _OPCUAServer", MessageType::error));
-        return false;
-    }
-
-    if (!dpOpcUaServer.contains("_" + ref[1])) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет точки " + ref[1], MessageType::error));
-        return false;
-    }
-
-    if (dynlen(ref) >= 2 && ref[2] != "") {
-
-        if (dynlen(dpOpcUaServer) == 0) {
-
-          messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет точек у _OPCUASubscription", MessageType::error));
-          return false;
-        }
-
-        if (!dpOpcUaSubscription.contains("_" + ref[2])) {
-
-          messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет точки " + ref[2], MessageType::error));
-          return false;
-        }
-
-        if (daAttrArray[3] != 0 && !(daAttrArray[3] == DPATTR_ADDR_MODE_INPUT_SPONT ^ daAttrArray[3] == DPATTR_ADDR_MODE_IO_SPONT)) {
-
-          messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Ошибка в направлении и режиме опроса", MessageType::error));
-          return false;
-        }
-    }
-
     return !sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
 }
-/*
- * \brief           Проверяет тип адреса и наличие ссылки OPC перед записью общих атрибутов.
- * \note            Проверка на стенде с драйвером OPC ещё требуется.
- */
+
 bool opc(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpOpcServer, dyn_string dpOpcGroup) {
-
-    dyn_string  ref, dspattern;
-    bool        result;
-
-    if (daAttrArray[1] == 0) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "addressType равен 0 либо неопределен", MessageType::error));
-        return false;
-    }
-
-    if (daAttrArray[7] == "") {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет ссылки(адреса)", MessageType::error));
-        return false;
-    }
-
-    /*Нужны доработки*/
-    /*dspattern = dynPatternMatch("*" + (string)distribDriver, dpOpcServer);
-
-    if (dynlen(dspattern) == 0) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нет точки _OPCUA" + (string)distribDriver, MessageType::error));
-        return;
-    }
-
-    if (dynlen(dpOpcUaServer) == 0) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нет точек у _OPCUAServer", MessageType::error));
-        return;
-    }
-
-    if (!dpOpcUaServer.contains("_" + ref[1])) {
-
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нет точки " + ref[1], MessageType::error));
-        return;
-    }
-
-    if (ref[2] != "") {
-
-        if (dynlen(dpOpcUaServer) == 0) {
-
-          messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нет точек у _OPCUASubscription", MessageType::error));
-          return;
-        }
-
-        if (!dpOpcUaSubscription.contains("_" + ref[2])) {
-
-          messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Нет точки " + ref[2], MessageType::error));
-          return;
-        }
-
-        if (daAttrArray[3] != 0 && !(daAttrArray[3] == DPATTR_ADDR_MODE_INPUT_SPONT ^ daAttrArray[3] == DPATTR_ADDR_MODE_IO_SPONT)) {
-
-          messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Ошибка в направлении и режиме опроса", MessageType::error));
-          return;
-        }
-    }*/
-
+    if (daAttrArray[1] == 0 || daAttrArray[3] == 0)
+        return rejectImportAddress(dpe, "Не указан тип или направление адреса OPC");
+    // Знак $ внутри ItemID допустим. Первые два разделителя отделяют сервер и группу.
+    dyn_string ref = strsplit(daAttrArray[7], "$");
+    if (dynlen(ref) < 3 || ref[1] == "" || ref[2] == "")
+        return rejectImportAddress(dpe, "В адресе OPC нужны сервер, группа и ItemID");
+    if (!dpOpcServer.contains("_" + ref[1])) return rejectImportAddress(dpe, "Не найден сервер OPC «" + ref[1] + "»");
+    if (!dpOpcGroup.contains("_" + ref[2])) return rejectImportAddress(dpe, "Не найдена группа OPC «" + ref[2] + "»");
     return !sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
 }
 /*

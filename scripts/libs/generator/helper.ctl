@@ -47,7 +47,8 @@ mapping createMappingOfDriversManager() {
     countOfManagers = pmonGetCount();
     driversManeger  = NAMES_DRIVER_MANAGER;
 
-    for(int i = 1 ; i <= countOfManagers ; i++){
+    // PMON находится под индексом 0, последний менеджер — под countOfManagers - 1.
+    for (int i = 1; i < countOfManagers; i++) {
 
         managerName = pmonGetName(i);
 

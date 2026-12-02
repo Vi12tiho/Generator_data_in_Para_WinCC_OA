@@ -47,6 +47,13 @@ string applyImportSection(string dpe, mapping &values, string section, int bit, 
         dyn_string supportedProtocols = makeDynString("MODBUS", "OPC", "OPCUA", "SNMP");
         if (!supportedProtocols.contains(ident))
             return "Загрузка адресов для " + ident + " не поддерживается";
+        if (ident == "MODBUS" && !mappingHasKey(catalogs, "modbusPlcs")) {
+            dyn_string plcs;
+            mapping driversByPlc;
+            getModPlkServers(plcs);
+            if (!readModbusPlcs(dpe, plcs, driversByPlc)) return "Ошибка чтения настроек ПЛК MODBUS";
+            catalogs["modbusPlcs"] = driversByPlc;
+        }
     } else if (bit == 3) {
         // Пустой класс допустим для нормального диапазона. Любой заданный класс должен быть корневой DP типа _AlertClass.
         for (int i = 1; i <= mappinglen(attrs); i++) {
@@ -58,6 +65,8 @@ string applyImportSection(string dpe, mapping &values, string section, int bit, 
                 return key + ": отсутствует класс аларма _AlertClass «" + alertClass + "»";
         }
     } else if (bit == 4) {
+        // У HDB и RDB свои группы. Сначала определяем, поддерживается ли загрузка архива.
+        if (!useNGA()) return "Загрузка _archive поддерживается только для NGA";
         for (int i = 1; i <= mappinglen(attrs); i++) {
             string key = mappingGetKey(attrs, i);
             if (!patternMatch(".*._class", key)) continue;
@@ -66,7 +75,6 @@ string applyImportSection(string dpe, mapping &values, string section, int bit, 
                 return key + ": отсутствует архивная группа _NGA_Group «" + group + "»";
             attrs[key] = dpSubStr(group, DPSUB_DP);
         }
-        if (!useNGA()) return "Загрузка _archive поддерживается для архива NGA";
     }
 
     mapping params = makeMapping(dpe, values);
