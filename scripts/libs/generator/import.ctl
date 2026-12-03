@@ -18,7 +18,7 @@ string prepareImportSection(string dpe, mapping &values, string section, int bit
     if (!pendingElement && !dpExists(dpe)) return "DPE отсутствует в проекте";
     if (!mappingHasKey(values, DPE_ELEMENTTYPE)) return "Не указан dpElementType";
     int actual = pendingElement ? (int)values[DPE_ELEMENTTYPE] : dpElementType(dpe);
-    if ((string)values[DPE_ELEMENTTYPE] != (string)actual)
+    if (!importElementTypeMatches(dpe,(string)values[DPE_ELEMENTTYPE],actual,section))
         return "dpElementType в JSON " + (string)values[DPE_ELEMENTTYPE] + ", в проекте " + (string)actual;
 
     // Маркер удаления не требует существования драйвера, группы архива или класса аларма из старого JSON.

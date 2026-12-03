@@ -2,6 +2,12 @@
 
 [Russian version](CHANGELOG.md)
 
+## 2026-12-03 — Skip null values on DPT references
+
+**Before** — importing `null` on the `Sensor` reference node reported a type mismatch. In stop-on-first-error mode, the following `Sensor.Speed` field kept its previous value.
+
+**After** — the preview marks `Sensor` as skipped. In both modes the panel writes the value supplied for `Sensor.Speed` and preserves the other sensor fields. If a number is supplied on `Sensor` itself, the panel prompts the user to set the value on a child element.
+
 ## 2026-12-03 — Validate 64-bit values on import
 
 **Before** — importing `-1` into an unsigned `ULONG` appeared as a change and wrote `18446744073709551615`.

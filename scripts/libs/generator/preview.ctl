@@ -225,8 +225,8 @@ void reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exi
     }
     string before = "Нет элемента";
     bool skipValue = reason == "" && !writeValue;
-    // У контейнера нет собственного Original value. При пропуске его дочерние элементы сохраняются.
-    if (exists && skipValue && (priorKind == DPEL_STRUCT || priorKind == DPEL_TYPEREF)) {
+    // У контейнера нет собственного Original value. Попытка чтения скрыла бы причину ошибки ввода.
+    if (exists && (priorKind == DPEL_STRUCT || priorKind == DPEL_TYPEREF)) {
         before = "Нет собственного значения";
     } else if (exists) {
         string attr = dpe + ":_original.._value";

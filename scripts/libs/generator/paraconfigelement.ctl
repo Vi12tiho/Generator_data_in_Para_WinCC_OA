@@ -330,6 +330,8 @@ string prepareOriginalValue(mapping attrs, int elementType, bool namedDpid, mapp
     if (getType(attrs[key]) == ANYTYPE_VAR) return "";
     anytype raw = attrs[key];
     switch (elementType) {
+        case DPEL_STRUCT:
+        case DPEL_TYPEREF: return "Укажите Original value у дочернего элемента";
         case DPEL_BOOL: value = (bool)raw; break;
         case DPEL_INT: value = (int)raw; break;
         case DPEL_LONG:

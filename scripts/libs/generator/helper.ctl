@@ -81,6 +81,15 @@ mapping createMappingOfDriversManager() {
 
     return m;
 }
+
+bool importElementTypeMatches(string dpe, string declared, int actual, string section) {
+    if (declared == (string)actual) return true;
+    // У ссылки на структурный DPT схема содержит 41, а экземпляр возвращает тип корня (1).
+    // Проверяем саму ссылку, чтобы обычный STRUCT с неверным кодом по-прежнему давал ошибку.
+    return section == CONFIG_ORIGINAL_NAME && declared == (string)DPEL_TYPEREF &&
+           actual == DPEL_STRUCT && dpTypeRefName(dpe) != "";
+}
+
 /*
  * \brief           @
  * \note            @
@@ -111,7 +120,7 @@ bool checkErrors(mapping configs, mapping &attributes, int &elementType, string 
     }
 
     elementType = dpElementType(dpe);
-    if ((string)configs[DPE_ELEMENTTYPE] != (string)elementType) {
+    if (!importElementTypeMatches(dpe,(string)configs[DPE_ELEMENTTYPE],elementType,configname)) {
         ok = false;
         messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|Тип DPE не совпадает с dpElementType в JSON", MessageType::error));
         return true;
