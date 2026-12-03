@@ -4,6 +4,12 @@ Generator_data_in_Para_WinCC_OA is a collection of reusable WinCC OA libraries a
 
 The project uses **JSON** as the primary format for importing and exporting data, making it easy to integrate with external tools and automate engineering workflows.
 
+### JSON exchange format
+
+Full and selected exports include the top-level string `"formatVersion": "1.0"`. The panel accepts files with data points (`DP`), type definitions (`DPT`), or both. An absent, unrecognized or non-string version raises a warning and uses the 1.0 import rules. Data errors still follow the selected error policy.
+
+For `_original.value`, leaving the field out or providing `null` preserves the current value. An empty string clears a `STRING`, numeric `0` writes zero, and `false` clears a Boolean. On a structured DPT reference, `null` skips the parent while explicitly supplied child values still apply.
+
 ## Screenshot
 
 ![Main panel](pictures/panel.png)

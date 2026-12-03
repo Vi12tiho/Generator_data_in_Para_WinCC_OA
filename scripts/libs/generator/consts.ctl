@@ -28,6 +28,8 @@
 const string FILE_FORMAT_JSON                    = ".json";
 const string FILE_FORMAT_XLSX                    = ".xlsx";
 /*Main Keys in Json file*/
+const string KEY_FORMAT_VERSION                  = "formatVersion";
+const string PARA_JSON_VERSION                   = "1.0";
 const string KEY_DP                              = "DP";
 const string KEY_DPT                             = "DPT";
 const string KEY_CNS                             = "CNS";

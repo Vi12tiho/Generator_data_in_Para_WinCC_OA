@@ -2949,7 +2949,8 @@ bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool re
         return;
     } else {
         /**/
-        /*clearall должна быть такая функция*/
+        // Новый файл должен пройти проверку до заполнения списков и загрузки в Para.
+        FillListsBtn.enabled(false);
         if (dynlen(dfile.dsdpt) != 0 || dynlen(dfile.dsdp) != 0)
             clearAll();
         /**/
@@ -2963,33 +2964,20 @@ bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool re
             messagelist.addMessage(Message(smsg, MessageType::error));
             return;
         }
-        /**/
-        mapping data = (mapping)datafromjson.getData();
-        /**/
-        if (!mappingHasKey(data, KEY_DPT)) {
-
-            smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;ReadDataFromFileBtn&quot; + &quot;|&quot; + &quot;В выбранных json файлах отсутсвуют данные о DPT&quot;;
-            messagelist.addMessage(Message(smsg, MessageType::error));
-        } else {
-
-            dfile.mdpt  = data[KEY_DPT];
-            dfile.dsdpt = (dyn_string)mappingKeys(data[KEY_DPT]);
+        string versionWarning;
+        string reason = readParaJsonDocument(datafromjson.getData(),dfile.mdpt,dfile.mdp,versionWarning);
+        if (versionWarning != &quot;&quot;) {
+            versionWarning = &quot;Предупреждение. &quot; + versionWarning;
+            messagelist.addMessage(Message((string)getCurrentTime() + &quot;|Чтение JSON|&quot; + versionWarning, MessageType::warning));
+            if (!CheckBoxMessage.state(2)) addLogEntry(versionWarning);
         }
-
-        if (!mappingHasKey(data, KEY_DP)) {
-
-            smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;ReadDataFromFileBtn&quot; + &quot;|&quot; + &quot;В выбранных json файлах отсутсвуют данные о DP&quot;;
-            messagelist.addMessage(Message(smsg, MessageType::error));
-        } else {
-
-            dfile.mdp   = data[KEY_DP];
-            dfile.dsdp  = (dyn_string)mappingKeys(data[KEY_DP]);
-        }
-        // Выборочная выгрузка может содержать только DP. Их dpType указывает на тип в целевом проекте.
-        if (dynlen(dfile.dsdpt) == 0 &amp;&amp; dynlen(dfile.dsdp) == 0) {
-            messagelist.addMessage(Message((string)getCurrentTime() + &quot;|Чтение JSON|В файле нет типов и точек&quot;, MessageType::error));
+        if (reason != &quot;&quot;) {
+            messagelist.addMessage(Message((string)getCurrentTime() + &quot;|Чтение JSON|&quot; + reason, MessageType::error));
+            if (!CheckBoxMessage.state(2)) addLogEntry(reason);
             return;
         }
+        dfile.dsdpt = mappingKeys(dfile.mdpt);
+        dfile.dsdp = mappingKeys(dfile.mdp);
         dynSort(dfile.dsdpt);
         dynSort(dfile.dsdp);
     }

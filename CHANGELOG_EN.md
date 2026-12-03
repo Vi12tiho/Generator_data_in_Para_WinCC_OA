@@ -2,6 +2,12 @@
 
 [Russian version](CHANGELOG.md)
 
+## 2026-12-03 — JSON format version
+
+**Before** — full and selected exports omitted the format version. The panel opened files without any version notice.
+
+**After** — both exports include `"formatVersion": "1.0"`. The panel logs a warning if the version is missing, differs from `"1.0"` or has the wrong type. Import continues under the 1.0 rules, including in stop-on-first-error mode.
+
 ## 2026-12-03 — Skip null values on DPT references
 
 **Before** — importing `null` on the `Sensor` reference node reported a type mismatch. In stop-on-first-error mode, the following `Sensor.Speed` field kept its previous value.

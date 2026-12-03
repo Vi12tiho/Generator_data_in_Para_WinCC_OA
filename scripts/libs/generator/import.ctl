@@ -1,6 +1,33 @@
 #uses "generator/parapoints.ctl"
 #uses "generator/paraconfigelement.ctl"
 
+// Принимаем частичную выгрузку с одним разделом. Списки заполняем только после проверки всего заголовка.
+string readParaJsonDocument(anytype document, mapping &types, mapping &points, string &versionWarning) {
+    versionWarning = "";
+    if (getType(document) != MAPPING_VAR) return "Ожидается объект JSON верхнего уровня";
+    mapping root = document, fileTypes, filePoints;
+    // Версия пока служит подсказкой. Ошибки в данных проверяются по обычным правилам.
+    if (!mappingHasKey(root,KEY_FORMAT_VERSION))
+        versionWarning = "Версия JSON не указана";
+    else if (getType(root[KEY_FORMAT_VERSION]) != STRING_VAR)
+        versionWarning = "Поле formatVersion должно быть строкой";
+    else if (root[KEY_FORMAT_VERSION] != PARA_JSON_VERSION)
+        versionWarning = "Версия JSON «" + (string)root[KEY_FORMAT_VERSION] + "» не распознана";
+    if (versionWarning != "") versionWarning += ". Используются правила " + PARA_JSON_VERSION + ".";
+    if (mappingHasKey(root,KEY_DPT)) {
+        if (getType(root[KEY_DPT]) != MAPPING_VAR) return "Раздел DPT должен быть объектом JSON";
+        fileTypes = root[KEY_DPT];
+    }
+    if (mappingHasKey(root,KEY_DP)) {
+        if (getType(root[KEY_DP]) != MAPPING_VAR) return "Раздел DP должен быть объектом JSON";
+        filePoints = root[KEY_DP];
+    }
+    if (!mappinglen(fileTypes) && !mappinglen(filePoints)) return "В файле нет типов и точек";
+    types = fileTypes;
+    points = filePoints;
+    return "";
+}
+
 // Одинаковые проверки выполняются при сравнении и непосредственно перед записью.
 string prepareImportSection(string dpe, mapping &values, string section, int bit, mapping &catalogs,
                             mapping &attrs, mapping &distrib, bool pendingElement = false) {

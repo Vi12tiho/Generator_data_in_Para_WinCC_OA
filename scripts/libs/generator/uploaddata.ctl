@@ -320,6 +320,7 @@ public mapping unionDataPointsAndDataPointTypes(mapping mdatapointtypes, mapping
 
     mapping mdata;
 
+    mdata.insert(KEY_FORMAT_VERSION, PARA_JSON_VERSION);
     mdata.insert(KEY_DPT, mdatapointtypes);
     mdata.insert(KEY_DP,  mdatapoints);
 
