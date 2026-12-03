@@ -2,6 +2,12 @@
 
 [Russian version](CHANGELOG.md)
 
+## 2026-12-03 — Skip null Original values on import
+
+**Before**, importing `"value": null` from an older JSON file reset numbers, text and timestamps. BLOBs and arrays triggered an error.
+
+**After**, the preview shows a skip for both `"value": null` and `"_value": null`, including on a structure. Para keeps the current value and strict mode continues. Explicit `0`, `false`, an empty STRING and `"0x"` for an empty BLOB still apply.
+
 ## 2026-12-03 — JSON import preview and results in Para
 
 ### Added

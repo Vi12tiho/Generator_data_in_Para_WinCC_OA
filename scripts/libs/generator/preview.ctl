@@ -224,7 +224,11 @@ void reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exi
         }
     }
     string before = "Нет элемента";
-    if (exists) {
+    bool skipValue = reason == "" && !writeValue;
+    // У контейнера нет собственного Original value. При пропуске его дочерние элементы сохраняются.
+    if (exists && skipValue && (priorKind == DPEL_STRUCT || priorKind == DPEL_TYPEREF)) {
+        before = "Нет собственного значения";
+    } else if (exists) {
         string attr = dpe + ":_original.._value";
         int rc;
         if (priorKind == DPEL_BLOB) { blob bytes; rc = dpGet(attr,bytes); previous = bytes; }
@@ -234,8 +238,12 @@ void reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exi
         else rc = dpGet(attr,previous);
         dyn_errClass errors = getLastError();
         if (rc != 0 || dynlen(errors)) {
-            reason = "Не удалось прочитать " + attr + " " + getErrorText(errors);
-            unread[group] = reason; before = "Не прочитано";
+            before = "Не прочитано";
+            // Для пропуска чтение нужно только для колонки «Было». Ошибка чтения блокирует запрошенную запись.
+            if (!skipValue) {
+                reason = "Не удалось прочитать " + attr + " " + getErrorText(errors);
+                unread[group] = reason;
+            }
         } else {
             before = reviewValue(previous);
         }

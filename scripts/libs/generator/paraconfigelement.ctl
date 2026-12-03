@@ -279,15 +279,17 @@ string resolveDpidName(string name, string &target, mapping skippedPoints = make
 string prepareOriginalValue(mapping attrs, int elementType, bool namedDpid, mapping &skippedPoints,
                             anytype &value, bool &writeValue) {
     writeValue = false;
+    string key = ORIG_VALUE;
     if (mappingHasKey(attrs, "_value")) {
         if (mappingHasKey(attrs, ORIG_VALUE) &&
             jsonEncode(makeMapping("v", attrs[ORIG_VALUE])) != jsonEncode(makeMapping("v", attrs["_value"])))
             return "В _original.value и _original._value указаны разные значения";
-        if (getType(attrs["_value"]) == ANYTYPE_VAR && elementType != DPEL_BLOB) return "";
-        attrs[ORIG_VALUE] = attrs["_value"];
+        key = "_value";
     }
-    if (!mappingHasKey(attrs, ORIG_VALUE)) return "";
-    anytype raw = attrs[ORIG_VALUE];
+    if (!mappingHasKey(attrs, key)) return "";
+    // Старый Excel записывал null для заполненных полей. Пропускаем его до преобразования к типу DPE.
+    if (getType(attrs[key]) == ANYTYPE_VAR) return "";
+    anytype raw = attrs[key];
     switch (elementType) {
         case DPEL_BOOL: value = (bool)raw; break;
         case DPEL_INT: value = (int)raw; break;
@@ -317,7 +319,7 @@ string prepareOriginalValue(mapping attrs, int elementType, bool namedDpid, mapp
             break;
         }
         case DPEL_DPID: {
-            if (getType(raw) == ANYTYPE_VAR || (string)raw == "0" ||
+            if ((string)raw == "0" ||
                 (getType(raw) == STRING_VAR && ((string)raw == "" || !namedDpid))) return "";
             string target;
             string reason = getType(raw) == STRING_VAR ? resolveDpidName((string)raw, target, skippedPoints) : "Ожидается текстовое имя цели DPID";
