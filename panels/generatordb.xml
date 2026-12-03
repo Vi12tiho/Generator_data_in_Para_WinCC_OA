@@ -24,7 +24,7 @@
  <events>
   <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/consts.ctl&quot;
 #uses &quot;generator/helper.ctl&quot;
-#uses &quot;generator/import.ctl&quot;
+#uses &quot;generator/preview.ctl&quot;
 #uses &quot;generator/uploaddata.ctl&quot;
 #uses &quot;generator/panel.ctl&quot;
 #uses &quot;generator/progressbar.ctl&quot;
@@ -2297,16 +2297,16 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event)
 {
-    /*Загрузка данных в Para*/
-    resetProgressBars(pLoadBars, pLoadBarMain, loadBox);
+    if (!this.enabled) return;
+    this.enabled(false);
+    try { reviewAndLoad(); }
+    finally { this.enabled(true); }
+}
 
-    isalldata = false;
-    sevent    = &quot;append&quot;;
-
-    mdpt = createMappingOfSelectedDataPointTypesFromFileList();
-
-    // Загружаем выделенные DP. Если выделены только типы, берём все DP этих типов.
-    // При пустом выборе загружаем все DP из файла.
+void reviewAndLoad() {
+    // Снимок выбора общий для сравнения и записи, даже если файл на диске изменится.
+    mapping definitions = dfile.mdpt, points = dfile.mdp;
+    mapping selected = createMappingOfSelectedDataPointTypesFromFileList();
     dyn_string pointsToLoad;
     if (dynlen(dfile.dsseldp) != 0)
         pointsToLoad = dfile.dsseldp;
@@ -2314,37 +2314,77 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
         pointsToLoad = (dyn_string)dfile.ddacorrespondencetable[1];
     else
         pointsToLoad = dfile.dsdp;
-    collectImportPoints(dfile.mdp, pointsToLoad, mdp, mdpe);
-
-    setMaxValueToProgressBars(pLoadBars, pLoadBarMain, loadBox, isalldata, mappinglen(mdp), mappinglen(mdpe), mappinglen(mdpt));
-    setMinValueToProgressBars(pLoadBars, pLoadBarMain, loadBox, isalldata);
-    initProgressBars(pLoadBars, pLoadBarMain, loadBox, isalldata);
-    startThreadInProgressBars(pLoadBars, pLoadBarMain, loadBox, isalldata, loadCircle);
-
+    if (dynlen(dfile.dsseldp) &amp;&amp; !dynlen(dfile.dsseldpt)) {
+        selected.clear();
+        for (int i = 1; i &lt;= dynlen(pointsToLoad); i++) {
+            string name = pointsToLoad[i];
+            if (!mappingHasKey(points,name) || getType(points[name]) != MAPPING_VAR || !mappingHasKey(points[name],DP_DPTYPE)) continue;
+            string typeName = points[name][DP_DPTYPE];
+            if (mappingHasKey(definitions,typeName)) selected[typeName] = definitions[typeName];
+        }
+    }
     bit32 configs;
     for (int i = 0; i &lt; 5; i++)
         setBit(configs, i, CheckBoxLoadConfig.state(i + 2));
     bool loadTypes = CheckBoxLoadConfig.state(0), loadPoints = CheckBoxLoadConfig.state(1);
-    bool strict = StopOnImportError.state(0);
-    dyn_string issues = importParaSelection(dfile.mdpt, mdpt, dfile.mdp, pointsToLoad, loadTypes, loadPoints, configs, strict, NamedDpid.state(0));
+    bool strict = StopOnImportError.state(0), namedDpid = NamedDpid.state(0);
+    mapping unread, handled;
+    dyn_dyn_string rows = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread);
+    string policy = strict ? &quot;До первой ошибки. &quot; : &quot;С пропуском ошибок. &quot;;
+    string notice = policy;
+    while (true) {
+        if (!showParaImportReview(rows,points,false,notice)) return;
+        // При изменении значений, типов или конфигов снова показываем актуальные данные.
+        dyn_dyn_string fresh = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread);
+        if (fresh == rows) break;
+        rows = fresh;
+        notice = &quot;Данные в Para изменились. &quot; + policy;
+    }
 
+    isalldata = false;
+    mapping chosenPoints, elements;
+    collectImportPoints(points, pointsToLoad, chosenPoints, elements);
+    resetProgressBars(pLoadBars, pLoadBarMain, loadBox);
+    setMaxValueToProgressBars(pLoadBars, pLoadBarMain, loadBox, false, mappinglen(chosenPoints), mappinglen(elements), mappinglen(selected));
+    setMinValueToProgressBars(pLoadBars, pLoadBarMain, loadBox, false);
+    initProgressBars(pLoadBars, pLoadBarMain, loadBox, false);
+    startThreadInProgressBars(pLoadBars, pLoadBarMain, loadBox, false, loadCircle);
+    mapping changes = changedImportPoints(points,rows);
+    dyn_string issues = importParaSelectionRecorded(definitions,selected,changes,pointsToLoad,loadTypes,loadPoints,
+                                                    configs,strict,namedDpid,handled,unread);
+    stopThreadInProgressBars(pLoadBars, pLoadBarMain, loadBox, false, loadCircle);
     if (loadTypes) updateDataPointTypesWhenLoadDataToPara();
     if (loadPoints) updateDataPointsWhenLoadDataToPara();
     if (loadTypes || loadPoints) updateDataWhenLoadDataToPara();
-    stopThreadInProgressBars(pLoadBars, pLoadBarMain, loadBox, isalldata, loadCircle);
+    if (!CheckBoxMessage.state(2))
+        for (int i = 1; i &lt;= dynlen(issues); i++) addLogEntry(issues[i]);
+    dyn_dyn_string observed = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread);
+    dyn_dyn_string result = importReviewResults(rows,handled,issues,observed);
+    showParaImportReview(result,points,true,strict &amp;&amp; dynlen(issues) ? &quot;Загрузка остановлена при первой ошибке&quot; : &quot;&quot;);
+}
 
-    if (dynlen(issues) &gt; 0) {
-        string title = strict ? &quot;Загрузка остановлена&quot; : &quot;Загрузка завершена с пропусками&quot;;
-        string first = issues[1];
-        int separator = strpos(first, &quot; — &quot;);
-        if (separator &gt; 0) first = substr(first, 0, separator);
-        if (first.length() &gt; 46) first = substr(first, 0, 43) + &quot;...&quot;;
-        string summary = title + &quot;. Ошибок: &quot; + (string)dynlen(issues) + &quot;\n&quot; + first + &quot;\nПодробнее в журнале панели.&quot;;
-        // Даже с выключенным выводом обычных сообщений причины доступны в таблице панели.
-        if (!CheckBoxMessage.state(2))
-            for (int i = 1; i &lt;= dynlen(issues); i++) addLogEntry(issues[i]);
-        ChildPanelOnCentralModal(&quot;vision/MessageWarning&quot;, title, makeDynString(summary));
+bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool result, string notice) {
+    string title = result ? &quot;Результат загрузки в Para&quot; : &quot;Предпросмотр загрузки в Para&quot;;
+    mapping pointTypes, elementTypes;
+    for (int i = 1; i &lt;= dynlen(rows); i++) {
+        string tag = rows[i][2];
+        int dot = strpos(tag,&quot;.&quot;);
+        string dp = dot &lt; 0 ? tag : substr(tag,0,dot);
+        if (mappingHasKey(points,dp) &amp;&amp; getType(points[dp]) == MAPPING_VAR &amp;&amp; mappingHasKey(points[dp],DP_DPTYPE)) {
+            pointTypes[dp] = (string)points[dp][DP_DPTYPE];
+            if (mappingHasKey(points[dp],tag) &amp;&amp; getType(points[dp][tag]) == MAPPING_VAR &amp;&amp; mappingHasKey(points[dp][tag],DPE_ELEMENTTYPE)) {
+                anytype kind = points[dp][tag][DPE_ELEMENTTYPE];
+                if (getType(kind) == INT_VAR || getType(kind) == UINT_VAR || getType(kind) == LONG_VAR || getType(kind) == ULONG_VAR ||
+                    (getType(kind) == STRING_VAR &amp;&amp; regexpIndex(&quot;^[0-9]{1,3}$&quot;,(string)kind) == 0))
+                    elementTypes[tag] = (int)kind;
+            }
+        }
     }
+    string data = jsonEncode(makeMapping(&quot;rows&quot;,rows,&quot;pointTypes&quot;,pointTypes,&quot;elementTypes&quot;,elementTypes,&quot;result&quot;,result,&quot;notice&quot;,notice),true);
+    dyn_anytype answer;
+    int rc = childPanel(makeDynAnytype(myModuleName(),&quot;InfoTabs/importPreview.xml&quot;,myPanelName(),title,
+                       35,45,1.0,false,makeDynString(&quot;$review:&quot; + data),true),answer);
+    return rc == 0 &amp;&amp; dynlen(answer) == 1 &amp;&amp; (string)answer[1] == &quot;apply&quot;;
 }
 ]]></script>
    </events>

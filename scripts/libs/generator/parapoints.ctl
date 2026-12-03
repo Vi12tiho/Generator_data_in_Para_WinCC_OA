@@ -138,14 +138,15 @@ string importPointType(string name, mapping &definitions, mapping &selected, map
 }
 
 // Возвращает причину отказа отдельно для каждой DP. Обновлять можно только точку ожидаемого типа.
-string importPoint(string name, mapping values, bool create, mapping &typeResults, int systemNumber) {
+string importPoint(string name, mapping values, bool create, mapping &typeResults, int systemNumber, bool preview = false) {
     if (name == "" || strpos(name, ".") >= 0) return "Ожидалось имя корневой DP";
     if (!mappingHasKey(values, DP_DPTYPE) || getType(values[DP_DPTYPE]) != STRING_VAR || values[DP_DPTYPE] == "")
         return "Не указан dpType";
     string typeName = values[DP_DPTYPE];
     if (mappingHasKey(typeResults, typeName) && typeResults[typeName] != "")
         return "DPT " + typeName + ": " + (string)typeResults[typeName];
-    if (!importTypeExists(typeName)) return "DPT " + typeName + " отсутствует в проекте";
+    if (!importTypeExists(typeName) && !(preview && mappingHasKey(typeResults, typeName)))
+        return "DPT " + typeName + " отсутствует в проекте";
     if (dpExists(name)) {
         string actual = dpTypeName(name);
         if (actual != typeName) return "Ожидался DPT " + typeName + ", в проекте " + actual;
@@ -156,8 +157,10 @@ string importPoint(string name, mapping values, bool create, mapping &typeResult
     if (mappingHasKey(values, DP_NUMBER)) {
         unsigned number = (unsigned)values[DP_NUMBER];
         if ((string)number != (string)values[DP_NUMBER]) return "Некорректный dpNo";
+        if (preview) return "";
         rc = dpCreate(name, typeName, systemNumber, number);
-    } else
+    } else if (preview) return "";
+    else
         rc = dpCreate(name, typeName, systemNumber);
     dyn_errClass errors = getLastError();
     if (rc != 0 || dynlen(errors) > 0 || !dpExists(name))

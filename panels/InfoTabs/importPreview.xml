@@ -1,0 +1,431 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<panel version="14">
+ <properties>
+  <prop name="Size">944 559</prop>
+  <prop name="BackColor">_3DFace</prop>
+  <prop name="DPI">96</prop>
+ </properties>
+ <events>
+  <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/previewDiff.ctl&quot;
+
+mapping nodes, parents, branches, details, actions, totals, elementTypes;
+dyn_string topLevels, errorsInTree, writtenInTree;
+int resultIndex;
+string systemNode;
+bool showingResult;
+const dyn_string statusOrder = makeDynString(&quot;+&quot;,&quot;~&quot;,&quot;-&quot;,&quot;!&quot;,&quot;skip&quot;,&quot;=&quot;);
+
+string statusMark(string status) {
+    if (status == &quot;-&quot;) return &quot;−&quot;;
+    if (status == &quot;skip&quot; || status == &quot;unset&quot;) return &quot;·&quot;;
+    return status;
+}
+
+string elementIcon(int kind) {
+    // Имена штатных картинок Para. Относительный путь учитывает тему и каталог pictures проекта.
+    const mapping icons = makeMapping(
+        DPEL_STRUCT,&quot;struct&quot;, DPEL_TYPEREF,&quot;ref&quot;, DPEL_DPID,&quot;dp&quot;,
+        DPEL_CHAR,&quot;char&quot;, DPEL_BOOL,&quot;bit&quot;, DPEL_BIT32,&quot;32bit&quot;, DPEL_BIT64,&quot;bit64&quot;,
+        DPEL_FLOAT,&quot;float&quot;, DPEL_INT,&quot;int&quot;, DPEL_UINT,&quot;uint&quot;, DPEL_LONG,&quot;int64&quot;, DPEL_ULONG,&quot;uint64&quot;,
+        DPEL_STRING,&quot;text&quot;, DPEL_LANGSTRING,&quot;langtext&quot;, DPEL_TIME,&quot;time&quot;, DPEL_BLOB,&quot;blob&quot;,
+        DPEL_DYN_CHAR,&quot;chararray&quot;, DPEL_DYN_BOOL,&quot;bitarray&quot;, DPEL_DYN_BIT32,&quot;32bitarray&quot;, DPEL_DYN_BIT64,&quot;bit64array&quot;,
+        DPEL_DYN_FLOAT,&quot;floatarray&quot;, DPEL_DYN_INT,&quot;intarray&quot;, DPEL_DYN_UINT,&quot;uintarray&quot;, DPEL_DYN_LONG,&quot;int64array&quot;,
+        DPEL_DYN_ULONG,&quot;uint64array&quot;, DPEL_DYN_STRING,&quot;textarray&quot;, DPEL_DYN_LANGSTRING,&quot;langtextarray&quot;,
+        DPEL_DYN_TIME,&quot;timearray&quot;, DPEL_DYN_BLOB,&quot;blobarray&quot;, DPEL_DYN_DPID,&quot;dparray&quot;,
+        DPEL_CHAR_STRUCT,&quot;charstruct&quot;, DPEL_BOOL_STRUCT,&quot;bitstruct&quot;, DPEL_BIT32_STRUCT,&quot;32bitstruct&quot;,
+        DPEL_BIT64_STRUCT,&quot;bit64struct&quot;, DPEL_INT_STRUCT,&quot;intstruct&quot;, DPEL_UINT_STRUCT,&quot;uintstruct&quot;,
+        DPEL_LONG_STRUCT,&quot;int64struct&quot;, DPEL_ULONG_STRUCT,&quot;uint64struct&quot;, DPEL_FLOAT_STRUCT,&quot;floatstruct&quot;,
+        DPEL_STRING_STRUCT,&quot;textstruct&quot;, DPEL_LANGSTRING_STRUCT,&quot;langtextstruct&quot;, DPEL_TIME_STRUCT,&quot;timestruct&quot;,
+        DPEL_BLOB_STRUCT,&quot;blobstruct&quot;, DPEL_DPID_STRUCT,&quot;dpstruct&quot;);
+    return mappingHasKey(icons,kind) ? (string)icons[kind] : &quot;struct&quot;;
+}
+
+string treeNode(string parentId,string role,string keyPart,string label,string icon) {
+    // Системный ID узла не зависит от имени тега, подписи и символов в JSON.
+    string key = jsonEncode(makeDynString(parentId,role,keyPart),true);
+    if (mappingHasKey(nodes,key)) return nodes[key];
+    string id = &quot;n&quot; + (string)(mappinglen(nodes)+1);
+    nodes[key] = id; parents[id] = parentId;
+    if (parentId != &quot;&quot;) branches[parentId] = true;
+    ReviewTree.appendItem(parentId,id,label);
+    ReviewTree.setIcon(id,0,&quot;dptree/&quot; + icon + &quot;.png&quot;);
+    if (role == &quot;system&quot; || role == &quot;type&quot; || role == &quot;point&quot;) topLevels.append(id);
+    return id;
+}
+
+string pathInTree(string parentId,string path,int kind) {
+    dyn_string parts = strsplit(path,&quot;.&quot;);
+    for (int i = 1; i &lt;= dynlen(parts); i++)
+        if (parts[i] != &quot;&quot;) parentId = treeNode(parentId,&quot;element&quot;,parts[i],parts[i],&quot;struct&quot;);
+    if (kind) ReviewTree.setIcon(parentId,0,&quot;dptree/&quot; + elementIcon(kind) + &quot;.png&quot;);
+    return parentId;
+}
+
+string rowNode(dyn_string row,mapping &amp;types,mapping &amp;meta,int index) {
+    string tag = row[2], field = row[3], group = row[6];
+    if (strpos(group,&quot;DPT &quot;) == 0) {
+        string root = treeNode(systemNode,&quot;type&quot;,tag,tag,&quot;dptype&quot;);
+        string schema = treeNode(root,&quot;schema&quot;,&quot;&quot;,&quot;Структура DPT&quot;,&quot;struct&quot;);
+        if (field == &quot;DPT&quot;) return schema;
+        string path = substr(field,4);
+        int kind = mappingHasKey(meta,&quot;elementType&quot;) ? (int)meta[&quot;elementType&quot;] : 0;
+        return path == &quot;.&quot; ? treeNode(schema,&quot;element&quot;,&quot;.&quot;,&quot;Корень DPT&quot;,elementIcon(kind)) : pathInTree(schema,path,kind);
+    }
+    int dot = strpos(tag,&quot;.&quot;);
+    string dp = dot &lt; 0 ? tag : substr(tag,0,dot);
+    if (!mappingHasKey(types,dp)) {
+        string messages = treeNode(systemNode,&quot;messages&quot;,&quot;&quot;,&quot;Сообщения загрузки&quot;,&quot;config&quot;);
+        return treeNode(messages,&quot;message&quot;,(string)index,tag,&quot;configattr&quot;);
+    }
+    string dpt = types[dp];
+    string root = treeNode(systemNode,&quot;type&quot;,dpt,dpt,&quot;dptype&quot;);
+    string node = treeNode(root,&quot;point&quot;,dp,dp,dp == &quot;_mp_&quot; + dpt ? &quot;master&quot; : &quot;datapoint&quot;);
+    if (field == &quot;DP&quot;) return node;
+    int kind = mappingHasKey(elementTypes,tag) ? (int)elementTypes[tag] : 0;
+    if (dot &lt; 0 &amp;&amp; strpos(group,&quot;DPE &quot;) == 0) node = treeNode(node,&quot;element&quot;,&quot;&quot;,&quot;Значение DP&quot;,elementIcon(kind));
+    if (dot &gt;= 0) {
+        string path = substr(tag,dot+1);
+        node = path == &quot;&quot; ? treeNode(node,&quot;element&quot;,&quot;.&quot;,&quot;Корневой DPE&quot;,elementIcon(kind)) : pathInTree(node,path,kind);
+    }
+    if (field == &quot;&quot; || field == &quot;DPE&quot;) return node;
+    int split = strpos(field,&quot;.&quot;);
+    string section = split &lt; 0 ? field : substr(field,0,split);
+    node = treeNode(node,&quot;config&quot;,section,section,&quot;config&quot;);
+    return split &lt; 0 ? node : treeNode(node,&quot;field&quot;,substr(field,split+1),substr(field,split+1),&quot;configattr&quot;);
+}
+
+string rowStatus(string action, string planned) {
+    if (action == &quot;Ошибка&quot;) return &quot;!&quot;;
+    if (action == &quot;Совпадает&quot; || (action == &quot;Пропущено&quot; &amp;&amp; planned == &quot;Совпадает&quot;)) return &quot;=&quot;;
+    if (action == &quot;Пропустить&quot; || action == &quot;Пропущено&quot;) return &quot;skip&quot;;
+    if (planned == &quot;Создать&quot;) return &quot;+&quot;;
+    if (planned == &quot;Удалить конфиг&quot; || planned == &quot;Удалить элемент DPT&quot;) return &quot;-&quot;;
+    return &quot;~&quot;;
+}
+
+string statusLabel(string status, string planned) {
+    string mark = statusMark(status) + &quot; &quot;;
+    if (status == &quot;=&quot;) return mark + &quot;Без изменений&quot;;
+    if (status == &quot;+&quot;) return mark + (showingResult ? &quot;Добавлено&quot; : &quot;Добавить&quot;);
+    if (status == &quot;-&quot;) return mark + (showingResult ? &quot;Удалено&quot; : &quot;Удалить&quot;);
+    if (status == &quot;!&quot;) return mark + &quot;Ошибка&quot;;
+    if (status == &quot;skip&quot;) return mark + (showingResult ? &quot;Пропущено&quot; : &quot;Пропустить&quot;);
+    if (status == &quot;unset&quot;) return mark + &quot;Не задано&quot;;
+    if (planned == &quot;Пересоздать конфиг&quot;) return mark + (showingResult ? &quot;Пересоздано&quot; : &quot;Пересоздать&quot;);
+    return mark + (showingResult ? &quot;Изменено&quot; : &quot;Изменить&quot;);
+}
+
+void paintStatus(string id,string status) {
+    // Цвет дополняет текст и знак операции. Выделение строки и остальные колонки сохраняют палитру Para.
+    const mapping colors = makeMapping(&quot;+&quot;,makeDynString(&quot;{215,243,223}&quot;,&quot;{22,75,44}&quot;),
+                                       &quot;-&quot;,makeDynString(&quot;{255,225,222}&quot;,&quot;{119,35,30}&quot;),
+                                       &quot;~&quot;,makeDynString(&quot;{218,235,250}&quot;,&quot;{22,63,100}&quot;),
+                                       &quot;!&quot;,makeDynString(&quot;{255,235,184}&quot;,&quot;{86,54,4}&quot;));
+    if (!mappingHasKey(colors,status)) return;
+    dyn_string pair = colors[status];
+    ReviewTree.setBackColor(id,1,pair[1]);
+    ReviewTree.setForeColor(id,1,pair[2]);
+}
+
+void putValues(string id,string label,string status,string tag,string field,string before,string after,string note,bool valueField) {
+    if (valueField &amp;&amp; status != &quot;!&quot; &amp;&amp; status != &quot;skip&quot;) {
+        before = reviewDisplayString(before);
+        after = reviewDisplayString(after);
+    }
+    ReviewTree.setText(id,1,label);
+    ReviewTree.setText(id,2,before);
+    ReviewTree.setText(id,3,after);
+    paintStatus(id,status);
+    // Разметку и сравнение строим только при выборе строки, в том числе и для результата записи.
+    details[id] = makeDynString(tag,field,before,after,status,note);
+}
+
+void countStatus(string id,string status) {
+    while (id != &quot;&quot;) {
+        if (!mappingHasKey(totals,id)) totals[id] = makeMapping();
+        if (!mappingHasKey(totals[id],status)) totals[id][status] = 0;
+        totals[id][status] = (int)totals[id][status]+1;
+        id = parents[id];
+    }
+}
+
+void addReviewItem(dyn_string row,mapping &amp;types,int index) {
+    mapping meta;
+    if (dynlen(row) &gt; 6) meta = jsonDecode(row[7]);
+    string id = rowNode(row,types,meta,index);
+    string planned = mappingHasKey(meta,&quot;plannedAction&quot;) ? (string)meta[&quot;plannedAction&quot;] : row[1];
+    string status = rowStatus(row[1],planned), label = statusLabel(status,planned);
+    string note;
+    if (showingResult &amp;&amp; status != &quot;!&quot;) note = row[1] + &quot;.&quot;;
+    if (!showingResult &amp;&amp; planned == &quot;Пересоздать конфиг&quot;) note = &quot;Существующий конфиг будет снят и создан по параметрам JSON.&quot;;
+    if (strpos(row[3],&quot;DPT &quot;) == 0) note += &quot; Изменение структуры затрагивает все точки этого типа.&quot;;
+    bool valueField = row[3] == &quot;_original.value&quot; || strpos(row[3],&quot;_common.&quot;) == 0;
+    putValues(id,label,status,row[2],row[3],row[4],row[5],note,valueField);
+    actions[id] = label;
+    countStatus(parents[id],status);
+    if (status == &quot;!&quot;) errorsInTree.append(id);
+    else if (row[1] == &quot;Применено&quot;) writtenInTree.append(id);
+    if (!mappingHasKey(meta,&quot;before&quot;) || !mappingHasKey(meta,&quot;after&quot;)) return;
+    mapping oldFields = meta[&quot;before&quot;], newFields = meta[&quot;after&quot;];
+    if (mappinglen(oldFields)) ReviewTree.setText(id,2,&quot;Параметров: &quot; + (string)mappinglen(oldFields));
+    if (row[1] != &quot;Ошибка&quot; &amp;&amp; mappinglen(newFields)) ReviewTree.setText(id,3,&quot;Параметров: &quot; + (string)mappinglen(newFields));
+    dyn_string keys = mappingKeys(oldFields);
+    for (int j = 1; j &lt;= mappinglen(newFields); j++) {
+        string key = mappingGetKey(newFields,j);
+        if (!mappingHasKey(oldFields,key)) keys.append(key);
+    }
+    dynSort(keys);
+    for (int j = 1; j &lt;= dynlen(keys); j++) {
+        string key = keys[j], child = treeNode(id,&quot;attribute&quot;,key,key,&quot;configattr&quot;);
+        bool had = mappingHasKey(oldFields,key), has = mappingHasKey(newFields,key);
+        string oldText = had ? (string)oldFields[key] : &quot;Отсутствует&quot;;
+        string newText = has ? (string)newFields[key] : (showingResult ? &quot;Отсутствует&quot; : &quot;Не задано в JSON&quot;);
+        // Отсутствие параметра в JSON само по себе не является командой удаления.
+        string attrStatus = !had ? &quot;+&quot; : (!has ? (showingResult ? &quot;-&quot; : &quot;unset&quot;) : (oldText == newText ? &quot;=&quot; : &quot;~&quot;));
+        putValues(child,statusLabel(attrStatus,&quot;&quot;),attrStatus,row[2],row[3]+&quot;  &quot;+key,oldText,newText,&quot;&quot;,true);
+    }
+}
+
+int countOf(mapping &amp;counts,string status) {
+    return mappingHasKey(counts,status) ? (int)counts[status] : 0;
+}
+
+// Над деревом перечисляем все знаки, в подсказке ветки — только её операции.
+string countLegend(mapping &amp;counts,bool allStatuses) {
+    dyn_string words;
+    for (int j = 1; j &lt;= dynlen(statusOrder); j++) {
+        string code = statusOrder[j];
+        int n = countOf(counts,code);
+        if (!allStatuses &amp;&amp; n == 0) continue;
+        string label = statusLabel(code,&quot;&quot;);
+        if (code == &quot;=&quot;) label = statusMark(code) + (showingResult ? &quot; Уже совпадало&quot; : &quot; Уже совпадает&quot;);
+        words.append(label + &quot;: &quot; + (string)n);
+    }
+    return strjoin(words,allStatuses ? &quot;      &quot; : &quot;\n&quot;);
+}
+
+void showTotals() {
+    for (int i = 1; i &lt;= mappinglen(totals); i++) {
+        string id = mappingGetKey(totals,i);
+        mapping counts = totals[id];
+        dyn_string summary;
+        if (mappingHasKey(actions,id)) summary.append(actions[id]);
+        if (mappinglen(counts) == 1 &amp;&amp; mappingHasKey(counts,&quot;=&quot;)) summary.append(statusLabel(&quot;=&quot;,&quot;&quot;));
+        else for (int j = 1; j &lt;= dynlen(statusOrder); j++) {
+            string code = statusOrder[j];
+            if (mappingHasKey(counts,code)) summary.append(statusMark(code) + &quot; &quot; + (string)counts[code]);
+        }
+        ReviewTree.setText(id,1,strjoin(summary,&quot;   &quot;));
+        ReviewTree.setToolTip(id,1,countLegend(counts,false));
+    }
+}
+
+void finishReview(string answer) {
+    panelOff(makeDynAnytype(myModuleName(),myPanelName(),makeDynAnytype(answer)));
+}
+
+// После загрузки одной кнопкой переходим к полю с ошибкой или к подтверждённой записи.
+void nextResultItem() {
+    dyn_string items = dynlen(errorsInTree) ? errorsInTree : writtenInTree;
+    if (!dynlen(items)) return;
+    resultIndex = resultIndex % dynlen(items) + 1;
+    string id = items[resultIndex], parentId = parents[id];
+    while (parentId != &quot;&quot;) {
+        ReviewTree.setOpen(parentId,true);
+        parentId = parents[parentId];
+    }
+    ReviewTree.setSelectedItem(id,true);
+    ReviewTree.ensureItemVisible(id);
+}
+]]></script>
+  <script name="Initialize" isEscaped="1"><![CDATA[main() {
+    mapping doc = jsonDecode(getDollarValue(&quot;$review&quot;));
+    if (!mappingHasKey(doc,&quot;rows&quot;)) return;
+    dyn_dyn_string rows = doc[&quot;rows&quot;];
+    mapping types = doc[&quot;pointTypes&quot;];
+    if (mappingHasKey(doc,&quot;elementTypes&quot;)) elementTypes = doc[&quot;elementTypes&quot;];
+    showingResult = doc[&quot;result&quot;];
+    ReviewTree.addColumn(&quot;Тег / конфиг / поле&quot;);
+    ReviewTree.addColumn(showingResult ? &quot;Итог&quot; : &quot;Действие&quot;);
+    ReviewTree.addColumn(&quot;Было&quot;);
+    ReviewTree.addColumn(showingResult ? &quot;Результат&quot; : &quot;Станет&quot;);
+    dyn_int widths = makeDynInt(300,171,205,225);
+    for (int j = 1; j &lt;= 4; j++) {
+        ReviewTree.setColumnWidthMode(j-1,TREE_WIDTH_MANUAL);
+        ReviewTree.setColumnWidth(j-1,widths[j]);
+    }
+    ReviewTree.rootIsDecorated = true;
+    ReviewTree.treeStepSize = 16;
+    if (dynlen(rows)) {
+        string system = getSystemName();
+        if (substr(system,strlen(system)-1) == &quot;:&quot;) system = substr(system,0,strlen(system)-1);
+        systemNode = treeNode(&quot;&quot;,&quot;system&quot;,system,system,&quot;system&quot;);
+    }
+    for (int i = 1; i &lt;= dynlen(rows); i++)
+        addReviewItem(rows[i],types,i);
+    showTotals();
+    if (dynlen(rows) &lt;= 18) ReviewTree.expandAll();
+    else for (int i = 1; i &lt;= dynlen(topLevels); i++) ReviewTree.setOpen(topLevels[i],true);
+    // Итог окна берём из корня дерева. Так пропуск и уже совпавшее значение различаются и после записи.
+    mapping counts;
+    if (mappingHasKey(totals,systemNode)) counts = totals[systemNode];
+    int writes = countOf(counts,&quot;+&quot;) + countOf(counts,&quot;~&quot;) + countOf(counts,&quot;-&quot;);
+    int noWrite = countOf(counts,&quot;skip&quot;) + countOf(counts,&quot;=&quot;);
+    int errors = countOf(counts,&quot;!&quot;);
+    string summary = doc[&quot;notice&quot;];
+    if (showingResult) {
+        if (summary == &quot;&quot;) summary = errors ? &quot;Загрузка завершена с ошибками&quot; : &quot;Загрузка завершена&quot;;
+        Footer.text = summary + &quot;\nЗаписано: &quot; + (string)writes + &quot;. Ошибок: &quot; + (string)errors + &quot;.&quot;;
+        summary += &quot;. &quot;;
+    } else if (!writes) {
+        Footer.text = errors ? &quot;Нет изменений для записи. Ошибок: &quot; + (string)errors + &quot;.&quot; : &quot;Нет изменений для записи.&quot;;
+    }
+    Footer.visible(showingResult || !writes);
+    Summary.text = summary + (showingResult ? &quot;Пропуски и совпадения (· и =): &quot; : &quot;Без записи (· и =): &quot;) +
+                   (string)noWrite + &quot;.    Число у знака — количество таких операций в ветке.&quot;;
+    Legend.text = countLegend(counts,true);
+    if (showingResult) {
+        Cancel.text = &quot;Закрыть&quot;;
+        Apply.text = errors ? (errors &gt; 1 ? &quot;Следующая ошибка&quot; : &quot;К ошибке&quot;) : (writes &gt; 1 ? &quot;Следующая запись&quot; : &quot;К записи&quot;);
+        Apply.visible(errors || writes);
+        Apply.enabled(true);
+        nextResultItem();
+    } else Apply.enabled(writes &gt; 0);
+    if (!showingResult &amp;&amp; !writes &amp;&amp; errors) nextResultItem();
+}
+]]></script>
+ </events>
+ <shapes>
+  <shape Name="Summary" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Font"><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="serialId">0</prop>
+    <prop name="Location">12 9</prop>
+    <prop name="Size">920 28</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ReadOnly">True</prop>
+   </properties>
+  </shape>
+  <shape Name="Legend" shapeType="PRIMITIVE_TEXT" layerId="0">
+   <properties>
+    <prop name="serialId">4</prop>
+    <prop name="Location">14 40</prop>
+    <prop name="Size">916 23</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="Font"><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="Bordered">False</prop>
+    <prop name="Fit">False</prop>
+    <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
+   </properties>
+  </shape>
+  <shape Name="ReviewTree" shapeType="TREE" layerId="0">
+   <properties>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Font"><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="serialId">1</prop>
+    <prop name="Location">12 67</prop>
+    <prop name="Size">920 314</prop>
+    <prop name="Visible">True</prop>
+    <extended>
+     <script name="selectionChanged" isEscaped="1"><![CDATA[selectionChanged(string id) {
+    if (!mappingHasKey(details,id)) { ReviewDetail.text = &quot;&quot;; return; }
+    dyn_string data = details[id];
+    ReviewDetail.text = reviewDetailHtml(data[1],data[2],data[3],data[4],data[5],showingResult,data[6]);
+}
+]]></script>
+    </extended>
+   </properties>
+  </shape>
+  <shape Name="ReviewDetail" shapeType="TEXT_EDIT" layerId="0">
+   <properties>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Font"><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="serialId">2</prop>
+    <prop name="Location">12 389</prop>
+    <prop name="Size">920 113</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ReadOnly">True</prop>
+    <prop name="TextFormat">RichText</prop>
+   </properties>
+  </shape>
+  <shape Name="Expand" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Font"><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="serialId">3</prop>
+    <prop name="Location">12 513</prop>
+    <prop name="Size">132 33</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Раскрыть всё</prop><prop name="en_US.utf8">Expand all</prop><prop name="de_AT.utf8">Alle aufklappen</prop></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { ReviewTree.expandAll(); }
+]]></script></events>
+  </shape>
+  <shape Name="Collapse" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Font"><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="serialId">5</prop>
+    <prop name="Location">152 513</prop>
+    <prop name="Size">132 33</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Свернуть всё</prop><prop name="en_US.utf8">Collapse all</prop><prop name="de_AT.utf8">Alle zuklappen</prop></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { for (int i = 1; i &lt;= mappinglen(branches); i++) ReviewTree.setOpen(mappingGetKey(branches,i),false); }
+]]></script></events>
+  </shape>
+  <shape Name="Footer" shapeType="PRIMITIVE_TEXT" layerId="0">
+   <properties>
+    <prop name="serialId">8</prop>
+    <prop name="Location">294 509</prop>
+    <prop name="Size">334 40</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="Font"><prop name="en_US.utf8">Noto Sans,-1,13,5,63,0,0,0,0,0</prop><prop name="ru_RU.utf8">Noto Sans,-1,13,5,63,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,63,0,0,0,0,0</prop></prop>
+    <prop name="Bordered">False</prop>
+    <prop name="Fit">False</prop>
+    <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
+   </properties>
+  </shape>
+  <shape Name="Apply" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Font"><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="serialId">6</prop>
+    <prop name="Location">639 513</prop>
+    <prop name="Size">150 33</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Применить</prop><prop name="en_US.utf8">Apply</prop><prop name="de_AT.utf8">Übernehmen</prop></prop>
+    <prop name="Enable">False</prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) {
+    if (showingResult) nextResultItem();
+    else finishReview(&quot;apply&quot;);
+}
+]]></script></events>
+  </shape>
+  <shape Name="Cancel" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Font"><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="serialId">7</prop>
+    <prop name="Location">801 513</prop>
+    <prop name="Size">130 33</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Отмена</prop><prop name="en_US.utf8">Cancel</prop><prop name="de_AT.utf8">Abbrechen</prop></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { finishReview(&quot;cancel&quot;); }
+]]></script></events>
+  </shape>
+ </shapes>
+ <groups/>
+</panel>

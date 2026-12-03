@@ -1,17 +1,10 @@
 #uses "generator/parapoints.ctl"
 #uses "generator/paraconfigelement.ctl"
 
-// Журнал содержит имя каждого пропущенного объекта. Первую причину показываем и в итоговом окне.
-void importIssue(string objectName, string reason, dyn_string &issues) {
-    string detail = objectName + " — " + reason;
-    dynAppend(issues, detail);
-    messagelist.addMessage(Message((string)getCurrentTime() + "|Загрузка JSON|" + objectName + "|" + reason, MessageType::error));
-}
-
-string applyImportSection(string dpe, mapping &values, string section, int bit, mapping &catalogs,
-                          bool namedDpid = false, mapping skippedPoints = makeMapping()) {
+// Одинаковые проверки выполняются при сравнении и непосредственно перед записью.
+string prepareImportSection(string dpe, mapping &values, string section, int bit, mapping &catalogs,
+                            mapping &attrs, mapping &distrib, bool pendingElement = false) {
     if (!mappingHasKey(values, section) && (bit != 2 || !mappingHasKey(values, CONFIG_DISTRIB_NAME))) return "";
-    mapping attrs, distrib;
     if (mappingHasKey(values, section)) {
         if (getType(values[section]) != MAPPING_VAR) return "Ожидался объект JSON";
         attrs = values[section];
@@ -22,9 +15,9 @@ string applyImportSection(string dpe, mapping &values, string section, int bit, 
     }
     if (mappinglen(attrs) == 0 && mappinglen(distrib) == 0) return "";
 
-    if (!dpExists(dpe)) return "DPE отсутствует в проекте";
+    if (!pendingElement && !dpExists(dpe)) return "DPE отсутствует в проекте";
     if (!mappingHasKey(values, DPE_ELEMENTTYPE)) return "Не указан dpElementType";
-    int actual = dpElementType(dpe);
+    int actual = pendingElement ? (int)values[DPE_ELEMENTTYPE] : dpElementType(dpe);
     if ((string)values[DPE_ELEMENTTYPE] != (string)actual)
         return "dpElementType в JSON " + (string)values[DPE_ELEMENTTYPE] + ", в проекте " + (string)actual;
 
@@ -78,13 +71,27 @@ string applyImportSection(string dpe, mapping &values, string section, int bit, 
         }
     }
 
+    return "";
+}
+
+string applyImportSection(string dpe, mapping &values, string section, int bit, mapping &catalogs,
+                          bool namedDpid = false, mapping skippedPoints = makeMapping()) {
+    mapping attrs, distrib;
+    string reason = prepareImportSection(dpe, values, section, bit, catalogs, attrs, distrib);
+    if (reason != "" || (!mappinglen(attrs) && !mappinglen(distrib))) return reason;
     mapping params = makeMapping(dpe, values);
     params[dpe][section] = attrs;
     int start = messagelist.messageCount();
     bool ok;
     switch (bit) {
         case 0: ok = setOriginalConfig(params, 2, namedDpid, skippedPoints); break;
-        case 1: ok = setCommonConfig(params, 3); break;
+        case 1: {
+            mapping handled, blocked;
+            dyn_string issues;
+            if (isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars,pLoadBarMain,3);
+            if (!writeImportCommon(dpe,attrs,values[DPE_ELEMENTTYPE],false,false,handled,blocked,issues,false)) return issues[1];
+            return "";
+        }
         case 2: ok = setDistribAndAddressConfig(params, 4, catalogs); break;
         case 3: ok = setAlertHdlConfig(params, 5); break;
         case 4: ok = setArchiveConfig(params, 6); break;
@@ -94,8 +101,9 @@ string applyImportSection(string dpe, mapping &values, string section, int bit, 
 }
 
 // Сначала создаём выбранные типы и точки. К настройкам допускаем только подтверждённые DP этого импорта.
-dyn_string importParaSelection(mapping &definitions, mapping &selected, mapping &points, dyn_string names,
-                               bool loadTypes, bool loadPoints, bit32 configMask, bool stopOnError, bool namedDpid = false) {
+dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, mapping &points, dyn_string names,
+                                      bool loadTypes, bool loadPoints, bit32 configMask, bool stopOnError, bool namedDpid,
+                                      mapping &handled, mapping &unread, bool report = true) {
     dyn_string issues, ready;
     mapping typeResults, visiting, catalogs, skippedPoints;
     if (loadTypes) {
@@ -107,6 +115,8 @@ dyn_string importParaSelection(mapping &definitions, mapping &selected, mapping 
             string name = mappingGetKey(selected, i);
             if (isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars, pLoadBarMain, 0);
             string reason = importPointType(name, definitions, selected, typeResults, visiting);
+            // Учитываем также ссылочные типы, созданные вместе с выбранным DPT.
+            if (report) handled["DPT"] = typeResults;
             if (reason != "") {
                 // В строгом режиме до цикла DP не дойдём. Перечисляем зависимые точки уже в причине остановки.
                 if (stopOnError && (loadPoints || configMask != 0)) {
@@ -133,6 +143,7 @@ dyn_string importParaSelection(mapping &definitions, mapping &selected, mapping 
         string reason;
         if (!mappingHasKey(points, name) || getType(points[name]) != MAPPING_VAR) reason = "Нет объекта DP в JSON";
         else reason = importPoint(name, points[name], loadPoints, typeResults, getSystemId());
+        if (report) handled["DP " + name] = reason;
         if (loadPoints && isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars, pLoadBarMain, 1);
         if (reason != "") {
             skippedPoints[name] = true;
@@ -142,10 +153,17 @@ dyn_string importParaSelection(mapping &definitions, mapping &selected, mapping 
         }
         dynAppend(ready, name);
         if (loadPoints && mappingHasKey(points[name], CONFIG_COMMON_NAME)) {
-            if (getType(points[name][CONFIG_COMMON_NAME]) != MAPPING_VAR)
+            string group = "DP " + name + " / _common";
+            if (mappingHasKey(unread, group)) reason = unread[group];
+            else if (getType(points[name][CONFIG_COMMON_NAME]) != MAPPING_VAR)
                 reason = "_common должен быть объектом JSON";
-            else if (!setDpCommonConfig(makeMapping(name, points[name])))
-                reason = "Ошибка записи общих свойств DP";
+            else {
+                mapping attrs = points[name][CONFIG_COMMON_NAME];
+                if (isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars,pLoadBarMain,1);
+                if (!writeImportCommon(name,attrs,0,true,stopOnError,handled,unread,issues,report) && stopOnError) return issues;
+                continue;
+            }
+            if (report) handled[group] = reason;
             if (reason != "") {
                 importIssue("DP " + name + " / _common", reason, issues);
                 if (stopOnError) return issues;
@@ -161,6 +179,7 @@ dyn_string importParaSelection(mapping &definitions, mapping &selected, mapping 
             if (dpe == DP_DPTYPE || dpe == DP_NUMBER || dpe == CONFIG_COMMON_NAME) continue;
             // Проверяем владельца по записи файла: ошибочный путь не должен изменить соседнюю DP.
             if ((dpe != name && strpos(dpe, name + ".") != 0) || getType(row[dpe]) != MAPPING_VAR) {
+                if (report) handled["DPE " + dpe] = "Некорректная запись элемента DP " + name;
                 importIssue("Пропущен DPE " + dpe, "Некорректная запись элемента DP " + name, issues);
                 if (stopOnError) return issues;
                 continue;
@@ -168,7 +187,22 @@ dyn_string importParaSelection(mapping &definitions, mapping &selected, mapping 
             mapping values = row[dpe];
             for (int k = 1; k <= dynlen(sections); k++) {
                 if (!getBit(configMask, k - 1)) continue;
-                string reason = applyImportSection(dpe, values, sections[k], k - 1, catalogs, namedDpid, skippedPoints);
+                if (!mappingHasKey(values, sections[k]) && (k != 3 || !mappingHasKey(values, CONFIG_DISTRIB_NAME))) continue;
+                string group = "DPE " + dpe + " / " + sections[k];
+                string reason;
+                if (mappingHasKey(unread,group)) reason = unread[group];
+                else if (sections[k] == CONFIG_COMMON_NAME) {
+                    mapping attrs, distrib;
+                    reason = prepareImportSection(dpe,values,sections[k],k-1,catalogs,attrs,distrib);
+                    if (reason == "") {
+                        if (mappinglen(attrs)) {
+                            if (isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars,pLoadBarMain,3);
+                            if (!writeImportCommon(dpe,attrs,values[DPE_ELEMENTTYPE],false,stopOnError,handled,unread,issues,report) && stopOnError) return issues;
+                        }
+                        continue;
+                    }
+                } else reason = applyImportSection(dpe,values,sections[k],k-1,catalogs,namedDpid,skippedPoints);
+                if (report) handled[group] = reason;
                 if (reason != "") {
                     importIssue("DPE " + dpe + " / " + sections[k], reason, issues);
                     if (stopOnError) return issues;
@@ -177,4 +211,12 @@ dyn_string importParaSelection(mapping &definitions, mapping &selected, mapping 
         }
     }
     return issues;
+}
+
+// Скрипты без панели сохраняют прежний вызов без сбора отчёта по каждому разделу.
+dyn_string importParaSelection(mapping &definitions, mapping &selected, mapping &points, dyn_string names,
+                               bool loadTypes, bool loadPoints, bit32 configMask, bool stopOnError, bool namedDpid = false) {
+    mapping handled, unread;
+    return importParaSelectionRecorded(definitions, selected, points, names, loadTypes, loadPoints, configMask,
+                                       stopOnError, namedDpid, handled, unread, false);
 }

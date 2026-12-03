@@ -2,6 +2,25 @@
 
 [Russian version](CHANGELOG.md)
 
+## 2026-12-03 — JSON import preview and results in Para
+
+### Added
+
+- **Load to Para** opens a tree of the selected DPTs, DPs and DPEs with standard Para icons. It shows type structure changes, old and new field values, and configs marked for removal. In text fields, additions are underlined and deletions are struck through.
+- A legend above the tree explains the counts. For example, `· 1  = 14` on a point means one operation will be skipped and 14 values already match. Hover over a count to see the breakdown for that branch.
+- If an alias is already in use, the preview shows its owner. If several elements request the same available alias, the preview shows which element will receive it first.
+- Users can cancel before writing. If data in Para changes during review, **Apply** refreshes the comparison and asks for confirmation again. The panel skips matching values and configs that are already absent.
+- After the import, the panel shows write and error counts. The tree opens at the first failed field and shows the reason. Users can jump to the next error, or to a written field after a successful import. The panel reads back `_original.value` and `_common` fields from Para to confirm writes.
+
+### Fixed
+
+| Before | After |
+| --- | --- |
+| An alias conflict prevented the remaining `_common` fields on the element from being written. | In continue-on-error mode, changes to `Description`, `Format` and `Unit` are written independently of `Alias`. Strict mode stops at the first failed field. |
+| The panel rewrote matching `StateText` values from Excel on repeat imports. | The string `"Running"` matches `["Running", ""]` in Para. If the JSON contains a nonempty translation for a language absent from the project, the panel reports its position before writing. |
+| An address or alert config could be rebuilt even when `_active` matched. | The comparison treats `0` as equal to `false` and `1` as equal to `true`. |
+| Multiline errors overlapped adjacent panel log entries. | Each message occupies one line. |
+
 ## 2026-12-02 — transfer DPID links by name
 
 | Before | After |

@@ -191,6 +191,10 @@ void refreshSelList(string shapeName, dyn_anytype dpt = makeDynAnytype(), dyn_an
  */
 void addLogEntry(string msg) {
 
+    // Таблица имеет фиксированную высоту строк. Полный многострочный ответ остаётся в дереве результата.
+    strreplace(msg, "\r\n", " ");
+    strreplace(msg, "\n", " ");
+    strreplace(msg, "\r", " ");
     setValue("LogTable", "insertLineN", 0);
     setValue("LogTable", "updateLine", 0, "Msg", msg);
 }

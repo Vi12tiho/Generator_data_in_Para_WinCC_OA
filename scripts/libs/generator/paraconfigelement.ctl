@@ -101,14 +101,97 @@ void setConfig(mapping dpes, bit32 configs) {
  * \param[in]       @
  * \param[in]       @
  */
+// У корня DP описание исторически записывается перед псевдонимом. Для DPE первым идёт Alias.
+dyn_string importCommonKeys(int kind, bool root) {
+    if (root) return makeDynString(COMMON_DESCRIPTION, COMMON_ALIAS);
+    dyn_string keys = makeDynString(COMMON_ALIAS, COMMON_DESCRIPTION);
+    if (kind == DPEL_INT || kind == DPEL_UINT || kind == DPEL_FLOAT || kind == DPEL_LONG || kind == DPEL_ULONG) {
+        keys.append(COMMON_FORMAT);
+        keys.append(COMMON_UNIT);
+    }
+    return keys;
+}
+
+string importCommonValue(mapping &attrs, string key) {
+    if (!mappingHasKey(attrs,key)) return "";
+    string value = attrs[key];
+    if (key == COMMON_FORMAT && substr(value,0,1) != "%") return "";
+    return value;
+}
+
+string commonAliasTarget(string address) {
+    if (strpos(address,":") < 0) address = getSystemName() + address;
+    if (strpos(address,".") < 0) address += ".";
+    return address;
+}
+
+// Владелец может измениться после предпросмотра. Проверяем его также непосредственно перед dpSetAlias.
+string commonAliasConflict(string target, string alias) {
+    string system = substr(target,0,strpos(target,":")+1);
+    string owner = dpAliasToName(system + "@" + alias);
+    dyn_errClass errors = getLastError();
+    if (dynlen(errors)) return "Не удалось проверить псевдоним «" + alias + "»: " + getErrorText(errors);
+    if (owner != "" && commonAliasTarget(owner) != target)
+        return "Псевдоним «" + alias + "» уже назначен " + owner;
+    return "";
+}
+
+string writeCommonField(string address, string key, string value) {
+    int rc;
+    if (key == COMMON_ALIAS) {
+        string current = dpGetAlias(address);
+        dyn_errClass readErrors = getLastError();
+        if (dynlen(readErrors)) return "Не удалось прочитать текущий псевдоним " + address + ": " + getErrorText(readErrors);
+        if (current == value) return "";
+        string conflict = commonAliasConflict(commonAliasTarget(address),value);
+        if (conflict != "") return conflict;
+        rc = dpSetAlias(address,value);
+    } else if (key == COMMON_DESCRIPTION) rc = dpSetDescription(address,value);
+    else if (key == COMMON_FORMAT) rc = dpSetFormat(address,value);
+    else rc = dpSetUnit(address,value);
+    dyn_errClass errors = getLastError();
+    if (rc == 0 && !dynlen(errors)) return "";
+    if (key == COMMON_ALIAS) {
+        string conflict = commonAliasConflict(commonAliasTarget(address),value);
+        if (conflict != "") return conflict;
+    }
+    string detail = dynlen(errors) ? getErrorText(errors) : "";
+    if (rc != 0) detail = "rc=" + (string)rc + (detail == "" ? "" : ", " + detail);
+    return "Ошибка записи " + key + ": " + detail;
+}
+
+// Один ключ результата соответствует ровно одному полю в дереве и одной записи журнала.
+void importIssue(string objectName, string reason, dyn_string &issues) {
+    issues.append(objectName + " — " + reason);
+    messagelist.addMessage(Message((string)getCurrentTime() + "|Загрузка JSON|" + objectName + "|" + reason, MessageType::error));
+}
+
+bool writeImportCommon(string tag, mapping &attrs, int kind, bool root, bool strict,
+                       mapping &handled, mapping &blocked, dyn_string &issues, bool report) {
+    string address = root ? tag + "." : tag;
+    string group = (root ? "DP " : "DPE ") + tag + " / _common.";
+    dyn_string keys = importCommonKeys(kind,root);
+    bool ok = true;
+    for (int i = 1; i <= dynlen(keys); i++) {
+        string key = keys[i], value = importCommonValue(attrs,key);
+        if (value == "") continue;
+        string field = group + key;
+        string reason = mappingHasKey(blocked,field) ? (string)blocked[field] : writeCommonField(address,key,value);
+        if (report) handled[field] = reason;
+        if (reason == "") continue;
+        importIssue(field,reason,issues);
+        ok = false;
+        if (strict) break;
+    }
+    return ok;
+}
+
 bool setDpCommonConfig(mapping dp, int numConfig = -1) {
     bool ok = true;
 
-    mapping  attributes, values;
-    string   alias, desc, dpName;
-    bool     isGood;
-
-    isGood = true;
+    mapping attributes, values, handled, blocked;
+    dyn_string issues;
+    string dpName;
 
     for (int i = 1; i <= mappinglen(dp); i++) {
 
@@ -147,26 +230,7 @@ bool setDpCommonConfig(mapping dp, int numConfig = -1) {
             messagelist.addMessage(Message(smsg, MessageType::info));
             continue;
         }
-        /*def value*/
-        alias   = "";
-        desc    = "";
-
-        if (mappingHasKey(attributes, COMMON_ALIAS)) {
-            alias = attributes[COMMON_ALIAS];
-        }
-        if (mappingHasKey(attributes, COMMON_DESCRIPTION)) {
-            desc = attributes[COMMON_DESCRIPTION];
-        }
-
-        if (desc != "" && !importWriteOk(dpName + ".", dpSetDescription(dpName + ".", desc))) {
-            ok = false;
-            continue;
-        }
-
-        if (alias != "" && !importWriteOk(dpName + ".", dpSetAlias(dpName + ".", alias))) {
-            ok = false;
-            continue;
-        }
+        if (!writeImportCommon(dpName,attributes,0,true,false,handled,blocked,issues,false)) ok = false;
     }
     return ok;
 }
@@ -211,6 +275,78 @@ string resolveDpidName(string name, string &target, mapping skippedPoints = make
     return "";
 }
 
+// Предпросмотр и запись одинаково трактуют числа, время, байты и ссылки.
+string prepareOriginalValue(mapping attrs, int elementType, bool namedDpid, mapping &skippedPoints,
+                            anytype &value, bool &writeValue) {
+    writeValue = false;
+    if (mappingHasKey(attrs, "_value")) {
+        if (mappingHasKey(attrs, ORIG_VALUE) &&
+            jsonEncode(makeMapping("v", attrs[ORIG_VALUE])) != jsonEncode(makeMapping("v", attrs["_value"])))
+            return "В _original.value и _original._value указаны разные значения";
+        if (getType(attrs["_value"]) == ANYTYPE_VAR && elementType != DPEL_BLOB) return "";
+        attrs[ORIG_VALUE] = attrs["_value"];
+    }
+    if (!mappingHasKey(attrs, ORIG_VALUE)) return "";
+    anytype raw = attrs[ORIG_VALUE];
+    switch (elementType) {
+        case DPEL_BOOL: value = (bool)raw; break;
+        case DPEL_INT: value = (int)raw; break;
+        case DPEL_LONG: value = (long)raw; break;
+        case DPEL_STRING: value = (string)raw; break;
+        case DPEL_UINT: value = (uint)raw; break;
+        case DPEL_ULONG:
+        case DPEL_BIT32:
+        case DPEL_BIT64: value = (ulong)raw; break;
+        case DPEL_FLOAT: value = (float)raw; break;
+        case DPEL_CHAR: value = (char)raw; break;
+        case DPEL_LANGSTRING: {
+            // Para хранит по строке на язык проекта. Одна ячейка Excel задаёт первую строку.
+            dyn_string requested = (dyn_string)raw;
+            langString nativeText = (langString)requested;
+            dyn_string translations = nativeText;
+            for (int i = dynlen(translations) + 1; i <= dynlen(requested); i++)
+                if (requested[i] != "") return "В JSON есть перевод для отсутствующего языка проекта (позиция " + (string)i + ")";
+            value = translations;
+            break;
+        }
+        case DPEL_BLOB: {
+            blob bytes;
+            string reason = decodeOriginalBlob(raw, bytes);
+            if (reason != "") return reason;
+            value = bytes;
+            break;
+        }
+        case DPEL_DPID: {
+            if (getType(raw) == ANYTYPE_VAR || (string)raw == "0" ||
+                (getType(raw) == STRING_VAR && ((string)raw == "" || !namedDpid))) return "";
+            string target;
+            string reason = getType(raw) == STRING_VAR ? resolveDpidName((string)raw, target, skippedPoints) : "Ожидается текстовое имя цели DPID";
+            if (reason != "") return reason + ". Местная ссылка сохранена";
+            value = target;
+            break;
+        }
+        case DPEL_TIME: {
+            time stamp;
+            if (getType(raw) == STRING_VAR && strpos((string)raw, "T") == 10) {
+                string iso = raw;
+                bool valid = regexpIndex("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,3})?Z$", iso) == 0;
+                if (valid) {
+                    string frac = strlen(iso) > 20 ? substr(iso, 20, strlen(iso) - 21) : "";
+                    string canonical = substr(iso, 0, 19) + "." + substr(frac + "000", 0, 3) + "Z";
+                    stamp = scanTimeUTC(canonical);
+                    valid = formatTimeUTC("ISO", stamp) == canonical;
+                }
+                if (!valid) return "Некорректная дата TIME в формате UTC: " + iso;
+            } else stamp = (time)raw;
+            value = stamp;
+            break;
+        }
+        default: return "Запись значения этого типа не поддерживается";
+    }
+    writeValue = true;
+    return "";
+}
+
 bool setOriginalConfig(mapping dpes, int numConfig = -1, bool namedDpid = false, mapping skippedPoints = makeMapping()) {
     bool ok = true;
 
@@ -237,113 +373,18 @@ bool setOriginalConfig(mapping dpes, int numConfig = -1, bool namedDpid = false,
         if (result)
             continue;
 
-        // В прежних JSON имя атрибута совпадало с именем в базе. Обе записи должны задавать одно значение.
-        if (mappingHasKey(attributes, "_value")) {
-            if (mappingHasKey(attributes, ORIG_VALUE) &&
-                jsonEncode(makeMapping(ORIG_VALUE, attributes[ORIG_VALUE])) != jsonEncode(makeMapping(ORIG_VALUE, attributes["_value"]))) {
-                messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|В _original.value и _original._value указаны разные значения", MessageType::warning));
-                ok = false;
-                continue;
-            }
-            // JSON null приходит как пустой anytype. Приведение его к числу затёрло бы прежнее значение нулём.
-            if (getType(attributes["_value"]) == ANYTYPE_VAR && elementType != DPEL_BLOB) continue;
-            attributes[ORIG_VALUE] = attributes["_value"];
-        }
-        if (mappingHasKey(attributes, ORIG_VALUE)) {
-
-            switch (elementType)
-            {
-              case DPEL_BOOL:
-                err = dpSetWait(dpe, (bool)attributes[ORIG_VALUE]);
-				        break;
-              case DPEL_INT:
-                err = dpSetWait(dpe, (int)attributes[ORIG_VALUE]);
-                break;
-              case DPEL_LONG:
-                err = dpSetWait(dpe, (long)attributes[ORIG_VALUE]);
-                break;
-              case DPEL_STRING:
-                err = dpSetWait(dpe, (string)attributes[ORIG_VALUE]);
-                break;
-              case DPEL_UINT:
-                err = dpSetWait(dpe, (uint)attributes[ORIG_VALUE]);
-                break;
-              case DPEL_ULONG:
-                err = dpSetWait(dpe, (ulong)attributes[ORIG_VALUE]);
-                break;
-              case DPEL_FLOAT:
-                err = dpSetWait(dpe, (float)attributes[ORIG_VALUE]);
-                break;
-              case DPEL_BIT32:
-                err = dpSetWait(dpe, (ulong)attributes[ORIG_VALUE]);
-                break;
-              case DPEL_BIT64:
-                err = dpSetWait(dpe, (ulong)attributes[ORIG_VALUE]);
-                break;
-              case DPEL_CHAR:
-                err = dpSetWait(dpe, (char)attributes[ORIG_VALUE]);
-                break;
-              case DPEL_BLOB: {
-                blob bytes;
-                string reason = decodeOriginalBlob(attributes[ORIG_VALUE], bytes);
-                if (reason != "") {
-                    messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|" + reason, MessageType::warning));
-                    ok = false;
-                    continue;
-                }
-                err = dpSetWait(dpe, bytes);
-                break;
-              }
-              case DPEL_DPID: {
-                anytype raw = attributes[ORIG_VALUE];
-                // Заглушка старых файлов и пустое значение не снимают действующую ссылку.
-                if (getType(raw) == ANYTYPE_VAR || (string)raw == "0" || (getType(raw) == STRING_VAR && (string)raw == "")) continue;
-                if (!namedDpid && getType(raw) == STRING_VAR) {
-                    messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|Перенос DPID по имени выключен, местная ссылка сохранена", MessageType::info));
-                    continue;
-                }
-                string target;
-                string reason = getType(raw) == STRING_VAR ? resolveDpidName((string)raw, target, skippedPoints) : "Ожидается текстовое имя цели DPID";
-                if (reason != "") {
-                    messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|" + reason + ". Местная ссылка сохранена", MessageType::warning));
-                    ok = false;
-                    continue;
-                }
-                err = dpSetWait(dpe + ":_original.._value", target);
-                break;
-              }
-              case DPEL_LANGSTRING:
-                err = dpSetWait(dpe, (dyn_string)attributes[ORIG_VALUE]);
-                break;
-              case DPEL_TIME: {
-                anytype raw = attributes[ORIG_VALUE];
-                time stamp;
-                if (getType(raw) == STRING_VAR && strpos((string)raw, "T") == 10) {
-                    // В 3.18 обычное приведение ISO-строки может подставить сегодняшнюю дату.
-                    // Выгрузка панели задаёт время UTC, старая запись Excel с точками — местное время.
-                    string iso = raw;
-                    bool valid = regexpIndex("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,3})?Z$", iso) == 0;
-                    if (valid) {
-                        string fraction = strlen(iso) > 20 ? substr(iso, 20, strlen(iso) - 21) : "";
-                        string canonical = substr(iso, 0, 19) + "." + substr(fraction + "000", 0, 3) + "Z";
-                        stamp = scanTimeUTC(canonical);
-                        valid = formatTimeUTC("ISO", stamp) == canonical;
-                    }
-                    if (!valid) {
-                        messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|Некорректная дата TIME в формате UTC: " + iso, MessageType::warning));
-                        ok = false;
-                        continue;
-                    }
-                } else stamp = (time)raw;
-                err = dpSetWait(dpe, stamp);
-                break;
-              }
-              default:
-                messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|Запись значения этого типа не поддерживается", MessageType::warning));
-                ok = false;
-                continue;
-            }
-            if (!importWriteOk(dpe, err)) ok = false;
+        anytype value;
+        bool writeValue;
+        string reason = prepareOriginalValue(attributes, elementType, namedDpid, skippedPoints, value, writeValue);
+        if (reason != "") {
+            messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|" + reason, MessageType::warning));
+            ok = false;
+        } else if (writeValue) {
+            string address = elementType == DPEL_DPID ? dpe + ":_original.._value" : dpe;
+            if (!importWriteOk(dpe, dpSetWait(address, value))) ok = false;
+        } else if (elementType == DPEL_DPID && !namedDpid && mappingHasKey(attributes, ORIG_VALUE) &&
+                   getType(attributes[ORIG_VALUE]) == STRING_VAR && (string)attributes[ORIG_VALUE] != "") {
+            messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|Перенос DPID по имени выключен, местная ссылка сохранена", MessageType::info));
         }
     }
     return ok;
@@ -356,90 +397,15 @@ bool setOriginalConfig(mapping dpes, int numConfig = -1, bool namedDpid = false,
  */
 bool setCommonConfig(mapping dpes, int numConfig = -1) {
     bool ok = true;
-
-    mapping  attributes, configs;
-    string   alias, desc, format, unit, dpe;
-    int      elementType, err;
-    bool     isGood, result;
-
-    isGood = true;
-
-    for (int j = 1; j <= mappinglen(dpes); j++) {
-
-        configs.clear();
-        attributes.clear();
-
-        if (isFunctionDefined("onProgressBars"))
-            onProgressBars(pLoadBars, pLoadBarMain, numConfig);
-
-        dpe     = mappingGetKey(dpes, j);
-        configs = mappingGetValue(dpes, j);
-
-        result = checkErrors(configs, attributes, elementType, dpe, __FUNCTION__, CONFIG_COMMON_NAME, ok);
-
-        if (result)
-            continue;
-
-        /*def value*/
-        alias   = "";
-        desc    = "";
-        format  = "";
-        unit    = "";
-        /*Вытаскиваем все атрибуты, да можно было этого не делать а сразу все или вообще через массив пиздануть так еще проще типа но нет:)*/
-        if (mappingHasKey(attributes, COMMON_ALIAS)) {
-            alias   = (string)attributes[COMMON_ALIAS];
-        }
-        if (mappingHasKey(attributes, COMMON_DESCRIPTION)) {
-            desc    = (string)attributes[COMMON_DESCRIPTION];
-        }
-        if (mappingHasKey(attributes, COMMON_FORMAT)) {
-            format  = (string)attributes[COMMON_FORMAT];
-        }
-        if (mappingHasKey(attributes, COMMON_UNIT)) {
-            unit    = (string)attributes[COMMON_UNIT];
-        }
-
-        if (alias != "" && !importWriteOk(dpe, dpSetAlias(dpe, alias))) {
-            ok = false;
-            continue;
-        }
-
-        if (desc != "" && !importWriteOk(dpe, dpSetDescription(dpe, desc))) {
-            ok = false;
-            continue;
-        }
-
-        /*Если нужны единицы измерения на другие типы данных раскомментируйте*/
-        if (elementType == DPEL_UINT ||
-            elementType == DPEL_INT ||
-            elementType == DPEL_ULONG ||
-            elementType == DPEL_LONG ||
-            /*elementType == DPEL_BOOL ||*/
-            /*elementType == DPEL_BIT32 ||*/
-            /*elementType == DPEL_BIT64 ||*/
-            /*elementType == DPEL_CHAR ||*/
-            /*elementType == DPEL_STRING ||*/
-            /*elementType == DPEL_BLOB ||*/
-            /*elementType == DPEL_DPID ||*/
-            /*elementType == DPEL_DYN_BOOL ||*/
-            /*elementType == DPEL_DYN_UINT ||*/
-            /*elementType == DPEL_DYN_INT ||*/
-            /*elementType == DPEL_DYN_ULONG ||*/
-            /*elementType == DPEL_DYN_LONG ||*/
-            /*elementType == DPEL_DYN_FLOAT ||*/
-            /*elementType == DPEL_DYN_STRING ||*/
-            elementType == DPEL_FLOAT) {
-
-            if (format != "" && format[0] == "%" && !importWriteOk(dpe, dpSetFormat(dpe, format))) {
-                ok = false;
-                continue;
-            }
-
-            if (unit != "" && !importWriteOk(dpe, dpSetUnit(dpe, unit))) {
-                ok = false;
-                continue;
-            }
-        }
+    mapping handled, blocked;
+    dyn_string issues;
+    for (int i = 1; i <= mappinglen(dpes); i++) {
+        string dpe = mappingGetKey(dpes,i);
+        mapping configs = dpes[dpe], attrs;
+        int kind;
+        if (isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars,pLoadBarMain,numConfig);
+        if (checkErrors(configs,attrs,kind,dpe,__FUNCTION__,CONFIG_COMMON_NAME,ok)) continue;
+        if (!writeImportCommon(dpe,attrs,kind,false,false,handled,blocked,issues,false)) ok = false;
     }
     return ok;
 }
