@@ -2,6 +2,12 @@
 
 [Russian version](CHANGELOG.md)
 
+## 2026-12-03 — Validate 64-bit values on import
+
+**Before** — importing `-1` into an unsigned `ULONG` appeared as a change and wrote `18446744073709551615`.
+
+**After** — for `LONG`, `ULONG` and `BIT64`, the preview flags an out-of-range or fractional `_original.value`. Applying the import preserves the existing value of that field.
+
 ## 2026-12-03 — Skip null Original values on import
 
 **Before**, importing `"value": null` from an older JSON file reset numbers, text and timestamps. BLOBs and arrays triggered an error.

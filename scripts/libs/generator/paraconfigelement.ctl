@@ -275,6 +275,45 @@ string resolveDpidName(string name, string &target, mapping skippedPoints = make
     return "";
 }
 
+// CTRL при переполнении может присвоить предел типа или обернуть отрицательное число в ulong.
+// Сверяем все десятичные разряды до записи. Обычные целые из jsonDecode не проходят через float.
+string prepareOriginalInt64(anytype raw, int elementType, anytype &value) {
+    bool signedType = elementType == DPEL_LONG;
+    string reason = signedType ? "Ожидается целое от -9223372036854775808 до 9223372036854775807" :
+                                 "Ожидается целое от 0 до 18446744073709551615";
+    string digits;
+    switch (getType(raw)) {
+        case INT_VAR:
+        case UINT_VAR:
+        case LONG_VAR:
+        case ULONG_VAR: digits = (string)raw; break;
+        case STRING_VAR: {
+            digits = strrtrim(strltrim((string)raw));
+            if (regexpIndex("^[+-]?[0-9]+$",digits) != 0) return reason;
+            bool negative = substr(digits,0,1) == "-";
+            if (negative || substr(digits,0,1) == "+") digits = substr(digits,1);
+            digits = strltrim(digits,"0");
+            if (digits == "") digits = "0";
+            else if (negative) digits = "-" + digits;
+            break;
+        }
+        case FLOAT_VAR: {
+            // Для экспоненциальной записи принимаем целые, пока float различает соседние значения.
+            float number = (float)raw;
+            if (fabs(number) > 9007199254740991.0) return reason + ". Укажите все цифры без экспоненты";
+            sprintf(digits,"%.0f",number);
+            if ((float)digits != number) return reason;
+            if (number == 0.0) digits = "0";
+            break;
+        }
+        default: return reason;
+    }
+    if (signedType) value = (long)digits;
+    else value = (ulong)digits;
+    if ((string)value != digits) return reason;
+    return "";
+}
+
 // Предпросмотр и запись одинаково трактуют числа, время, байты и ссылки.
 string prepareOriginalValue(mapping attrs, int elementType, bool namedDpid, mapping &skippedPoints,
                             anytype &value, bool &writeValue) {
@@ -293,12 +332,16 @@ string prepareOriginalValue(mapping attrs, int elementType, bool namedDpid, mapp
     switch (elementType) {
         case DPEL_BOOL: value = (bool)raw; break;
         case DPEL_INT: value = (int)raw; break;
-        case DPEL_LONG: value = (long)raw; break;
+        case DPEL_LONG:
+        case DPEL_ULONG:
+        case DPEL_BIT64: {
+            string reason = prepareOriginalInt64(raw,elementType,value);
+            if (reason != "") return reason;
+            break;
+        }
         case DPEL_STRING: value = (string)raw; break;
         case DPEL_UINT: value = (uint)raw; break;
-        case DPEL_ULONG:
-        case DPEL_BIT32:
-        case DPEL_BIT64: value = (ulong)raw; break;
+        case DPEL_BIT32: value = (ulong)raw; break;
         case DPEL_FLOAT: value = (float)raw; break;
         case DPEL_CHAR: value = (char)raw; break;
         case DPEL_LANGSTRING: {
