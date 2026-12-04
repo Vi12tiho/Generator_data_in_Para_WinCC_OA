@@ -2,6 +2,17 @@
 
 [Russian version](CHANGELOG.md)
 
+## 2026-12-04 — Para config editor
+
+**Before** — to change settings for several DPEs through the generator, users prepared a JSON file and imported it into Para.
+
+**After** — **Config editor…** opens a table for working directly with Para. Select one or more DPTs and a DPE name pattern such as `NPS1_NA*.Speed`. Check the fields in the tree and open them in the table. Each field shows a sample value and the number of matching DPEs where it is configured.
+
+- The table supports editing **Original value** for BOOL, INT, UINT, LONG, ULONG, FLOAT and STRING, the engineering unit in the active language, the group assigned to a configured NGA archive slot, and the alert handler’s active flag.
+- For adjacent continuous alarm ranges without hysteresis, you can edit their shared limit. The preview shows both affected thresholds. Limits are read-only while alert handling is active or an alert awaits acknowledgment.
+- The editor reads smoothing (`_smooth`), address (`_address`) and conversion settings (`_cmd_conv`, `_msg_conv`) from the assigned driver. The table distinguishes an unconfigured field, an offline driver and a field that could not be read.
+- The preview shows the old and new values for each edit. Applying the changes writes the confirmed cells and reports each result. If a value has changed in Para since it was read, the editor reports a conflict and preserves the current value.
+
 ## 2026-12-03 — JSON format version
 
 **Before** — full and selected exports omitted the format version. The panel opened files without any version notice.

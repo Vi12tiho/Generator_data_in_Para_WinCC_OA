@@ -3944,6 +3944,39 @@ void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, b
     </prop>
    </properties>
   </shape>
+  <shape Name="OpenConfigEditorBtn" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">302</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">425 311</prop>
+    <prop name="Location">425 311</prop>
+    <prop name="Size">220 32</prop>
+    <prop name="minimumSize">180 30</prop>
+    <prop name="sizePolicy"><sizePolicy vertical="Fixed" horizontal="Preferred"/></prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">True</prop>
+    <prop name="TabOrder">254</prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Font">
+     <prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+    </prop>
+    <prop name="BorderStyle">Styled</prop>
+    <prop name="Text">
+     <prop name="ru_RU.utf8">Редактор конфигов…</prop>
+     <prop name="en_US.utf8">Config editor…</prop>
+     <prop name="de_AT.utf8">Konfigurationseditor…</prop>
+    </prop>
+   </properties>
+   <events>
+    <script name="Clicked"><![CDATA[main(mapping event)
+{
+    ChildPanelOnCentral("InfoTabs/configEditor.xml", "Редактор конфигов", makeDynString());
+}]]></script>
+   </events>
+  </shape>
  </shapes>
  <groups>
   <layout parentSerial="2" Name="LAYOUT_GROUP8" serial="0">
@@ -4217,7 +4250,8 @@ void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, b
   </layout>
   <layout parentSerial="59" Name="LAYOUT_GROUP127" serial="58">
    <properties>
-    <prop idx="3" name="shapeSerial">227</prop>
+    <prop idx="3" name="shapeSerial">302</prop>
+    <prop idx="4" name="shapeSerial">227</prop>
     <prop idx="0" name="groupSerial">27</prop>
     <prop idx="1" name="groupSerial">45</prop>
     <prop idx="2" name="groupSerial">55</prop>
