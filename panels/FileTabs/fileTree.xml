@@ -17,7 +17,8 @@
   <prop name="layoutSpacing">0</prop>
  </properties>
  <events>
-  <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/panel.ctl&quot;
+  <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/locale.ctl&quot;
+#uses &quot;generator/panel.ctl&quot;
 
 /*
   Generatordb its mass configurator of data points in Para based on json-file
@@ -55,7 +56,7 @@
     <prop name="BackColor">_Window</prop>
     <prop name="TabOrder">0</prop>
     <prop name="ToolTipText">
-     <prop name="en_US.utf8">Для выбора файлов для загрузки, нужные отметить флажком.</prop>
+     <prop name="en_US.utf8">Check the file to import.</prop>
      <prop name="ru_RU.utf8">Для выбора файлов для загрузки, нужные отметить флажком.</prop>
     </prop>
     <prop name="snapMode">Point</prop>
@@ -80,7 +81,7 @@
 
   this.appendItem(&quot;&quot;, projPath, catalogs[dynlen(catalogs)]);
   projectPathInTreeView(this.name(), formatFile);
-  this.addColumn(&quot;Файлы в каталоге проекта&quot;);
+  this.addColumn(genText(&quot;Project files&quot;, &quot;Файлы в каталоге проекта&quot;));
 }
 ]]></script>
    </events>

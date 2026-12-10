@@ -1,3 +1,4 @@
+#uses "generator/locale.ctl"
 #uses "generator/consts.ctl"
 #uses "generator/helper.ctl"
 #uses "classes/Log.ctl"
@@ -202,7 +203,7 @@ bool sharedFunctionality(string dpe, dyn_string dpsPollGroup, int distribDriver,
 
     if ((daAttrArray[3] == DPATTR_ADDR_MODE_INPUT_POLL || daAttrArray[3] == DPATTR_ADDR_MODE_IO_POLL) && (daAttrArray[8] == "" || dynlen(dpsPollGroup) == 0 || !dpsPollGroup.contains("_" + daAttrArray[8]))) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нарушено одно из условий для группы опроса. 1 Для точки не указана группа опроса " + dpe + ". 2 Нет Ни одной группы опроса в проекте" + ". 3 Неверно указана группа опроса для точки " + dpe, MessageType::error));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Check the polling group. 1. No polling group specified for ", "Нарушено одно из условий для группы опроса. 1 Для точки не указана группа опроса ") + dpe + genText(". 2. The project has no polling groups", ". 2 Нет Ни одной группы опроса в проекте") + genText(". 3. Invalid polling group for ", ". 3 Неверно указана группа опроса для точки ") + dpe, MessageType::error));
         return true;
     }
 
@@ -259,8 +260,8 @@ bool readModbusPlcs(string dpe, dyn_string points, mapping &driversByPlc) {
     dyn_anytype values;
     int rc = dpGet(attrs, values);
     dyn_errClass errors = getLastError();
-    if (!importConfigIoOk("Чтение _Mod_Plc", dpe, rc, errors)) return false;
-    if (dynlen(values) != dynlen(attrs)) return rejectImportAddress(dpe, "Не удалось прочитать все номера ПЛК MODBUS");
+    if (!importConfigIoOk(genText("Read _Mod_Plc", "Чтение _Mod_Plc"), dpe, rc, errors)) return false;
+    if (dynlen(values) != dynlen(attrs)) return rejectImportAddress(dpe, genText("Could not read all MODBUS PLC numbers", "Не удалось прочитать все номера ПЛК MODBUS"));
     for (int i = 1; i < dynlen(values); i += 2) {
         int plc = (int)values[i];
         dyn_int drivers = makeDynInt();
@@ -275,13 +276,13 @@ bool modbus(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype 
             mapping driversByPlc = makeMapping()) {
     dyn_string ref = strsplit(daAttrArray[7], ".");
     if (daAttrArray[1] == 0 || daAttrArray[3] == 0)
-        return rejectImportAddress(dpe, "Не указан тип или направление адреса MODBUS");
+        return rejectImportAddress(dpe, genText("Missing MODBUS address type or direction", "Не указан тип или направление адреса MODBUS"));
     if (dynlen(ref) < 4 || regexpIndex("^[0-9]+(:[0-9]+)?$",ref[4]) < 0 ||
         regexpIndex("^[0-9]+$",ref[2]) < 0 || (float)ref[2] > 65535)
-        return rejectImportAddress(dpe, "В адресе MODBUS нужны номер ПЛК, код функции и адрес регистра");
+        return rejectImportAddress(dpe, genText("MODBUS addresses require a PLC number, function code and register address", "В адресе MODBUS нужны номер ПЛК, код функции и адрес регистра"));
     dyn_int fcNumbers = getModbusFcNumbers(ref[1], daAttrArray[3]);
     if (regexpIndex("^[0-9]+$",ref[3]) < 0 || !fcNumbers.contains((int)ref[3]))
-        return rejectImportAddress(dpe, "Неправильно указан FC в адресе MODBUS");
+        return rejectImportAddress(dpe, genText("Invalid MODBUS function code", "Неправильно указан FC в адресе MODBUS"));
 
     // Номер ПЛК хранится в PlcNumber. Имя внутренней точки может быть произвольным.
     // DrvNumber = 0 возможен у настроенного ПЛК до запуска драйвера.
@@ -291,55 +292,55 @@ bool modbus(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype 
         if (owners.contains(0) || owners.contains(distribDriver))
             return !sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
     }
-    return rejectImportAddress(dpe, "Не найден ПЛК MODBUS №" + ref[2] + " для драйвера №" + distribDriver);
+    return rejectImportAddress(dpe, genText("MODBUS PLC not found. PLC #", "Не найден ПЛК MODBUS №") + ref[2] + genText(" for driver #", " для драйвера №") + distribDriver);
 }
 
 bool opcua(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpOpcUa, dyn_string dpOpcUaServer, dyn_string dpOpcUaSubscription) {
     dyn_string ref = strsplit(daAttrArray[7], "$");
     if (daAttrArray[1] == 0 || daAttrArray[3] == 0)
-        return rejectImportAddress(dpe, "Не указан тип или направление адреса OPC UA");
+        return rejectImportAddress(dpe, genText("Missing OPC UA address type or direction", "Не указан тип или направление адреса OPC UA"));
     // Без подписки встречается и короткая запись Server$$Variant$Item.
     string reference = daAttrArray[7];
     if (regexpIndex("^[^$]+[$][^$]*[$][0-9]+[$][0-9]+[$].+", reference) < 0 &&
         regexpIndex("^[^$]+[$][$][0-9]+[$][^$].*", reference) < 0)
-        return rejectImportAddress(dpe, "Неполная ссылка OPC UA: нужны сервер и идентификатор узла");
+        return rejectImportAddress(dpe, genText("Incomplete OPC UA reference. Provide a server and node ID", "Неполная ссылка OPC UA: нужны сервер и идентификатор узла"));
     string client = "_OPCUA" + (string)distribDriver;
     string server = "_" + ref[1];
-    if (!dpOpcUa.contains(client)) return rejectImportAddress(dpe, "Не найдена точка клиента " + client);
-    if (!dpOpcUaServer.contains(server)) return rejectImportAddress(dpe, "Не найден сервер OPC UA «" + ref[1] + "»");
+    if (!dpOpcUa.contains(client)) return rejectImportAddress(dpe, genText("Client point not found: ", "Не найдена точка клиента ") + client);
+    if (!dpOpcUaServer.contains(server)) return rejectImportAddress(dpe, genText("OPC UA server not found: «", "Не найден сервер OPC UA «") + ref[1] + "»");
 
     // Как в штатной панели 3.18, сервер выбирается из Config.Servers клиента,
     // а подписка — из Config.Subscriptions этого сервера.
     dyn_string assigned;
     int rc = dpGet(client + ".Config.Servers", assigned);
     dyn_errClass errors = getLastError();
-    if (!importConfigIoOk("Чтение " + client + ".Config.Servers", dpe, rc, errors)) return false;
-    if (!assigned.contains(ref[1])) return rejectImportAddress(dpe, "Сервер «" + ref[1] + "» не назначен клиенту " + client);
+    if (!importConfigIoOk(genText("Reading ", "Чтение ") + client + ".Config.Servers", dpe, rc, errors)) return false;
+    if (!assigned.contains(ref[1])) return rejectImportAddress(dpe, genText("Server «", "Сервер «") + ref[1] + genText("» is not assigned to client ", "» не назначен клиенту ") + client);
     if (ref[2] != "") {
         string subscription = "_" + ref[2];
         if (!dpOpcUaSubscription.contains(subscription))
-            return rejectImportAddress(dpe, "Не найдена подписка OPC UA «" + ref[2] + "»");
+            return rejectImportAddress(dpe, genText("OPC UA subscription not found: «", "Не найдена подписка OPC UA «") + ref[2] + "»");
         rc = dpGet(server + ".Config.Subscriptions", assigned);
         errors = getLastError();
-        if (!importConfigIoOk("Чтение " + server + ".Config.Subscriptions", dpe, rc, errors)) return false;
+        if (!importConfigIoOk(genText("Reading ", "Чтение ") + server + ".Config.Subscriptions", dpe, rc, errors)) return false;
         for (int i = 1; i <= dynlen(assigned); i++) assigned[i] = dpSubStr(assigned[i], DPSUB_DP);
         if (!assigned.contains(subscription))
-            return rejectImportAddress(dpe, "Подписка «" + ref[2] + "» не назначена серверу «" + ref[1] + "»");
+            return rejectImportAddress(dpe, genText("Subscription «", "Подписка «") + ref[2] + genText("» is not assigned to server «", "» не назначена серверу «") + ref[1] + "»");
         if (daAttrArray[3] != DPATTR_ADDR_MODE_INPUT_SPONT && daAttrArray[3] != DPATTR_ADDR_MODE_IO_SPONT)
-            return rejectImportAddress(dpe, "Для подписки OPC UA требуется спонтанный ввод");
+            return rejectImportAddress(dpe, genText("OPC UA subscriptions require spontaneous input", "Для подписки OPC UA требуется спонтанный ввод"));
     }
     return !sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
 }
 
 bool opc(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype daAttrArray, dyn_string dpOpcServer, dyn_string dpOpcGroup) {
     if (daAttrArray[1] == 0 || daAttrArray[3] == 0)
-        return rejectImportAddress(dpe, "Не указан тип или направление адреса OPC");
+        return rejectImportAddress(dpe, genText("Missing OPC address type or direction", "Не указан тип или направление адреса OPC"));
     // Знак $ внутри ItemID допустим. Первые два разделителя отделяют сервер и группу.
     dyn_string ref = strsplit(daAttrArray[7], "$");
     if (dynlen(ref) < 3 || ref[1] == "" || ref[2] == "")
-        return rejectImportAddress(dpe, "В адресе OPC нужны сервер, группа и ItemID");
-    if (!dpOpcServer.contains("_" + ref[1])) return rejectImportAddress(dpe, "Не найден сервер OPC «" + ref[1] + "»");
-    if (!dpOpcGroup.contains("_" + ref[2])) return rejectImportAddress(dpe, "Не найдена группа OPC «" + ref[2] + "»");
+        return rejectImportAddress(dpe, genText("OPC addresses require a server, a group and an ItemID", "В адресе OPC нужны сервер, группа и ItemID"));
+    if (!dpOpcServer.contains("_" + ref[1])) return rejectImportAddress(dpe, genText("OPC server not found: «", "Не найден сервер OPC «") + ref[1] + "»");
+    if (!dpOpcGroup.contains("_" + ref[2])) return rejectImportAddress(dpe, genText("OPC group not found: «", "Не найдена группа OPC «") + ref[2] + "»");
     return !sharedFunctionality(dpe, dpsPollGroup, distribDriver, daAttrArray);
 }
 /*
@@ -353,13 +354,13 @@ bool snmp(string dpe, dyn_string dpsPollGroup, int distribDriver, dyn_anytype da
 
     if (daAttrArray[1] == 0) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "addressType равен 0 либо неопределен", MessageType::error));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("addressType is zero or undefined", "addressType равен 0 либо неопределен"), MessageType::error));
         return false;
     }
 
     if (daAttrArray[7] == "") {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет ссылки(адреса)", MessageType::error));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Missing address reference", "Нет ссылки(адреса)"), MessageType::error));
         return false;
     }
 

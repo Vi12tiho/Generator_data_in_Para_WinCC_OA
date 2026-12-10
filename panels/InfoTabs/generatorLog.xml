@@ -45,9 +45,9 @@
      <prop name="Visible">True</prop>
      <prop name="Editable">False</prop>
      <prop name="Label">
-      <prop name="en_US.utf8">Сообщения</prop>
+      <prop name="en_US.utf8">Messages</prop>
       <prop name="ru_RU.utf8">Сообщения</prop>
-      <prop name="de_AT.utf8">Сообщения</prop>
+      <prop name="de_AT.utf8">Messages</prop>
      </prop>
      <prop name="ToolTipText">
       <prop name="en_US.utf8"></prop>

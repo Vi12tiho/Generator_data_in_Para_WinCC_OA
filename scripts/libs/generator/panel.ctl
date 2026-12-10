@@ -1,3 +1,4 @@
+#uses "generator/locale.ctl"
 #uses "generator/consts.ctl"
 #uses "classes/Log.ctl"
 
@@ -136,7 +137,7 @@ void createMappingHashPointAndPointHash(mapping &pointhash, mapping &hashpoint, 
 
       if (mappingHasKey(hashpoint, sumhash)) {
 
-          smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + ds[i] + "|" + "Остались коллизии при создании хэш-таблицы. Возможна некорректная работа";
+          smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + ds[i] + "|" + genText("Unresolved hash table collisions may affect the result", "Остались коллизии при создании хэш-таблицы. Возможна некорректная работа");
           messagelist.addMessage(Message(smsg, MessageType::warning));
       }
 
@@ -162,7 +163,7 @@ void refreshSelList(string shapeName, dyn_anytype dpt = makeDynAnytype(), dyn_an
 
     if (!shapeExists(shapeName)) {
 
-        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Не найден графический объект: " + shapeName;
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + genText("Graphic object not found: ", "Не найден графический объект: ") + shapeName;
         messagelist.addMessage(Message(smsg, MessageType::error));
         return;
     }
@@ -207,7 +208,7 @@ void fillSelList(string shapeName, dyn_string ds) {
 
     if (!shapeExists(shapeName)) {
 
-        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Не найден графический объект: " + shapeName;
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + genText("Graphic object not found: ", "Не найден графический объект: ") + shapeName;
         messagelist.addMessage(Message(smsg, MessageType::error));
         return;
     }
@@ -223,7 +224,7 @@ void clearTree(string shapeName) {
 
     if (!shapeExists(shapeName)) {
 
-        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Не найден графический объект: " + shapeName;
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + genText("Graphic object not found: ", "Не найден графический объект: ") + shapeName;
         messagelist.addMessage(Message(smsg, MessageType::error));
         return;
     }
@@ -237,7 +238,7 @@ void clearSelList(string shapeName) {
 
     if (!shapeExists(shapeName)) {
 
-        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Не найден графический объект: " + shapeName;
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + genText("Graphic object not found: ", "Не найден графический объект: ") + shapeName;
         messagelist.addMessage(Message(smsg, MessageType::error));
         return;
     }
@@ -252,7 +253,7 @@ void clearTable(string shapeName) {
 
     if (!shapeExists(shapeName)) {
 
-        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Не найден графический объект: " + shapeName;
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + genText("Graphic object not found: ", "Не найден графический объект: ") + shapeName;
         messagelist.addMessage(Message(smsg, MessageType::error));
         return;
     }
@@ -268,7 +269,7 @@ void initTableSize(string shapeName, dyn_int columnsWidth) {
 
     if (!shapeExists(shapeName)) {
 
-        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Не найден графический объект: " + shapeName;
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + genText("Graphic object not found: ", "Не найден графический объект: ") + shapeName;
         messagelist.addMessage(Message(smsg, MessageType::error));
         return;
     }
@@ -287,7 +288,7 @@ void initTableSettings(string shapeName, dyn_string columnNames) {
 
     if (!shapeExists(shapeName)) {
 
-        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Не найден графический объект: " + shapeName;
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + genText("Graphic object not found: ", "Не найден графический объект: ") + shapeName;
         messagelist.addMessage(Message(smsg, MessageType::error));
         return;
     }
@@ -688,7 +689,7 @@ void fillArchiveTable(string shapeName, mapping dpes) {
         if (!mappingHasKey(configs, DPE_ELEMENTTYPE)) {
             smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "";
             messagelist.addMessage(Message(smsg, MessageType::error));
-            addLogEntry("у точки нет типа данных заполнять ее не будем " + dpe);
+            addLogEntry(genText("Point has no data type and will be skipped ", "у точки нет типа данных заполнять ее не будем ") + dpe);
             continue;
         }
 
@@ -710,7 +711,7 @@ void fillArchiveTable(string shapeName, mapping dpes) {
         if (!mappingHasKey(configs, CONFIG_ARCHIVE_NAME)) {
             smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "";
             messagelist.addMessage(Message(smsg, MessageType::error));
-            DebugTN(__FUNCTION__, dpe, "Нет конфигурационного элемента _address");
+            DebugTN(__FUNCTION__, dpe, genText("Missing _address configuration", "Нет конфигурационного элемента _address"));
             continue;
         }
 
@@ -719,7 +720,7 @@ void fillArchiveTable(string shapeName, mapping dpes) {
         if (mappinglen(attributes) == 0) {
             smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "";
             messagelist.addMessage(Message(smsg, MessageType::error));
-            DebugTN(__FUNCTION__, dpe, "У конфигурационного элемента _address нет атрибутов.");
+            DebugTN(__FUNCTION__, dpe, genText("The _address configuration has no attributes.", "У конфигурационного элемента _address нет атрибутов."));
             continue;
         }
 

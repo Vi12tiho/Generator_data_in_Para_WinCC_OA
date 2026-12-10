@@ -8,7 +8,8 @@
   <prop name="layoutSpacing">6</prop>
  </properties>
  <events>
-  <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/previewDiff.ctl&quot;
+  <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/locale.ctl&quot;
+#uses &quot;generator/previewDiff.ctl&quot;
 
 mapping nodes, parents, branches, details, actions, totals, elementTypes;
 dyn_string topLevels, errorsInTree, writtenInTree;
@@ -67,16 +68,16 @@ string rowNode(dyn_string row,mapping &amp;types,mapping &amp;meta,int index) {
     string tag = row[2], field = row[3], group = row[6];
     if (strpos(group,&quot;DPT &quot;) == 0) {
         string root = treeNode(systemNode,&quot;type&quot;,tag,tag,&quot;dptype&quot;);
-        string schema = treeNode(root,&quot;schema&quot;,&quot;&quot;,&quot;Структура DPT&quot;,&quot;struct&quot;);
+        string schema = treeNode(root,&quot;schema&quot;,&quot;&quot;,genText(&quot;DPT structure&quot;, &quot;Структура DPT&quot;),&quot;struct&quot;);
         if (field == &quot;DPT&quot;) return schema;
         string path = substr(field,4);
         int kind = mappingHasKey(meta,&quot;elementType&quot;) ? (int)meta[&quot;elementType&quot;] : 0;
-        return path == &quot;.&quot; ? treeNode(schema,&quot;element&quot;,&quot;.&quot;,&quot;Корень DPT&quot;,elementIcon(kind)) : pathInTree(schema,path,kind);
+        return path == &quot;.&quot; ? treeNode(schema,&quot;element&quot;,&quot;.&quot;,genText(&quot;DPT root&quot;, &quot;Корень DPT&quot;),elementIcon(kind)) : pathInTree(schema,path,kind);
     }
     int dot = strpos(tag,&quot;.&quot;);
     string dp = dot &lt; 0 ? tag : substr(tag,0,dot);
     if (!mappingHasKey(types,dp)) {
-        string messages = treeNode(systemNode,&quot;messages&quot;,&quot;&quot;,&quot;Сообщения загрузки&quot;,&quot;config&quot;);
+        string messages = treeNode(systemNode,&quot;messages&quot;,&quot;&quot;,genText(&quot;Import messages&quot;, &quot;Сообщения загрузки&quot;),&quot;config&quot;);
         return treeNode(messages,&quot;message&quot;,(string)index,tag,&quot;configattr&quot;);
     }
     string dpt = types[dp];
@@ -84,10 +85,10 @@ string rowNode(dyn_string row,mapping &amp;types,mapping &amp;meta,int index) {
     string node = treeNode(root,&quot;point&quot;,dp,dp,dp == &quot;_mp_&quot; + dpt ? &quot;master&quot; : &quot;datapoint&quot;);
     if (field == &quot;DP&quot;) return node;
     int kind = mappingHasKey(elementTypes,tag) ? (int)elementTypes[tag] : 0;
-    if (dot &lt; 0 &amp;&amp; strpos(group,&quot;DPE &quot;) == 0) node = treeNode(node,&quot;element&quot;,&quot;&quot;,&quot;Значение DP&quot;,elementIcon(kind));
+    if (dot &lt; 0 &amp;&amp; strpos(group,&quot;DPE &quot;) == 0) node = treeNode(node,&quot;element&quot;,&quot;&quot;,genText(&quot;DP value&quot;, &quot;Значение DP&quot;),elementIcon(kind));
     if (dot &gt;= 0) {
         string path = substr(tag,dot+1);
-        node = path == &quot;&quot; ? treeNode(node,&quot;element&quot;,&quot;.&quot;,&quot;Корневой DPE&quot;,elementIcon(kind)) : pathInTree(node,path,kind);
+        node = path == &quot;&quot; ? treeNode(node,&quot;element&quot;,&quot;.&quot;,genText(&quot;Root DPE&quot;, &quot;Корневой DPE&quot;),elementIcon(kind)) : pathInTree(node,path,kind);
     }
     if (field == &quot;&quot; || field == &quot;DPE&quot;) return node;
     int split = strpos(field,&quot;.&quot;);
@@ -96,6 +97,7 @@ string rowNode(dyn_string row,mapping &amp;types,mapping &amp;meta,int index) {
     return split &lt; 0 ? node : treeNode(node,&quot;field&quot;,substr(field,split+1),substr(field,split+1),&quot;configattr&quot;);
 }
 
+// Коды действий остаются общими для всех языков. Переводим только то, что видит оператор.
 string rowStatus(string action, string planned) {
     if (action == &quot;Ошибка&quot;) return &quot;!&quot;;
     if (action == &quot;Совпадает&quot; || (action == &quot;Пропущено&quot; &amp;&amp; planned == &quot;Совпадает&quot;)) return &quot;=&quot;;
@@ -107,14 +109,14 @@ string rowStatus(string action, string planned) {
 
 string statusLabel(string status, string planned) {
     string mark = statusMark(status) + &quot; &quot;;
-    if (status == &quot;=&quot;) return mark + &quot;Без изменений&quot;;
-    if (status == &quot;+&quot;) return mark + (showingResult ? &quot;Добавлено&quot; : &quot;Добавить&quot;);
-    if (status == &quot;-&quot;) return mark + (showingResult ? &quot;Удалено&quot; : &quot;Удалить&quot;);
-    if (status == &quot;!&quot;) return mark + &quot;Ошибка&quot;;
-    if (status == &quot;skip&quot;) return mark + (showingResult ? &quot;Пропущено&quot; : &quot;Пропустить&quot;);
-    if (status == &quot;unset&quot;) return mark + &quot;Не задано&quot;;
-    if (planned == &quot;Пересоздать конфиг&quot;) return mark + (showingResult ? &quot;Пересоздано&quot; : &quot;Пересоздать&quot;);
-    return mark + (showingResult ? &quot;Изменено&quot; : &quot;Изменить&quot;);
+    if (status == &quot;=&quot;) return mark + genText(&quot;Unchanged&quot;, &quot;Без изменений&quot;);
+    if (status == &quot;+&quot;) return mark + (showingResult ? genText(&quot;Added&quot;, &quot;Добавлено&quot;) : genText(&quot;Add&quot;, &quot;Добавить&quot;));
+    if (status == &quot;-&quot;) return mark + (showingResult ? genText(&quot;Removed&quot;, &quot;Удалено&quot;) : genText(&quot;Remove&quot;, &quot;Удалить&quot;));
+    if (status == &quot;!&quot;) return mark + genText(&quot;Error&quot;, &quot;Ошибка&quot;);
+    if (status == &quot;skip&quot;) return mark + (showingResult ? genText(&quot;Skipped&quot;, &quot;Пропущено&quot;) : genText(&quot;Skip&quot;, &quot;Пропустить&quot;));
+    if (status == &quot;unset&quot;) return mark + genText(&quot;Not set&quot;, &quot;Не задано&quot;);
+    if (planned == &quot;Пересоздать конфиг&quot;) return mark + (showingResult ? genText(&quot;Recreated&quot;, &quot;Пересоздано&quot;) : genText(&quot;Recreate&quot;, &quot;Пересоздать&quot;));
+    return mark + (showingResult ? genText(&quot;Changed&quot;, &quot;Изменено&quot;) : genText(&quot;Change&quot;, &quot;Изменить&quot;));
 }
 
 void paintStatus(string id,string status) {
@@ -158,9 +160,10 @@ void addReviewItem(dyn_string row,mapping &amp;types,int index) {
     string planned = mappingHasKey(meta,&quot;plannedAction&quot;) ? (string)meta[&quot;plannedAction&quot;] : row[1];
     string status = rowStatus(row[1],planned), label = statusLabel(status,planned);
     string note;
-    if (showingResult &amp;&amp; status != &quot;!&quot;) note = row[1] + &quot;.&quot;;
-    if (!showingResult &amp;&amp; planned == &quot;Пересоздать конфиг&quot;) note = &quot;Существующий конфиг будет снят и создан по параметрам JSON.&quot;;
-    if (strpos(row[3],&quot;DPT &quot;) == 0) note += &quot; Изменение структуры затрагивает все точки этого типа.&quot;;
+    if (showingResult &amp;&amp; status != &quot;!&quot;)
+        note = (row[1] == &quot;Применено&quot; ? genText(&quot;Applied&quot;, &quot;Применено&quot;) : genText(&quot;Skipped&quot;, &quot;Пропущено&quot;)) + &quot;.&quot;;
+    if (!showingResult &amp;&amp; planned == &quot;Пересоздать конфиг&quot;) note = genText(&quot;The existing config will be removed and recreated from JSON.&quot;, &quot;Существующий конфиг будет снят и создан по параметрам JSON.&quot;);
+    if (strpos(row[3],&quot;DPT &quot;) == 0) note += genText(&quot; This change affects all points of the type.&quot;, &quot; Изменение структуры затрагивает все точки этого типа.&quot;);
     bool valueField = row[3] == &quot;_original.value&quot; || strpos(row[3],&quot;_common.&quot;) == 0;
     putValues(id,label,status,row[2],row[3],row[4],row[5],note,valueField);
     actions[id] = label;
@@ -169,8 +172,8 @@ void addReviewItem(dyn_string row,mapping &amp;types,int index) {
     else if (row[1] == &quot;Применено&quot;) writtenInTree.append(id);
     if (!mappingHasKey(meta,&quot;before&quot;) || !mappingHasKey(meta,&quot;after&quot;)) return;
     mapping oldFields = meta[&quot;before&quot;], newFields = meta[&quot;after&quot;];
-    if (mappinglen(oldFields)) ReviewTree.setText(id,2,&quot;Параметров: &quot; + (string)mappinglen(oldFields));
-    if (row[1] != &quot;Ошибка&quot; &amp;&amp; mappinglen(newFields)) ReviewTree.setText(id,3,&quot;Параметров: &quot; + (string)mappinglen(newFields));
+    if (mappinglen(oldFields)) ReviewTree.setText(id,2,genText(&quot;Parameters: &quot;, &quot;Параметров: &quot;) + (string)mappinglen(oldFields));
+    if (row[1] != &quot;Ошибка&quot; &amp;&amp; mappinglen(newFields)) ReviewTree.setText(id,3,genText(&quot;Parameters: &quot;, &quot;Параметров: &quot;) + (string)mappinglen(newFields));
     dyn_string keys = mappingKeys(oldFields);
     for (int j = 1; j &lt;= mappinglen(newFields); j++) {
         string key = mappingGetKey(newFields,j);
@@ -180,8 +183,8 @@ void addReviewItem(dyn_string row,mapping &amp;types,int index) {
     for (int j = 1; j &lt;= dynlen(keys); j++) {
         string key = keys[j], child = treeNode(id,&quot;attribute&quot;,key,key,&quot;configattr&quot;);
         bool had = mappingHasKey(oldFields,key), has = mappingHasKey(newFields,key);
-        string oldText = had ? (string)oldFields[key] : &quot;Отсутствует&quot;;
-        string newText = has ? (string)newFields[key] : (showingResult ? &quot;Отсутствует&quot; : &quot;Не задано в JSON&quot;);
+        string oldText = had ? (string)oldFields[key] : genText(&quot;Missing&quot;, &quot;Отсутствует&quot;);
+        string newText = has ? (string)newFields[key] : (showingResult ? genText(&quot;Missing&quot;, &quot;Отсутствует&quot;) : genText(&quot;Not specified in JSON&quot;, &quot;Не задано в JSON&quot;));
         // Отсутствие параметра в JSON само по себе не является командой удаления.
         string attrStatus = !had ? &quot;+&quot; : (!has ? (showingResult ? &quot;-&quot; : &quot;unset&quot;) : (oldText == newText ? &quot;=&quot; : &quot;~&quot;));
         putValues(child,statusLabel(attrStatus,&quot;&quot;),attrStatus,row[2],row[3]+&quot;  &quot;+key,oldText,newText,&quot;&quot;,true);
@@ -200,7 +203,7 @@ string countLegend(mapping &amp;counts,bool allStatuses) {
         int n = countOf(counts,code);
         if (!allStatuses &amp;&amp; n == 0) continue;
         string label = statusLabel(code,&quot;&quot;);
-        if (code == &quot;=&quot;) label = statusMark(code) + (showingResult ? &quot; Уже совпадало&quot; : &quot; Уже совпадает&quot;);
+        if (code == &quot;=&quot;) label = statusMark(code) + (showingResult ? genText(&quot; Already matched&quot;, &quot; Уже совпадало&quot;) : genText(&quot; Already matches&quot;, &quot; Уже совпадает&quot;));
         words.append(label + &quot;: &quot; + (string)n);
     }
     return strjoin(words,allStatuses ? &quot;      &quot; : &quot;\n&quot;);
@@ -247,10 +250,10 @@ void nextResultItem() {
     mapping types = doc[&quot;pointTypes&quot;];
     if (mappingHasKey(doc,&quot;elementTypes&quot;)) elementTypes = doc[&quot;elementTypes&quot;];
     showingResult = doc[&quot;result&quot;];
-    ReviewTree.addColumn(&quot;Тег / конфиг / поле&quot;);
-    ReviewTree.addColumn(showingResult ? &quot;Итог&quot; : &quot;Действие&quot;);
-    ReviewTree.addColumn(&quot;Было&quot;);
-    ReviewTree.addColumn(showingResult ? &quot;Результат&quot; : &quot;Станет&quot;);
+    ReviewTree.addColumn(genText(&quot;Tag / config / field&quot;, &quot;Тег / конфиг / поле&quot;));
+    ReviewTree.addColumn(showingResult ? genText(&quot;Status&quot;, &quot;Итог&quot;) : genText(&quot;Action&quot;, &quot;Действие&quot;));
+    ReviewTree.addColumn(genText(&quot;Before&quot;, &quot;Было&quot;));
+    ReviewTree.addColumn(showingResult ? genText(&quot;Result&quot;, &quot;Результат&quot;) : genText(&quot;After&quot;, &quot;Станет&quot;));
     // Ширину тега и действия можно менять вручную. Остаток делят «Было» и «Станет».
     ReviewTree.setColumnWidthMode(0,TREE_WIDTH_MANUAL);
     ReviewTree.setColumnWidth(0,300);
@@ -278,19 +281,19 @@ void nextResultItem() {
     int errors = countOf(counts,&quot;!&quot;);
     string summary = doc[&quot;notice&quot;];
     if (showingResult) {
-        if (summary == &quot;&quot;) summary = errors ? &quot;Загрузка завершена с ошибками&quot; : &quot;Загрузка завершена&quot;;
-        Footer.text = summary + &quot;\nЗаписано: &quot; + (string)writes + &quot;. Ошибок: &quot; + (string)errors + &quot;.&quot;;
+        if (summary == &quot;&quot;) summary = errors ? genText(&quot;Import completed with errors&quot;, &quot;Загрузка завершена с ошибками&quot;) : genText(&quot;Import complete&quot;, &quot;Загрузка завершена&quot;);
+        Footer.text = summary + genText(&quot;\nWritten: &quot;, &quot;\nЗаписано: &quot;) + (string)writes + genText(&quot;. Errors: &quot;, &quot;. Ошибок: &quot;) + (string)errors + &quot;.&quot;;
         summary += &quot;. &quot;;
     } else if (!writes) {
-        Footer.text = errors ? &quot;Нет изменений для записи. Ошибок: &quot; + (string)errors + &quot;.&quot; : &quot;Нет изменений для записи.&quot;;
+        Footer.text = errors ? genText(&quot;No changes to write. Errors: &quot;, &quot;Нет изменений для записи. Ошибок: &quot;) + (string)errors + &quot;.&quot; : genText(&quot;No changes to write.&quot;, &quot;Нет изменений для записи.&quot;);
     }
     Footer.visible(showingResult || !writes);
-    Summary.text = summary + (showingResult ? &quot;Пропуски и совпадения (· и =): &quot; : &quot;Без записи (· и =): &quot;) +
-                   (string)noWrite + &quot;.    Число у знака — количество таких операций в ветке.&quot;;
+    Summary.text = summary + (showingResult ? genText(&quot;Skipped and unchanged (· and =): &quot;, &quot;Пропуски и совпадения (· и =): &quot;) : genText(&quot;Skipped or unchanged (· and =): &quot;, &quot;Без записи (· и =): &quot;)) +
+                   (string)noWrite + genText(&quot;.    Each count shows how many operations of that kind are in the branch.&quot;, &quot;.    Число у знака — количество таких операций в ветке.&quot;);
     Legend.text = countLegend(counts,true);
     if (showingResult) {
-        Cancel.text = &quot;Закрыть&quot;;
-        Apply.text = errors ? (errors &gt; 1 ? &quot;Следующая ошибка&quot; : &quot;К ошибке&quot;) : (writes &gt; 1 ? &quot;Следующая запись&quot; : &quot;К записи&quot;);
+        Cancel.text = genText(&quot;Close&quot;, &quot;Закрыть&quot;);
+        Apply.text = errors ? (errors &gt; 1 ? genText(&quot;Next error&quot;, &quot;Следующая ошибка&quot;) : genText(&quot;Go to error&quot;, &quot;К ошибке&quot;)) : (writes &gt; 1 ? genText(&quot;Next write&quot;, &quot;Следующая запись&quot;) : genText(&quot;Go to write&quot;, &quot;К записи&quot;));
         Apply.visible(errors || writes);
         Apply.enabled(true);
         nextResultItem();

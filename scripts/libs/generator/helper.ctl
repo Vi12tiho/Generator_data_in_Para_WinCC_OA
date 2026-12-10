@@ -1,3 +1,4 @@
+#uses "generator/locale.ctl"
 #uses "generator/consts.ctl"
 #uses "classes/Log.ctl"
 
@@ -105,7 +106,7 @@ bool checkErrors(mapping configs, mapping &attributes, int &elementType, string 
     if (!dpExists(dpe)) {
 
         ok = false;
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|DPE отсутствует в проекте", MessageType::error));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + genText("|DPE not found in the project", "|DPE отсутствует в проекте"), MessageType::error));
         return true;
     }
 
@@ -115,27 +116,27 @@ bool checkErrors(mapping configs, mapping &attributes, int &elementType, string 
     if (!mappingHasKey(configs, DPE_ELEMENTTYPE)) {
 
         ok = false;
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|Не указан dpElementType", MessageType::error));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + genText("|Missing dpElementType", "|Не указан dpElementType"), MessageType::error));
         return true;
     }
 
     elementType = dpElementType(dpe);
     if (!importElementTypeMatches(dpe,(string)configs[DPE_ELEMENTTYPE],elementType,configname)) {
         ok = false;
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|Тип DPE не совпадает с dpElementType в JSON", MessageType::error));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + genText("|DPE type differs from dpElementType in JSON", "|Тип DPE не совпадает с dpElementType в JSON"), MessageType::error));
         return true;
     }
 
     // Если в JSON раздел пропущен или пуст, оставляем текущие настройки DPE в Para.
     if (!mappingHasKey(configs, configname)) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|" + "Нет конфигурационного элемента " + configname, MessageType::info));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|" + genText("Missing configuration ", "Нет конфигурационного элемента ") + configname, MessageType::info));
         return true;
     }
 
     if (getType(configs[configname]) != MAPPING_VAR) {
         ok = false;
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|" + configname + " должен быть объектом JSON", MessageType::warning));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|" + configname + genText(" must be a JSON object", " должен быть объектом JSON"), MessageType::warning));
         return true;
     }
 
@@ -143,7 +144,7 @@ bool checkErrors(mapping configs, mapping &attributes, int &elementType, string 
 
     if (mappinglen(attributes) == 0) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|" + "У конфигурационного элемента " + configname + " нет атрибутов", MessageType::info));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + functionname + "|" + dpe + "|" + genText("Configuration ", "У конфигурационного элемента ") + configname + genText(" has no attributes", " нет атрибутов"), MessageType::info));
         return true;
     }
 
@@ -160,14 +161,14 @@ void collectImportPoints(mapping &filePoints, dyn_string names, mapping &points,
     for (int i = 1; i <= dynlen(names); i++) {
         string name = names[i];
         if (!mappingHasKey(filePoints, name) || getType(filePoints[name]) != MAPPING_VAR) {
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + name + "|Нет объекта DP в файле", MessageType::warning));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + name + genText("|Missing DP object in the file", "|Нет объекта DP в файле"), MessageType::warning));
             continue;
         }
         mapping values = filePoints[name];
         if (!mappingHasKey(values, DP_NUMBER))
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + name + "|Нет " + DP_NUMBER, MessageType::info));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + name + genText("|Missing ", "|Нет ") + DP_NUMBER, MessageType::info));
         if (!mappingHasKey(values, CONFIG_COMMON_NAME))
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + name + "|Нет " + CONFIG_COMMON_NAME, MessageType::info));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + name + genText("|Missing ", "|Нет ") + CONFIG_COMMON_NAME, MessageType::info));
         // Создаём набор параметров для каждой DP заново, чтобы она не унаследовала dpNo или _common предыдущей точки.
         mapping params = makeMapping();
         for (int j = 1; j <= mappinglen(values); j++) {
@@ -212,7 +213,7 @@ bool importConfigIoOk(string operation, string attribute, int rc, dyn_errClass e
 // Считываем ошибки сразу после записи. Перед возвратом из обработчика в журнал попадают DPE и операция.
 bool importWriteOk(string attribute, int rc) {
     dyn_errClass errors = getLastError();
-    return importConfigIoOk("Запись", attribute, rc, errors);
+    return importConfigIoOk(genText("Write", "Запись"), attribute, rc, errors);
 }
 
 int readImportConfigType(string attribute) {
@@ -223,7 +224,7 @@ int readImportConfigType(string attribute) {
     if (!importConfigIoOk("dpGet", attribute, rc, errors))
         return -1;
     if (configType < 0)
-        messagelist.addMessage(Message((string)getCurrentTime() + "|dpGet|" + attribute + "|Не получен тип конфигурации", MessageType::error));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|dpGet|" + attribute + genText("|Could not read the config type", "|Не получен тип конфигурации"), MessageType::error));
     return configType;
 }
 
@@ -260,7 +261,7 @@ bool clearImportConfig(string dpe, string configName, string activeAttribute = "
         return written;
 
     if (currentType >= 0)
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + typeAttribute + "|После снятия прочитан тип " + (string)currentType, MessageType::error));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + typeAttribute + genText("|Config type after removal: ", "|После снятия прочитан тип ") + (string)currentType, MessageType::error));
     // Возвращаем прежнюю активность только при совпадении типов, чтобы не включить другой конфиг.
     if (wasActive && currentType == previousType)
         writeImportConfigAttribute(prefix + activeAttribute, true);
@@ -270,7 +271,7 @@ bool clearImportConfig(string dpe, string configName, string activeAttribute = "
 // Вызывающий код уже обнаружил $remove. Результат отличает успешное удаление от отказа.
 bool removeRequestedConfig(string dpe, string configName, mapping attributes, string activeAttribute) {
     if (isConfigRemoval(attributes)) return clearImportConfig(dpe, configName, activeAttribute);
-    messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + configName + " ожидает единственное поле $remove со значением true", MessageType::warning));
+    messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + configName + genText(" requires only the $remove field set to true", " ожидает единственное поле $remove со значением true"), MessageType::warning));
     return false;
 }
 /*

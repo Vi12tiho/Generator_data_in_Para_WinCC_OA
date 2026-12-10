@@ -1,3 +1,4 @@
+#uses "generator/locale.ctl"
 #uses "generator/consts.ctl"
 #uses "generator/helper.ctl"
 #uses "classes/Log.ctl"
@@ -96,13 +97,13 @@ bool nga(string dpe, int elementType, int archiveSettingExist, bool archiveArchi
         elementType != DPEL_BIT64 &&
         elementType != DPEL_TIME) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Тип DPE не поддерживает архивирование", MessageType::error));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("This DPE type does not support archiving", "Тип DPE не поддерживает архивирование"), MessageType::error));
         return false;
     }
 
     if (archiveSettingExist != DPCONFIG_DB_ARCHIVEINFO || dynlen(ddaAttrArray) == 0) {
 
-        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Заполнять не будем. Некорректное значение у переменной archiveSettingExist: " + archiveSettingExist;
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Skipped invalid archiveSettingExist: ", "Заполнять не будем. Некорректное значение у переменной archiveSettingExist: ") + archiveSettingExist;
         messagelist.addMessage(Message(smsg, MessageType::error));
         return false;
     }
@@ -111,28 +112,28 @@ bool nga(string dpe, int elementType, int archiveSettingExist, bool archiveArchi
 
         if (ddaAttrArray[i][1] != DPATTR_ARCH_PROC_VALARCH && ddaAttrArray[i][1] != DPATTR_ARCH_PROC_SIMPLESM) {
 
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Заполнять не будем. Некорректное значение у переменной archiveType: " + ddaAttrArray[i][1];
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Skipped invalid archiveType: ", "Заполнять не будем. Некорректное значение у переменной archiveType: ") + ddaAttrArray[i][1];
             messagelist.addMessage(Message(smsg, MessageType::error));
             return false;
         }
 
         if (ddaAttrArray[i][2] == "") {
 
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Заполнять не будем. Некорректное значение у переменной archiveClass: " + ddaAttrArray[i][2];
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Skipped invalid archiveClass: ", "Заполнять не будем. Некорректное значение у переменной archiveClass: ") + ddaAttrArray[i][2];
             messagelist.addMessage(Message(smsg, MessageType::error));
             return false;
         }
 
         if (!dpNga.contains(ddaAttrArray[i][2])) {
 
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Заполнять не будем. Нет архивной группы у NGA: " + ddaAttrArray[i][2];
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Skipped missing NGA archive group: ", "Заполнять не будем. Нет архивной группы у NGA: ") + ddaAttrArray[i][2];
             messagelist.addMessage(Message(smsg, MessageType::error));
             return false;
         }
 
         if (ddaAttrArray[i][5] < 0 || ddaAttrArray[i][5] > 9) {
 
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Заполнять не будем. Некорректное значение у переменной archiveStdType: " + ddaAttrArray[i][5];
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Skipped invalid archiveStdType: ", "Заполнять не будем. Некорректное значение у переменной archiveStdType: ") + ddaAttrArray[i][5];
             messagelist.addMessage(Message(smsg, MessageType::error));
             return false;
         }

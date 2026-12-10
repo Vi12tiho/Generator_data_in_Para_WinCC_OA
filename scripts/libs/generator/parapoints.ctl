@@ -1,3 +1,4 @@
+#uses "generator/locale.ctl"
 #uses "generator/consts.ctl"
 #uses "generator/helper.ctl"
 #uses "classes/Log.ctl"
@@ -46,12 +47,12 @@ bool importTypeArray(int t) {
 
 string readImportType(string name, mapping definition, dyn_dyn_string &elements, dyn_dyn_int &types, dyn_string &refs) {
     if (!mappingHasKey(definition, DPT_ELEMENTS) || !mappingHasKey(definition, DPT_TYPES))
-        return "Отсутствует массив elements или types";
+        return genText("Missing elements or types array", "Отсутствует массив elements или types");
     anytype names = definition[DPT_ELEMENTS], codes = definition[DPT_TYPES];
     if (!importTypeArray(getType(names)) || !importTypeArray(getType(codes)))
-        return "Поля elements и types должны быть массивами";
+        return genText("Both elements and types must be arrays", "Поля elements и types должны быть массивами");
     if (names.count() == 0 || names.count() != codes.count())
-        return "Количество строк elements и types различается либо равно нулю";
+        return genText("The elements and types arrays must have the same nonzero row count", "Количество строк elements и types различается либо равно нулю");
 
     for (int i = 1; i <= names.count(); i++) {
         dyn_anytype erow, trow;
@@ -59,16 +60,16 @@ string readImportType(string name, mapping definition, dyn_dyn_string &elements,
         else erow = makeDynAnytype(names[i]);
         if (importTypeArray(getType(codes[i]))) trow = codes[i];
         else trow = makeDynAnytype(codes[i]);
-        if (!dynlen(erow) || !dynlen(trow)) return "Пустая строка дерева " + (string)i;
+        if (!dynlen(erow) || !dynlen(trow)) return genText("Empty tree row ", "Пустая строка дерева ") + (string)i;
         for (int j = 1; j <= dynlen(erow); j++) {
-            if (getType(erow[j]) != STRING_VAR) return "Некорректное имя в строке " + (string)i;
+            if (getType(erow[j]) != STRING_VAR) return genText("Invalid name in row ", "Некорректное имя в строке ") + (string)i;
             elements[i][j] = erow[j];
         }
         for (int j = 1; j <= dynlen(trow); j++) {
             string code = (string)trow[j];
             int n = (int)trow[j];
             if (code != "" && (code != (string)n || n < 0))
-                return "Некорректный код типа в строке " + (string)i;
+                return genText("Invalid type code in row ", "Некорректный код типа в строке ") + (string)i;
             types[i][j] = n;
         }
         // dpTypeGet допускает пустые столбцы справа. В строке ссылки после имени элемента идёт имя DPT.
@@ -76,12 +77,12 @@ string readImportType(string name, mapping definition, dyn_dyn_string &elements,
         while (dynlen(types[i]) > 0 && types[i][dynlen(types[i])] == 0) dynRemove(types[i], dynlen(types[i]));
         int depth = dynlen(types[i]);
         int width = dynlen(elements[i]);
-        if (depth == 0 || width == 0) return "Пустая строка дерева " + (string)i;
+        if (depth == 0 || width == 0) return genText("Empty tree row ", "Пустая строка дерева ") + (string)i;
         bool ref = types[i][depth] == DPEL_TYPEREF;
         if (width != depth + (int)ref || elements[i][depth] == "")
-            return "Несовместимые пути elements и types в строке " + (string)i;
+            return genText("Incompatible elements and types paths in row ", "Несовместимые пути elements и types в строке ") + (string)i;
         if (i == 1 && (depth != 1 || elements[i][1] != name))
-            return "Корневое имя в elements не совпадает с ключом DPT " + name;
+            return genText("Root name in elements does not match DPT key ", "Корневое имя в elements не совпадает с ключом DPT ") + name;
         if (ref && !refs.contains(elements[i][width])) refs.append(elements[i][width]);
     }
     return "";
@@ -90,21 +91,21 @@ string readImportType(string name, mapping definition, dyn_dyn_string &elements,
 // Сохраняем и успешный результат, и причину отказа. Наличие старого DPT не подтверждает успешную замену.
 string importPointType(string name, mapping &definitions, mapping &selected, mapping &results, mapping &visiting) {
     if (mappingHasKey(results, name)) return results[name];
-    if (mappingHasKey(visiting, name)) return "Циклическая ссылка на DPT " + name;
+    if (mappingHasKey(visiting, name)) return genText("Circular DPT reference to ", "Циклическая ссылка на DPT ") + name;
     visiting.insert(name, true);
     string reason;
     dyn_dyn_string elements, previousElements;
     dyn_dyn_int types, previousTypes;
     dyn_string refs;
     if (!mappingHasKey(definitions, name) || getType(definitions[name]) != MAPPING_VAR)
-        reason = "Отсутствует определение DPT " + name;
+        reason = genText("Missing DPT definition for ", "Отсутствует определение DPT ") + name;
     else
         reason = readImportType(name, definitions[name], elements, types, refs);
     for (int i = 1; reason == "" && i <= dynlen(refs); i++) {
         string ref = refs[i];
         if (mappingHasKey(results, ref) || mappingHasKey(selected, ref) || !importTypeExists(ref)) {
             string failure = importPointType(ref, definitions, selected, results, visiting);
-            if (failure != "") reason = "Ссылка на " + ref + ": " + failure;
+            if (failure != "") reason = genText("Reference to ", "Ссылка на ") + ref + ": " + failure;
         }
     }
     if (reason == "") {
@@ -139,24 +140,24 @@ string importPointType(string name, mapping &definitions, mapping &selected, map
 
 // Возвращает причину отказа отдельно для каждой DP. Обновлять можно только точку ожидаемого типа.
 string importPoint(string name, mapping values, bool create, mapping &typeResults, int systemNumber, bool preview = false) {
-    if (name == "" || strpos(name, ".") >= 0) return "Ожидалось имя корневой DP";
+    if (name == "" || strpos(name, ".") >= 0) return genText("Expected a root DP name", "Ожидалось имя корневой DP");
     if (!mappingHasKey(values, DP_DPTYPE) || getType(values[DP_DPTYPE]) != STRING_VAR || values[DP_DPTYPE] == "")
-        return "Не указан dpType";
+        return genText("Missing dpType", "Не указан dpType");
     string typeName = values[DP_DPTYPE];
     if (mappingHasKey(typeResults, typeName) && typeResults[typeName] != "")
         return "DPT " + typeName + ": " + (string)typeResults[typeName];
     if (!importTypeExists(typeName) && !(preview && mappingHasKey(typeResults, typeName)))
-        return "DPT " + typeName + " отсутствует в проекте";
+        return "DPT " + typeName + genText(" is missing from the project", " отсутствует в проекте");
     if (dpExists(name)) {
         string actual = dpTypeName(name);
-        if (actual != typeName) return "Ожидался DPT " + typeName + ", в проекте " + actual;
+        if (actual != typeName) return genText("Expected DPT ", "Ожидался DPT ") + typeName + genText(", in the project ", ", в проекте ") + actual;
         return "";
     }
-    if (!create) return "DP отсутствует, создание точек выключено";
+    if (!create) return genText("DP does not exist and point creation is disabled", "DP отсутствует, создание точек выключено");
     int rc;
     if (mappingHasKey(values, DP_NUMBER)) {
         unsigned number = (unsigned)values[DP_NUMBER];
-        if ((string)number != (string)values[DP_NUMBER]) return "Некорректный dpNo";
+        if ((string)number != (string)values[DP_NUMBER]) return genText("Invalid dpNo", "Некорректный dpNo");
         if (preview) return "";
         rc = dpCreate(name, typeName, systemNumber, number);
     } else if (preview) return "";
@@ -195,7 +196,7 @@ void deleteRefDpType(dyn_dyn_string dpTypeRefs) {
 
     if (dpTypeRefs.count() == 0) {
 
-        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "В функцию не были переданые данные!";
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + genText("No input data provided", "В функцию не были переданые данные!");
         messagelist.addMessage(Message(smsg, MessageType::error));
         return;
     }
@@ -204,7 +205,7 @@ void deleteRefDpType(dyn_dyn_string dpTypeRefs) {
 
         if (dpTypeExists(dpTypeRefs[j][1])) {
 
-          smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Удаляется dpt: " + dpTypeRefs[j][1] + "в которой содержится ссылочная dpt";
+          smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + genText("Deleting DPT: ", "Удаляется dpt: ") + dpTypeRefs[j][1] + genText(" that references another DPT", "в которой содержится ссылочная dpt");
           messagelist.addMessage(Message(smsg, MessageType::info));
 
           dpt.append(dpTypeRefs[j][1]);
@@ -273,7 +274,7 @@ void deleteDpType(dyn_string dptPattern = makeDynString("*"), int systemID = get
 
         if (dptAsRef.count() != 0) {
 
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Эта dpt используется в других dpt ее удалять первой нельзя " + dptKillList[i];
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + genText("Other DPTs reference this type. Remove those references first ", "Эта dpt используется в других dpt ее удалять первой нельзя ") + dptKillList[i];
             messagelist.addMessage(Message(smsg, MessageType::info));
 
             deleteRefDpType(dptAsRef);
@@ -307,7 +308,7 @@ void deleteDp(dyn_string dpKillList = makeDynString()) {
 
     if (dpKillList.count() == 0) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "В функцию не были переданые данные!", MessageType::error));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + genText("No input data provided", "В функцию не были переданые данные!"), MessageType::error));
         return;
     }
 

@@ -1,3 +1,4 @@
+#uses "generator/locale.ctl"
 #uses "generator/preview.ctl"
 #uses "mp.ctl"
 
@@ -13,8 +14,8 @@ dyn_string ceFieldKeys() {
 }
 
 string ceLegacyLabel(string key) {
-    const mapping labels = makeMapping("original","Original value","description","Описание","unit","Единица",
-        "archive1","Архивная группа 1","archive2","Архивная группа 2");
+    const mapping labels = makeMapping("original","Original value","description",genText("Description", "Описание"),"unit",genText("Unit", "Единица"),
+        "archive1",genText("Archive group 1", "Архивная группа 1"),"archive2",genText("Archive group 2", "Архивная группа 2"));
     return mappingHasKey(labels,key) ? (string)labels[key] : "";
 }
 
@@ -39,17 +40,17 @@ string ceAttribute(string key) {
 string ceGroup(string key) {
     int n = ceDetail(key);
     if (!n) return "";
-    return (ceConfig(key) == "_alert_hdl" ? "Диапазон " : ceConfig(key) == "_archive" ? "Группа " : "Деталь ") + (string)n;
+    return (ceConfig(key) == "_alert_hdl" ? genText("Range ", "Диапазон ") : ceConfig(key) == "_archive" ? genText("Group ", "Группа ") : genText("Detail ", "Деталь ")) + (string)n;
 }
 
 string ceLeafLabel(string key) {
-    const mapping labels = makeMapping("_value","Значение","_description","Описание","_unit","Единица","_alias","Псевдоним",
-        "_format","Формат","_type","Тип","_active","Активность","_archive","Архивация","_text","Текст тревоги",
-        "_went_text","Текст ухода тревоги","_l_limit","Нижняя граница","_u_limit","Верхняя граница",
-        "_l_incl","Включая нижнюю границу","_u_incl","Включая верхнюю границу","_num_ranges","Число диапазонов",
-        "_std_type","Тип сглаживания","_std_tol","Допуск сглаживания","_std_time","Время сглаживания");
+    const mapping labels = makeMapping("_value",genText("Value", "Значение"),"_description",genText("Description", "Описание"),"_unit",genText("Unit", "Единица"),"_alias",genText("Alias", "Псевдоним"),
+        "_format",genText("Format", "Формат"),"_type",genText("Type", "Тип"),"_active",genText("Active", "Активность"),"_archive",genText("Archiving", "Архивация"),"_text",genText("Alert text", "Текст тревоги"),
+        "_went_text",genText("Alert cleared text", "Текст ухода тревоги"),"_l_limit",genText("Lower limit", "Нижняя граница"),"_u_limit",genText("Upper limit", "Верхняя граница"),
+        "_l_incl",genText("Include lower limit", "Включая нижнюю границу"),"_u_incl",genText("Include upper limit", "Включая верхнюю границу"),"_num_ranges",genText("Range count", "Число диапазонов"),
+        "_std_type",genText("Smoothing type", "Тип сглаживания"),"_std_tol",genText("Smoothing tolerance", "Допуск сглаживания"),"_std_time",genText("Smoothing time", "Время сглаживания"));
     string attr = ceAttribute(key);
-    if (attr == "_class") return ceConfig(key) == "_archive" ? "Архивная группа" : "Класс тревоги";
+    if (attr == "_class") return ceConfig(key) == "_archive" ? genText("Archive group", "Архивная группа") : genText("Alert class", "Класс тревоги");
     return mappingHasKey(labels,attr) ? (string)labels[attr] : attr;
 }
 
@@ -96,8 +97,8 @@ string ceAlarmStateReason(int state) {
     if (state == DPATTR_ALERTSTATE_NONE) return "";
     if (state == DPATTR_ALERTSTATE_APP_NOT_ACK || state == DPATTR_ALERTSTATE_DISAPP_NOT_ACK ||
         state == DPATTR_ALERTSTATE_APP_DISAPP_NOT_ACK)
-        return "В Para осталась неквитированная тревога. Граница доступна для просмотра";
-    return "В Para осталась незавершённая тревога. Граница доступна для просмотра";
+        return genText("An alert in Para is awaiting acknowledgment. The limit is read-only", "В Para осталась неквитированная тревога. Граница доступна для просмотра");
+    return genText("An alert in Para is still active. The limit is read-only", "В Para осталась незавершённая тревога. Граница доступна для просмотра");
 }
 
 // Два смежных диапазона без гистерезиса задают одну границу двумя атрибутами.
@@ -112,9 +113,9 @@ string ceReadBoundary(string tag, int kind, int n, mapping &cell) {
     string reason = ceError(rc,getLastError());
     if (reason != "") return reason;
     if (!ceNumeric(kind) || cfg != DPCONFIG_ALERT_NONBINARYSIGNAL || discrete || multi || n <= 1 || n > count)
-        return "Доступно только для общей границы непрерывных диапазонов";
+        return genText("Only shared limits between continuous ranges can be edited", "Доступно только для общей границы непрерывных диапазонов");
     if (active)
-        return "Сначала отключите сигнализацию в Para или отдельной подтверждённой правкой поля _alert_hdl.._active";
+        return genText("Disable alert handling in Para or apply a separate change to _alert_hdl.._active first", "Сначала отключите сигнализацию в Para или отдельной подтверждённой правкой поля _alert_hdl.._active");
     reason = ceAlarmStateReason(state);
     if (reason != "") return reason;
     // Ранее возникшая тревога может ждать квитирования в другом диапазоне.
@@ -125,7 +126,7 @@ string ceReadBoundary(string tag, int kind, int n, mapping &cell) {
     rc = dpGet(statePaths,states);
     reason = ceError(rc,getLastError());
     if (reason != "") return reason;
-    if (dynlen(states) != count) return "Не удалось прочитать состояние всех диапазонов";
+    if (dynlen(states) != count) return genText("Could not read the state of all ranges", "Не удалось прочитать состояние всех диапазонов");
     for (int i = 1; i <= count; i++) {
         reason = ceAlarmStateReason((int)states[i]);
         if (reason != "") return reason;
@@ -135,7 +136,7 @@ string ceReadBoundary(string tag, int kind, int n, mapping &cell) {
     reason = ceError(rc,getLastError());
     if (reason != "") return reason;
     if (prevMode != 0 || currMode != 0 || prevHi != currLo || prevIncl == currIncl)
-        return "Границы диапазонов заданы раздельно или используется гистерезис";
+        return genText("The ranges have separate limits or use hysteresis", "Границы диапазонов заданы раздельно или используется гистерезис");
     cell["count"] = count;
     cell["lowerInclusive"] = currIncl;
     cell["coupled"] = "_alert_hdl." + (string)(n-1) + "._u_limit";
@@ -173,13 +174,13 @@ mapping ceNativeCell(string tag, int kind, string field) {
         rc = dpGet(tag + ":_alert_hdl.._type",cfg);
         cell["slotType"] = cfg;
         cell["reason"] = ceError(rc,getLastError());
-        if (cfg == DPCONFIG_NONE) cell["reason"] = "Сигнализация не настроена";
+        if (cfg == DPCONFIG_NONE) cell["reason"] = genText("Alert handling is not configured", "Сигнализация не настроена");
     } else if (ceConfig(field) == "_alert_hdl" && ceAttribute(field) == "_l_limit" && ceDetail(field) > 1) {
         string whyBound = ceReadBoundary(tag,kind,ceDetail(field),cell);
         cell["reason"] = whyBound;
     } else if (ceConfig(field) == "_alert_hdl" && ceAttribute(field) == "_u_limit" && ceNumeric(kind)) {
-        cell["reason"] = "Только для просмотра. Общая граница меняется через нижний порог следующего диапазона";
-    } else cell["reason"] = "Только для просмотра";
+        cell["reason"] = genText("Read-only. Edit the lower limit of the next range to change this shared limit", "Только для просмотра. Общая граница меняется через нижний порог следующего диапазона");
+    } else cell["reason"] = genText("Read-only", "Только для просмотра");
     return cell;
 }
 
@@ -198,30 +199,30 @@ mapping ceCell(string tag, int kind, string key) {
         translations = (dyn_string)localized;
         shown = (string)localized;
         if (dynlen(errors)) reason = getErrorText(errors);
-        else if (field == "_common.._description") reason = "Только для просмотра";
-        else if (language < 0) reason = "Не определён текущий язык";
+        else if (field == "_common.._description") reason = genText("Read-only", "Только для просмотра");
+        else if (language < 0) reason = genText("Cannot determine the current language", "Не определён текущий язык");
     } else if (field == "_original.._value") {
         anytype value;
         int rc = dpGet(tag + ":_original.._value",value);
         reason = ceError(rc,getLastError());
         if (reason == "") {
             shown = ceScalar(kind) ? ceScalarText(kind,value) : ceDisplay(value);
-            if (!ceScalar(kind)) reason = "Только для просмотра";
+            if (!ceScalar(kind)) reason = genText("Read-only", "Только для просмотра");
         }
     } else if (ceConfig(field) == "_archive" && ceDetail(field) > 0 && ceAttribute(field) == "_class") {
         int cfg;
         int rc = dpGet(tag + ":_archive.._type",cfg);
         reason = ceError(rc,getLastError());
-        if (reason == "" && cfg == DPCONFIG_NONE) reason = "Архив не настроен";
-        if (reason == "" && cfg != DPCONFIG_DB_ARCHIVEINFO) reason = "Тип архива не поддерживается";
+        if (reason == "" && cfg == DPCONFIG_NONE) reason = genText("Archiving is not configured", "Архив не настроен");
+        if (reason == "" && cfg != DPCONFIG_DB_ARCHIVEINFO) reason = genText("Unsupported archive type", "Тип архива не поддерживается");
         if (reason == "") {
             string group, addr = tag + ":_archive." + (string)ceDetail(field) + ".";
             rc = dpGet(addr + "_type",slotType,addr + "_class",group);
             reason = ceError(rc,getLastError());
-            if (reason == "" && (slotType == 0 || group == "")) reason = "Группа не настроена";
+            if (reason == "" && (slotType == 0 || group == "")) reason = genText("Group not configured", "Группа не настроена");
             if (reason == "") {
                 shown = dpSubStr(group,DPSUB_DP);
-                if (!useNGA()) reason = "Для записи группы требуется NGA";
+                if (!useNGA()) reason = genText("Changing the archive group requires NGA", "Для записи группы требуется NGA");
             }
         }
     } else return ceNativeCell(tag,kind,field);
@@ -235,13 +236,13 @@ mapping ceCell(string tag, int kind, string key) {
 
 // Один и тот же отбор для дерева конфигов и таблицы исключает расхождения счётчиков.
 string ceScope(dyn_string dpts, string mask, mapping &loaded) {
-    if (!dynlen(dpts)) return "Выберите хотя бы один DPT";
+    if (!dynlen(dpts)) return genText("Select at least one DPT", "Выберите хотя бы один DPT");
     mask = strrtrim(strltrim(mask));
-    if (mask == "" || strpos(mask,":") >= 0 || strpos(mask,"@") >= 0) return "Укажите маску локального DP/DPE без имени системы или конфига";
+    if (mask == "" || strpos(mask,":") >= 0 || strpos(mask,"@") >= 0) return genText("Enter a local DP/DPE pattern without the system name or config", "Укажите маску локального DP/DPE без имени системы или конфига");
     dyn_string types = ceTypes();
     string system = getSystemName();
     for (int i = 1; i <= dynlen(dpts); i++) {
-        if (!types.contains(dpts[i])) return "Тип отсутствует в локальном проекте: " + dpts[i];
+        if (!types.contains(dpts[i])) return genText("Type not found in the local project: ", "Тип отсутствует в локальном проекте: ") + dpts[i];
         // dpNames("*") выбирает только корни DP. Для одиночной звёздочки нужны также вложенные DPE.
         dyn_string names = dpNames(system + (mask == "*" ? "*.**" : mask),dpts[i],false);
         dyn_errClass errors = getLastError();
@@ -253,7 +254,7 @@ string ceScope(dyn_string dpts, string mask, mapping &loaded) {
             if (kind == DPEL_STRUCT || kind == DPEL_TYPEREF) continue;
             unsigned dpId;
             int elId;
-            if (!dpGetId(names[n],dpId,elId)) return "Элемент исчез во время чтения: " + tag;
+            if (!dpGetId(names[n],dpId,elId)) return genText("Element disappeared while reading: ", "Элемент исчез во время чтения: ") + tag;
             loaded[tag] = makeMapping("dpt",dpts[i],"kind",kind,"dpId",dpId,"elId",elId);
         }
     }
@@ -302,7 +303,7 @@ string ceReadDriverTypes(string tag, dyn_string paths, mapping &connections, dyn
         connections["error"] = ceError(rc,getLastError());
         connections["numbers"] = numbers;
     }
-    if ((string)connections["error"] != "") return "Не удалось прочитать список драйверов: " + (string)connections["error"];
+    if ((string)connections["error"] != "") return genText("Could not read the list of drivers: ", "Не удалось прочитать список драйверов: ") + (string)connections["error"];
     int driver = 1, distrib = DPCONFIG_NONE;
     int rc = dpGet(tag + ":_distrib.._type",distrib);
     string why = ceError(rc,getLastError());
@@ -310,18 +311,18 @@ string ceReadDriverTypes(string tag, dyn_string paths, mapping &connections, dyn
         rc = dpGet(tag + ":_distrib.._driver",driver);
         why = ceError(rc,getLastError());
     }
-    if (why != "") return "Не удалось определить драйвер: " + why;
+    if (why != "") return genText("Could not identify the driver: ", "Не удалось определить драйвер: ") + why;
     dyn_int numbers = connections["numbers"];
     if (!numbers.contains(driver)) {
         offline = true;
-        return "Драйвер №" + (string)driver + " не подключён";
+        return genText("Driver #", "Драйвер №") + (string)driver + genText(" is offline", " не подключён");
     }
     rc = dpGet(paths,types);
     why = ceError(rc,getLastError());
     if (why != "" || dynlen(types) != dynlen(paths)) {
         // Если драйвер пропал во время чтения, следующий DPE проверит список заново.
         connections.clear();
-        return "Не удалось прочитать типы конфигов у драйвера №" + (string)driver + ". " + why;
+        return genText("Could not read config types from driver #", "Не удалось прочитать типы конфигов у драйвера №") + (string)driver + ". " + why;
     }
     return "";
 }
@@ -346,7 +347,7 @@ void ceAddressFields(string tag, mapping &layout, mapping &unavailable) {
         int rc = dpGet(tag + ":" + field,value);
         string why = ceError(rc,getLastError());
         if (why == "" && getType(value) != ANYTYPE_VAR) layout[field] = value;
-        else unavailable[field] = ceUnreadField(why == "" ? "Драйвер не вернул значение " + field : why);
+        else unavailable[field] = ceUnreadField(why == "" ? genText("The driver returned no value for ", "Драйвер не вернул значение ") + field : why);
     }
 }
 
@@ -400,7 +401,7 @@ string ceLayout(string tag, dyn_string wanted, mapping &layout, mapping &connect
         string reason = ceError(rc,getLastError());
         if (reason != "") return reason;
         if (dynlen(types) != 2 || dynlen(types[2]) != dynlen(configs) + 1)
-            return "Не удалось прочитать типы конфигов " + tag;
+            return genText("Could not read config types for ", "Не удалось прочитать типы конфигов ") + tag;
         for (int j = 1; j <= dynlen(configs); j++) configTypes.append(types[2][j+1]);
     }
     if (dynlen(driverConfigs)) {
@@ -410,7 +411,7 @@ string ceLayout(string tag, dyn_string wanted, mapping &layout, mapping &connect
         for (int j = 1; j <= dynlen(driverConfigs); j++) {
             if (why != "") unavailable[driverConfigs[j]] = ceUnreadField(why,offline);
             else if (getType(driverTypes[j]) == ANYTYPE_VAR)
-                unavailable[driverConfigs[j]] = ceUnreadField("Драйвер не вернул тип конфига " + driverConfigs[j]);
+                unavailable[driverConfigs[j]] = ceUnreadField(genText("The driver returned no config type for ", "Драйвер не вернул тип конфига ") + driverConfigs[j]);
             else {
                 configs.append(driverConfigs[j]);
                 configTypes.append(driverTypes[j]);
@@ -433,7 +434,7 @@ string ceLayout(string tag, dyn_string wanted, mapping &layout, mapping &connect
         mpGetAllAttributes(makeDynString(tag + ":" + typeKey),makeDynInt((int)typeValue),paths,values,err);
         errors = getLastError();
         if (err != 0 || dynlen(errors) || dynlen(paths) != dynlen(values)) {
-            string why = "Не удалось прочитать " + tag + ":" + cfg + " " + ceError(err,errors);
+            string why = genText("Could not read ", "Не удалось прочитать ") + tag + ":" + cfg + " " + ceError(err,errors);
             if (!ceDriverConfigs.contains(cfg)) return why;
             unavailable[cfg] = ceUnreadField(why);
             continue;
@@ -442,7 +443,7 @@ string ceLayout(string tag, dyn_string wanted, mapping &layout, mapping &connect
             string field = substr(paths[i],strlen(tag)+1);
             if (ceConfig(field) != cfg) continue;
             if (getType(values[i]) == ANYTYPE_VAR) {
-                if (ceDriverConfigs.contains(cfg)) unavailable[field] = ceUnreadField("Драйвер не вернул значение " + field);
+                if (ceDriverConfigs.contains(cfg)) unavailable[field] = ceUnreadField(genText("The driver returned no value for ", "Драйвер не вернул значение ") + field);
                 continue;
             }
             // Первая и последняя области непрерывной сигнализации открыты с одной стороны.
@@ -498,8 +499,8 @@ string ceDiscoverWithStatus(dyn_string dpts, string mask, mapping &catalog, int 
     }
     catalog = found;
     rows = mappinglen(scope);
-    if (incomplete) notice = "Драйверные свойства прочитаны не полностью у " + (string)incomplete +
-        " из " + (string)rows + " DPE. " + firstIssue;
+    if (incomplete) notice = genText("Incomplete driver properties for ", "Драйверные свойства прочитаны не полностью у ") + (string)incomplete +
+        genText(" of ", " из ") + (string)rows + " DPE. " + firstIssue;
     return "";
 }
 
@@ -510,11 +511,11 @@ string ceDiscover(dyn_string dpts, string mask, mapping &catalog, int &rows) {
 
 // Пустое прочитанное значение и поле, которого нет у этого DPE, различаются в снимке.
 string ceRead(dyn_string dpts, string mask, dyn_string fields, mapping &snapshot) {
-    if (!dynlen(fields)) return "Выберите поля таблицы";
+    if (!dynlen(fields)) return genText("Select fields for the table", "Выберите поля таблицы");
     dyn_string wanted;
     for (int j = 1; j <= dynlen(fields); j++) {
         string field = ceNativeKey(fields[j]);
-        if (regexpIndex("^_[a-z0-9_]+[.][0-9]*[.]_[a-z0-9_]+$",field) != 0) return "Неизвестное поле: " + fields[j];
+        if (regexpIndex("^_[a-z0-9_]+[.][0-9]*[.]_[a-z0-9_]+$",field) != 0) return genText("Unknown field: ", "Неизвестное поле: ") + fields[j];
         string cfg = ceConfig(field);
         if (!wanted.contains(cfg)) wanted.append(cfg);
     }
@@ -533,11 +534,11 @@ string ceRead(dyn_string dpts, string mask, dyn_string fields, mapping &snapshot
             if (mappingHasKey(layout,field)) {
                 // Для драйверных свойств значение уже прочитано у их владельца.
                 if (ceDriverConfigs.contains(cfg))
-                    cells[key] = makeMapping("text",ceDisplay(layout[field]),"reason","Только для просмотра","slotType",0,"present",true);
+                    cells[key] = makeMapping("text",ceDisplay(layout[field]),"reason",genText("Read-only", "Только для просмотра"),"slotType",0,"present",true);
                 else cells[key] = ceCell(tag,kind,field);
             } else if (mappingHasKey(unavailable,field) || mappingHasKey(unavailable,cfg)) {
                 cells[key] = mappingHasKey(unavailable,field) ? unavailable[field] : unavailable[cfg];
-            } else cells[key] = makeMapping("text","","reason","Не настроено","slotType",0,"present",false);
+            } else cells[key] = makeMapping("text","","reason",genText("Not configured", "Не настроено"),"slotType",0,"present",false);
         }
         loaded[local]["cells"] = cells;
     }
@@ -550,14 +551,14 @@ string ceParse(int kind, string proposed, anytype &value) {
     string input = strrtrim(strltrim(proposed));
     if (kind == DPEL_BOOL) {
         input = strtolower(input);
-        if (input != "0" && input != "1" && input != "true" && input != "false") return "Для BOOL введите 0, 1, false или true";
+        if (input != "0" && input != "1" && input != "true" && input != "false") return genText("Enter 0, 1, false or true for BOOL", "Для BOOL введите 0, 1, false или true");
         value = input == "1" || input == "true";
         return "";
     }
     if (kind == DPEL_FLOAT) {
         input.replace(",",".");
         string syntax = "^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$";
-        if (regexpIndex(syntax,input) != 0) return "Введите конечное число";
+        if (regexpIndex(syntax,input) != 0) return genText("Enter a finite number", "Введите конечное число");
         // В русской локали приведение (float)"1.25" молча даёт 1. JSON читает десятичную точку независимо от локали.
         bool negative = substr(input,0,1) == "-";
         if (negative || substr(input,0,1) == "+") input = substr(input,1);
@@ -572,19 +573,19 @@ string ceParse(int kind, string proposed, anytype &value) {
                        (fraction == "" ? "0" : fraction) + exponent;
         anytype decoded = jsonDecode("{\"v\":" + token + "}");
         dyn_errClass errors = getLastError();
-        if (dynlen(errors) || getType(decoded) != MAPPING_VAR) return "Число вне диапазона FLOAT";
+        if (dynlen(errors) || getType(decoded) != MAPPING_VAR) return genText("Number outside the FLOAT range", "Число вне диапазона FLOAT");
         mapping number = decoded;
-        if (!mappingHasKey(number,"v")) return "Число вне диапазона FLOAT";
+        if (!mappingHasKey(number,"v")) return genText("Number outside the FLOAT range", "Число вне диапазона FLOAT");
         int valueType = getType(number["v"]);
         if (valueType != FLOAT_VAR && valueType != INT_VAR && valueType != UINT_VAR &&
-            valueType != LONG_VAR && valueType != ULONG_VAR) return "Число вне диапазона FLOAT";
+            valueType != LONG_VAR && valueType != ULONG_VAR) return genText("Number outside the FLOAT range", "Число вне диапазона FLOAT");
         value = (float)number["v"];
         string rendered = ceScalarText(kind,value);
-        if (regexpIndex(syntax,rendered) != 0) return "Число вне диапазона FLOAT";
-        if ((float)value == 0.0 && regexpIndex("[1-9]",mantissa) >= 0) return "Число слишком мало для FLOAT";
+        if (regexpIndex(syntax,rendered) != 0) return genText("Number outside the FLOAT range", "Число вне диапазона FLOAT");
+        if ((float)value == 0.0 && regexpIndex("[1-9]",mantissa) >= 0) return genText("Number too small for FLOAT", "Число слишком мало для FLOAT");
         return "";
     }
-    if (!ceScalar(kind)) return "Тип значения не поддерживается";
+    if (!ceScalar(kind)) return genText("Unsupported value type", "Тип значения не поддерживается");
     // Проверка 64-битного ввода из JSON сохраняет все десятичные цифры и отвергает переполнение.
     anytype wide;
     string reason = prepareOriginalInt64(input,kind == DPEL_INT || kind == DPEL_LONG ? DPEL_LONG : DPEL_ULONG,wide);
@@ -592,7 +593,7 @@ string ceParse(int kind, string proposed, anytype &value) {
     if (kind == DPEL_INT) value = (int)wide;
     else if (kind == DPEL_UINT) value = (uint)wide;
     else value = wide;
-    if ((string)value != (string)wide) return "Число вне диапазона " + (kind == DPEL_INT ? "INT" : "UINT");
+    if ((string)value != (string)wide) return genText("Number outside the range of ", "Число вне диапазона ") + (kind == DPEL_INT ? "INT" : "UINT");
     return "";
 }
 
@@ -601,9 +602,9 @@ string ceParse(int kind, string proposed, anytype &value) {
 string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool apply, string &actual) {
     actual = "";
     string field = ceNativeKey(key);
-    if (!mappingHasKey(snapshot,tag) || strpos(tag,":") >= 0) return "Ячейка вне прочитанной выборки";
+    if (!mappingHasKey(snapshot,tag) || strpos(tag,":") >= 0) return genText("Cell outside the current selection", "Ячейка вне прочитанной выборки");
     mapping row = snapshot[tag], cells = row["cells"];
-    if (!mappingHasKey(cells,key)) return "Поле не было прочитано";
+    if (!mappingHasKey(cells,key)) return genText("Field was not read", "Поле не было прочитано");
     mapping old = cells[key];
     if (old["reason"] != "") return old["reason"];
     string address = getSystemName() + tag;
@@ -611,7 +612,7 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
     int elId, kind = row["kind"];
     if (!dpGetId(address,dpId,elId) || dpId != row["dpId"] || elId != row["elId"] ||
         dpElementType(address) != kind || dpTypeName(dpSubStr(address,DPSUB_SYS_DP)) != row["dpt"])
-        return "Элемент изменился или удалён. Прочитайте выборку заново";
+        return genText("Element changed or removed. Reload the table", "Элемент изменился или удалён. Прочитайте выборку заново");
 
     anytype value;
     string expected, target;
@@ -625,37 +626,37 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
     } else if (ceConfig(field) == "_archive" && ceDetail(field) > 0 && ceAttribute(field) == "_class") {
         string group = strrtrim(strltrim(proposed));
         if (group == "" || strpos(group,":") >= 0 || !importReferenceExists(getSystemName() + group,"_NGA_Group"))
-            return "Укажите имя существующей локальной группы NGA";
+            return genText("Enter the name of an existing local NGA group", "Укажите имя существующей локальной группы NGA");
         expected = dpSubStr(getSystemName() + group,DPSUB_DP);
         value = expected;
         target = address + ":" + field;
     } else if (field == "_common.._unit") expected = proposed;
-    else return "Только для просмотра";
+    else return genText("Read-only", "Только для просмотра");
 
     mapping current = ceCell(address,kind,field);
     actual = current["text"];
     if (current["reason"] != "") return current["reason"];
     if (field == "_common.._unit" && current["language"] != old["language"])
-        return "Язык интерфейса изменился. Прочитайте выборку заново";
+        return genText("The interface language changed. Reload the table", "Язык интерфейса изменился. Прочитайте выборку заново");
     if (current["slotType"] != old["slotType"] || current["text"] != old["text"])
-        return "После чтения значение в Para изменилось. Прочитайте выборку заново";
+        return genText("The value in Para has changed. Reload the table", "После чтения значение в Para изменилось. Прочитайте выборку заново");
     if (bound) {
         if (!mappingHasKey(current,"coupled") || current["count"] != old["count"] ||
             current["lowerInclusive"] != old["lowerInclusive"])
-            return "Диапазоны изменились. Прочитайте выборку заново";
+            return genText("The ranges changed. Reload the table", "Диапазоны изменились. Прочитайте выборку заново");
         if ((mappingHasKey(current,"min") && current["min"] != old["min"]) ||
             (mappingHasKey(current,"max") && current["max"] != old["max"]))
-            return "Соседняя граница изменилась. Прочитайте выборку заново";
+            return genText("The adjacent limit changed. Reload the table", "Соседняя граница изменилась. Прочитайте выборку заново");
         if ((mappingHasKey(current,"min") && value <= current["min"]) ||
             (mappingHasKey(current,"max") && value >= current["max"]))
-            return "Граница должна лежать строго между соседними порогами";
+            return genText("The limit must lie strictly between the adjacent thresholds", "Граница должна лежать строго между соседними порогами");
     }
     if (!apply || expected == (string)current["text"]) { actual = expected; return ""; }
     int rc;
     if (field == "_common.._unit") {
         // dpSetUnit принимает сразу все переводы. Копируем их из свежего чтения перед заменой текущего языка.
         langString localized = (langString)((dyn_string)current["translations"]);
-        if (setLangString(localized,(int)current["language"],expected) != 0) return "Ошибка выбора языка единицы";
+        if (setLangString(localized,(int)current["language"],expected) != 0) return genText("Could not select the language for the unit", "Ошибка выбора языка единицы");
         rc = dpSetUnit(address,localized);
     } else if (bound) rc = dpSetWait(address + ":" + (string)current["coupled"],value,target,value);
     else rc = dpSetWait(target,value);
@@ -668,14 +669,14 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
         string paired = current["coupled"];
         int readRc = dpGet(address + ":" + paired,left,target,right);
         string readError = ceError(readRc,getLastError());
-        if (readError != "") return reason + ". Не удалось сверить границы: " + readError;
+        if (readError != "") return reason + genText(". Could not verify limits: ", ". Не удалось сверить границы: ") + readError;
         actual = ceScalarText(kind,right);
-        return reason + ". В Para: " + paired + " = " + ceScalarText(kind,left) + ", " + field + " = " + actual;
+        return reason + genText(". In Para: ", ". В Para: ") + paired + " = " + ceScalarText(kind,left) + ", " + field + " = " + actual;
     }
     mapping observed = ceCell(address,kind,field);
     actual = observed["text"];
-    if (observed["reason"] != "") return "Не удалось подтвердить запись: " + (string)observed["reason"];
-    if (actual != expected) return "Прочитанное после записи значение отличается от предложенного";
+    if (observed["reason"] != "") return genText("Could not verify the write: ", "Не удалось подтвердить запись: ") + (string)observed["reason"];
+    if (actual != expected) return genText("The value read back differs from the proposed value", "Прочитанное после записи значение отличается от предложенного");
     snapshot[tag]["cells"][key] = observed;
     if (bound && mappingHasKey(cells,(string)current["coupled"])) {
         string paired = current["coupled"];

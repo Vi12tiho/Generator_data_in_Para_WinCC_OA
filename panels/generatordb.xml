@@ -2,7 +2,7 @@
 <panel version="14">
  <properties>
   <prop name="Name">
-   <prop name="en_US.utf8">myPanel</prop>
+   <prop name="en_US.utf8">Para Generator</prop>
    <prop name="ru_RU.utf8"></prop>
    <prop name="de_AT.utf8"></prop>
   </prop>
@@ -19,7 +19,8 @@
   <prop name="layoutSpacing">5</prop>
  </properties>
  <events>
-  <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/consts.ctl&quot;
+  <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/locale.ctl&quot;
+#uses &quot;generator/consts.ctl&quot;
 #uses &quot;generator/helper.ctl&quot;
 #uses &quot;generator/preview.ctl&quot;
 #uses &quot;generator/uploaddata.ctl&quot;
@@ -173,7 +174,7 @@ void createMappingDataPointTypeDataPointsFile() {
 
         if (getType(dfile.mdp[dfile.dsdp[i]]) != MAPPING_VAR || !mappingHasKey(dfile.mdp[dfile.dsdp[i]],DP_DPTYPE)) {
 
-            smsg = (string)getCurrentTime() + &quot;|&quot; + __FUNCTION__ + &quot;|&quot; + dfile.dsdp[i] + &quot;|&quot; + &quot;У точки Нет DpType&quot;;
+            smsg = (string)getCurrentTime() + &quot;|&quot; + __FUNCTION__ + &quot;|&quot; + dfile.dsdp[i] + &quot;|&quot; + genText(&quot;Missing data point type&quot;, &quot;У точки Нет DpType&quot;);
             messagelist.addMessage(Message(smsg, MessageType::warning));
             continue;
         }
@@ -236,7 +237,7 @@ mapping createMappingOfSelectedDataPointTypesFromFileList() {
 
         if(!mappingHasKey(dfile.mdpt, dpts[i])) {
 
-            smsg = (string)getCurrentTime() + &quot;|&quot; + __FUNCTION__ + &quot;|&quot; + dpts[i] + &quot;|&quot; + &quot;Нет ключа в маппинге: dfile.mdpt&quot;;
+            smsg = (string)getCurrentTime() + &quot;|&quot; + __FUNCTION__ + &quot;|&quot; + dpts[i] + &quot;|&quot; + genText(&quot;Type not found in dfile.mdpt&quot;, &quot;Нет ключа в маппинге: dfile.mdpt&quot;);
             messagelist.addMessage(Message(smsg, MessageType::warning));
             continue;
         }
@@ -258,7 +259,7 @@ void checkDataSize() {
 
     if (sizeinmegabytes &gt; 40) {
 
-        smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;SaveDataToFileBtn&quot; + &quot;|&quot; + &quot;На данный момент выгрузки размер данных превышает 40Мбайт, будет сформировано несколько файлов для лучшей загрузки через генератор и один файл для обычного просмотра&quot;;
+        smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;SaveDataToFileBtn&quot; + &quot;|&quot; + genText(&quot;The export exceeds 40 MB. Separate import files and a combined file for viewing will be created.&quot;, &quot;На данный момент выгрузки размер данных превышает 40Мбайт, будет сформировано несколько файлов для лучшей загрузки через генератор и один файл для обычного просмотра&quot;);
         messagelist.addMessage(Message(smsg, MessageType::warning));
 
 //         calculateSizeOfDataPointTypes(dpara.mdp, dptsize, dpsize);
@@ -368,28 +369,28 @@ void updateMainSummary() {
     bool allTypes = !dynlen(types) &amp;&amp; !(fromFile &amp;&amp; picked);
     if (fromFile) types = importTypes();
     else if (allTypes) types = dpara.dsdpt;
-    string status = (allTypes ? &quot;Все DPT&quot; : &quot;Выбрано DPT&quot;) + &quot; — &quot; + (string)dynlen(types)
-                  + (picked ? &quot;     Выбрано DP&quot; : &quot;     DP в области выбора&quot;) + &quot; — &quot; + (string)dynlen(points);
+    string status = (allTypes ? genText(&quot;All DPTs&quot;, &quot;Все DPT&quot;) : genText(&quot;Selected DPTs&quot;, &quot;Выбрано DPT&quot;)) + &quot; — &quot; + (string)dynlen(types)
+                  + (picked ? genText(&quot;     Selected DPs&quot;, &quot;     Выбрано DP&quot;) : genText(&quot;     DPs in scope&quot;, &quot;     DP в области выбора&quot;)) + &quot; — &quot; + (string)dynlen(points);
     if (!showLog) {
         if (fromFile &amp;&amp; appliedMask != &quot;&quot; &amp;&amp; !picked) fillFileSummary(DpFileSelList.items());
         else if (fromFile) fillFileSummary(points);
         else fillParaSummary(types);
-        if ((fromFile ? dynlen(points) : dynlen(types)) &gt; 200) status += &quot;     В таблице первые 200 строк&quot;;
+        if ((fromFile ? dynlen(points) : dynlen(types)) &gt; 200) status += genText(&quot;     Showing the first 200 rows&quot;, &quot;     В таблице первые 200 строк&quot;);
     }
-    if (allTypes &amp;&amp; (fromFile ? dynlen(dfile.dsdp) : dynlen(dpara.dsdp)) &gt;= 200) status += &quot;     Для списка DP выберите DPT&quot;;
-    if (fromFile &amp;&amp; sourceName == &quot;&quot;) status = &quot;Выберите JSON в списке или дереве и нажмите «Открыть JSON».&quot;;
+    if (allTypes &amp;&amp; (fromFile ? dynlen(dfile.dsdp) : dynlen(dpara.dsdp)) &gt;= 200) status += genText(&quot;     Select a DPT to list its points&quot;, &quot;     Для списка DP выберите DPT&quot;);
+    if (fromFile &amp;&amp; sourceName == &quot;&quot;) status = genText(&quot;Select a JSON file from the list or tree and click Open JSON.&quot;, &quot;Выберите JSON в списке или дереве и нажмите «Открыть JSON».&quot;);
     else if (fromFile) status += &quot;     &quot; + sourceName;
     if (fromFile &amp;&amp; appliedMask != &quot;&quot; &amp;&amp; !picked) {
         int matches = dynlen(DpFileSelList.items());
-        status = &quot;Найдено DP — &quot; + (string)matches + (matches &gt; 200 ? &quot; (показаны первые 200)&quot; : &quot;&quot;)
-               + &quot;. Отметьте нужные DP или очистите маску и нажмите Enter.&quot;;
+        status = genText(&quot;Matching DPs — &quot;, &quot;Найдено DP — &quot;) + (string)matches + (matches &gt; 200 ? genText(&quot; (showing the first 200)&quot;, &quot; (показаны первые 200)&quot;) : &quot;&quot;)
+               + genText(&quot;. Select the points to import or clear the filter and press Enter.&quot;, &quot;. Отметьте нужные DP или очистите маску и нажмите Enter.&quot;);
     }
     MainScope.text(status);
     if (fromFile &amp;&amp; sourceName != &quot;&quot; &amp;&amp; !reviewOpen) LoadDataToParaBtn.enabled(appliedMask == &quot;&quot; || picked &gt; 0);
     if (mainPage == MODE_SERVICE) {
         int dpCount = picked ? picked : dynlen(DpParaSelList.items());
-        DelDpBtn.text((picked ? &quot;Удалить выбранные DP&quot; : &quot;Удалить все DP из списка&quot;) + &quot; (&quot; + (string)dpCount + &quot;)&quot;);
-        DelDptBtn.text((allTypes ? &quot;Удалить все DPT из списка&quot; : &quot;Удалить выбранные DPT&quot;) + &quot; (&quot; + (string)dynlen(types) + &quot;)&quot;);
+        DelDpBtn.text((picked ? genText(&quot;Delete selected DPs&quot;, &quot;Удалить выбранные DP&quot;) : genText(&quot;Delete all listed DPs&quot;, &quot;Удалить все DP из списка&quot;)) + &quot; (&quot; + (string)dpCount + &quot;)&quot;);
+        DelDptBtn.text((allTypes ? genText(&quot;Delete all listed DPTs&quot;, &quot;Удалить все DPT из списка&quot;) : genText(&quot;Delete selected DPTs&quot;, &quot;Удалить выбранные DPT&quot;)) + &quot; (&quot; + (string)dynlen(types) + &quot;)&quot;);
         DelDpBtn.enabled(ActivateDelBtns.checked &amp;&amp; dpCount &gt; 0);
         DelDptBtn.enabled(ActivateDelBtns.checked &amp;&amp; dynlen(types) &gt; 0);
     }
@@ -498,10 +499,10 @@ void showMainPage(int page) {
     UnlockLabel.visible(service);
     ServiceNote.visible(service);
     ServiceWarning.visible(service);
-    OptionsTitle.text(service ? &quot;Удаление из Para&quot; : (fromFile ? &quot;Что загрузить&quot; : &quot;Что выгрузить&quot;));
-    MainHint.text(service ? &quot;Без выделения удаляются все элементы соответствующего списка.&quot; :
-        (fromFile ? &quot;Можно выбрать несколько DPT. Маска фильтрует список. Для загрузки отдельных DP отметьте их.&quot; :
-        &quot;Без выделения берутся все DPT и DP. Полная выгрузка игнорирует выбор и состав конфигов.&quot;));
+    OptionsTitle.text(service ? genText(&quot;Delete from Para&quot;, &quot;Удаление из Para&quot;) : (fromFile ? genText(&quot;Import options&quot;, &quot;Что загрузить&quot;) : genText(&quot;Export options&quot;, &quot;Что выгрузить&quot;)));
+    MainHint.text(service ? genText(&quot;With no selection, all items in the corresponding list will be deleted.&quot;, &quot;Без выделения удаляются все элементы соответствующего списка.&quot;) :
+        (fromFile ? genText(&quot;Select one or more DPTs. The filter narrows the list. Select the points to import.&quot;, &quot;Можно выбрать несколько DPT. Маска фильтрует список. Для загрузки отдельных DP отметьте их.&quot;) :
+        genText(&quot;With no selection, all types and points are included. Full export ignores the selection and category filters.&quot;, &quot;Без выделения берутся все DPT и DP. Полная выгрузка игнорирует выбор и состав конфигов.&quot;)));
     showMainDetail(false);
 }
 ]]></script>
@@ -653,7 +654,7 @@ void showMainPage(int page) {
    <events>
     <script name="Clicked"><![CDATA[main(mapping event)
 {
-    ChildPanelOnCentral("InfoTabs/configEditor.xml", "Редактор конфигов", makeDynString());
+    ChildPanelOnCentral("InfoTabs/configEditor.xml", genText("Config editor", "Редактор конфигов"), makeDynString());
 }]]></script>
    </events>
   </shape>
@@ -666,7 +667,7 @@ void showMainPage(int page) {
     <prop name="ForeColor">_WindowText</prop>
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
-    <prop name="Text"><prop name="ru_RU.utf8">Типы из JSON · DPT</prop><prop name="en_US.utf8">Типы из JSON · DPT</prop><prop name="de_AT.utf8">Типы из JSON · DPT</prop></prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Типы из JSON · DPT</prop><prop name="en_US.utf8">Types in JSON · DPT</prop><prop name="de_AT.utf8">Types in JSON · DPT</prop></prop>
     <prop name="minimumSize">148 24</prop>
     <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
     <prop name="maximumSize">148 24</prop>
@@ -682,7 +683,7 @@ void showMainPage(int page) {
     <prop name="ForeColor">_WindowText</prop>
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
-    <prop name="Text"><prop name="ru_RU.utf8">Точки из JSON · DP</prop><prop name="en_US.utf8">Точки из JSON · DP</prop><prop name="de_AT.utf8">Точки из JSON · DP</prop></prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Точки из JSON · DP</prop><prop name="en_US.utf8">Points in JSON · DP</prop><prop name="de_AT.utf8">Points in JSON · DP</prop></prop>
     <prop name="minimumSize">148 24</prop>
     <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
     <prop name="maximumSize">148 24</prop>
@@ -698,7 +699,7 @@ void showMainPage(int page) {
     <prop name="ForeColor">_WindowText</prop>
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
-    <prop name="Text"><prop name="ru_RU.utf8">Типы в Para · DPT</prop><prop name="en_US.utf8">Типы в Para · DPT</prop><prop name="de_AT.utf8">Типы в Para · DPT</prop></prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Типы в Para · DPT</prop><prop name="en_US.utf8">Types in Para · DPT</prop><prop name="de_AT.utf8">Types in Para · DPT</prop></prop>
     <prop name="Visible">False</prop>
     <prop name="minimumSize">148 24</prop>
     <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
@@ -715,7 +716,7 @@ void showMainPage(int page) {
     <prop name="ForeColor">_WindowText</prop>
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
-    <prop name="Text"><prop name="ru_RU.utf8">Точки в Para · DP</prop><prop name="en_US.utf8">Точки в Para · DP</prop><prop name="de_AT.utf8">Точки в Para · DP</prop></prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Точки в Para · DP</prop><prop name="en_US.utf8">Points in Para · DP</prop><prop name="de_AT.utf8">Points in Para · DP</prop></prop>
     <prop name="Visible">False</prop>
     <prop name="minimumSize">148 24</prop>
     <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
@@ -732,7 +733,7 @@ void showMainPage(int page) {
     <prop name="ForeColor">_WindowText</prop>
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
-    <prop name="Text"><prop name="ru_RU.utf8">Что загрузить</prop><prop name="en_US.utf8">Что загрузить</prop><prop name="de_AT.utf8">Что загрузить</prop></prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Что загрузить</prop><prop name="en_US.utf8">Import options</prop><prop name="de_AT.utf8">Import options</prop></prop>
     <prop name="minimumSize">284 24</prop>
     <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
     <prop name="maximumSize">284 24</prop>
@@ -750,9 +751,9 @@ void showMainPage(int page) {
     <prop name="BackColor">_Button</prop>
     <prop name="TabOrder">10</prop>
     <prop name="ToolTipText">
-     <prop name="en_US.utf8">Перед заливкой адресов необходимо убедиться, что используемый драйвер (драйверы) сконфигурирован, также объявлены и настроены группы опроса!</prop>
+     <prop name="en_US.utf8">Configure the required drivers and polling groups before importing addresses.</prop>
      <prop name="ru_RU.utf8">Перед заливкой адресов необходимо убедиться, что используемый драйвер (драйверы) сконфигурирован, также объявлены и настроены группы опроса!</prop>
-     <prop name="de_AT.utf8">Перед заливкой адресов необходимо убедиться, что используемый драйвер (драйверы) сконфигурирован, также объявлены и настроены группы опроса!</prop>
+     <prop name="de_AT.utf8">Configure the required drivers and polling groups before importing addresses.</prop>
     </prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
@@ -790,7 +791,7 @@ void showMainPage(int page) {
 
     if (dsreadedfiles.count() == 0) {
 
-        smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;ReadDataFromFileBtn&quot; + &quot;|&quot; + &quot;Не выбран файл&quot;;
+        smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;ReadDataFromFileBtn&quot; + &quot;|&quot; + genText(&quot;No file selected&quot;, &quot;Не выбран файл&quot;);
         messagelist.addMessage(Message(smsg, MessageType::error));
         showMainDetail(true);
         return;
@@ -798,7 +799,7 @@ void showMainPage(int page) {
 
     if (dsreadedfiles.count() &gt; 1) {
 
-        smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;ReadDataFromFileBtn&quot; + &quot;|&quot; + &quot;Выберите один файл JSON&quot;;
+        smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;ReadDataFromFileBtn&quot; + &quot;|&quot; + genText(&quot;Select one JSON file&quot;, &quot;Выберите один файл JSON&quot;);
         messagelist.addMessage(Message(smsg, MessageType::error));
         showMainDetail(true);
         return;
@@ -820,7 +821,7 @@ void showMainPage(int page) {
 
         if (err != 0) {
 
-            smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;ReadDataFromFileBtn&quot; + &quot;|&quot; + &quot;Ошибка при считывании данных с json файла&quot;;
+            smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;ReadDataFromFileBtn&quot; + &quot;|&quot; + genText(&quot;Could not read the JSON file&quot;, &quot;Ошибка при считывании данных с json файла&quot;);
             messagelist.addMessage(Message(smsg, MessageType::error));
             showMainDetail(true);
             return;
@@ -828,12 +829,12 @@ void showMainPage(int page) {
         string versionWarning;
         string reason = readParaJsonDocument(datafromjson.getData(),dfile.mdpt,dfile.mdp,versionWarning);
         if (versionWarning != &quot;&quot;) {
-            versionWarning = &quot;Предупреждение. &quot; + versionWarning;
-            messagelist.addMessage(Message((string)getCurrentTime() + &quot;|Чтение JSON|&quot; + versionWarning, MessageType::warning));
+            versionWarning = genText(&quot;Warning. &quot;, &quot;Предупреждение. &quot;) + versionWarning;
+            messagelist.addMessage(Message((string)getCurrentTime() + genText(&quot;|Read JSON|&quot;, &quot;|Чтение JSON|&quot;) + versionWarning, MessageType::warning));
             if (!CheckBoxMessage.state(2)) addLogEntry(versionWarning);
         }
         if (reason != &quot;&quot;) {
-            messagelist.addMessage(Message((string)getCurrentTime() + &quot;|Чтение JSON|&quot; + reason, MessageType::error));
+            messagelist.addMessage(Message((string)getCurrentTime() + genText(&quot;|Read JSON|&quot;, &quot;|Чтение JSON|&quot;) + reason, MessageType::error));
             if (!CheckBoxMessage.state(2)) addLogEntry(reason);
             showMainDetail(true);
             return;
@@ -870,7 +871,7 @@ void showMainPage(int page) {
     <prop name="ForeColor">_ButtonText</prop>
     <prop name="BackColor">_Button</prop>
     <prop name="TabOrder">11</prop>
-    <prop name="ToolTipText"><prop name="ru_RU.utf8">Обновить список файлов и дерево проекта</prop><prop name="en_US.utf8">Обновить список файлов и дерево проекта</prop><prop name="de_AT.utf8">Обновить список файлов и дерево проекта</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Обновить список файлов и дерево проекта</prop><prop name="en_US.utf8">Refresh the file list and project tree</prop><prop name="de_AT.utf8">Refresh the file list and project tree</prop></prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
      <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop>
@@ -918,7 +919,7 @@ void showMainPage(int page) {
     <prop name="ForeColor">_WindowText</prop>
     <prop name="BackColor">_Window</prop>
     <prop name="TabOrder">12</prop>
-    <prop name="ToolTipText"><prop name="ru_RU.utf8">Выберите один или несколько типов. Повторный щелчок снимает выделение.</prop><prop name="en_US.utf8">Выберите один или несколько типов. Повторный щелчок снимает выделение.</prop><prop name="de_AT.utf8">Выберите один или несколько типов. Повторный щелчок снимает выделение.</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Выберите один или несколько типов. Повторный щелчок снимает выделение.</prop><prop name="en_US.utf8">Select one or more types. Click again to deselect.</prop><prop name="de_AT.utf8">Select one or more types. Click again to deselect.</prop></prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
      <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop>
@@ -958,7 +959,7 @@ void showMainPage(int page) {
     <prop name="ForeColor">_WindowText</prop>
     <prop name="BackColor">_Window</prop>
     <prop name="TabOrder">13</prop>
-    <prop name="ToolTipText"><prop name="ru_RU.utf8">Если отдельные точки не отмечены, берутся все точки выбранных типов.</prop><prop name="en_US.utf8">Если отдельные точки не отмечены, берутся все точки выбранных типов.</prop><prop name="de_AT.utf8">Если отдельные точки не отмечены, берутся все точки выбранных типов.</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Если отдельные точки не отмечены, берутся все точки выбранных типов.</prop><prop name="en_US.utf8">If no individual points are selected, all points of the selected types are included.</prop><prop name="de_AT.utf8">If no individual points are selected, all points of the selected types are included.</prop></prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
      <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop>
@@ -1000,7 +1001,7 @@ void showMainPage(int page) {
     <prop name="ForeColor">_WindowText</prop>
     <prop name="BackColor">_Window</prop>
     <prop name="TabOrder">14</prop>
-    <prop name="ToolTipText"><prop name="ru_RU.utf8">Выберите один или несколько типов. Повторный щелчок снимает выделение.</prop><prop name="en_US.utf8">Выберите один или несколько типов. Повторный щелчок снимает выделение.</prop><prop name="de_AT.utf8">Выберите один или несколько типов. Повторный щелчок снимает выделение.</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Выберите один или несколько типов. Повторный щелчок снимает выделение.</prop><prop name="en_US.utf8">Select one or more types. Click again to deselect.</prop><prop name="de_AT.utf8">Select one or more types. Click again to deselect.</prop></prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
      <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop>
@@ -1040,7 +1041,7 @@ void showMainPage(int page) {
     <prop name="ForeColor">_WindowText</prop>
     <prop name="BackColor">_Window</prop>
     <prop name="TabOrder">15</prop>
-    <prop name="ToolTipText"><prop name="ru_RU.utf8">Если отдельные точки не отмечены, берутся все точки выбранных типов.</prop><prop name="en_US.utf8">Если отдельные точки не отмечены, берутся все точки выбранных типов.</prop><prop name="de_AT.utf8">Если отдельные точки не отмечены, берутся все точки выбранных типов.</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Если отдельные точки не отмечены, берутся все точки выбранных типов.</prop><prop name="en_US.utf8">If no individual points are selected, all points of the selected types are included.</prop><prop name="de_AT.utf8">If no individual points are selected, all points of the selected types are included.</prop></prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
      <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop>
@@ -1082,7 +1083,7 @@ void showMainPage(int page) {
     <prop name="ForeColor">_WindowText</prop>
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
-    <prop name="Text"><prop name="ru_RU.utf8">Маска · Enter</prop><prop name="en_US.utf8">Маска · Enter</prop><prop name="de_AT.utf8">Маска · Enter</prop></prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Маска · Enter</prop><prop name="en_US.utf8">Filter · Enter</prop><prop name="de_AT.utf8">Filter · Enter</prop></prop>
     <prop name="minimumSize">99 30</prop>
     <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
     <prop name="maximumSize">99 30</prop>
@@ -1099,7 +1100,7 @@ void showMainPage(int page) {
     <prop name="ForeColor">_WindowText</prop>
     <prop name="BackColor">_Window</prop>
     <prop name="TabOrder">17</prop>
-    <prop name="ToolTipText"><prop name="ru_RU.utf8">Например, NPS1_*. Нажмите Enter, затем отметьте нужные DP. Маска меняет только список.</prop><prop name="en_US.utf8">Например, NPS1_*. Нажмите Enter, затем отметьте нужные DP. Маска меняет только список.</prop><prop name="de_AT.utf8">Например, NPS1_*. Нажмите Enter, затем отметьте нужные DP. Маска меняет только список.</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Например, NPS1_*. Нажмите Enter, затем отметьте нужные DP. Маска меняет только список.</prop><prop name="en_US.utf8">Enter a pattern such as NPS1_* and press Enter. Select the points to import from the filtered list.</prop><prop name="de_AT.utf8">Enter a pattern such as NPS1_* and press Enter. Select the points to import from the filtered list.</prop></prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
      <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop>
@@ -1862,9 +1863,9 @@ void showMainPage(int page) {
     <prop name="BackColor">_Transparent</prop>
     <prop name="TabOrder">38</prop>
     <prop name="ToolTipText">
-     <prop name="en_US.utf8"></prop>
+     <prop name="en_US.utf8">If unchecked, import continues with the next valid point or section.</prop>
      <prop name="ru_RU.utf8">Без флажка загрузка продолжится со следующей исправной точкой или разделом.</prop>
-     <prop name="de_AT.utf8"></prop>
+     <prop name="de_AT.utf8">If unchecked, import continues with the next valid point or section.</prop>
     </prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
@@ -1901,7 +1902,7 @@ void showMainPage(int page) {
     <prop name="BackColor">_Transparent</prop>
     <prop name="TabOrder">39</prop>
     <prop name="ToolTipText">
-     <prop name="en_US.utf8">Both exports omit dpNo. DPID targets are included only with Transfer DPID by name. The file name ends in _portable.json.</prop>
+     <prop name="en_US.utf8">Both exports omit dpNo. Select Transfer DPID by name to include link targets. File names end in _portable.json.</prop>
      <prop name="ru_RU.utf8">Обе выгрузки опускают dpNo. Для записи целей DPID включите «Переносить DPID по имени». Имя файла оканчивается на _portable.json.</prop>
      <prop name="de_AT.utf8">Beide Exporte lassen dpNo aus. DPID-Ziele werden nur mit der Option „DPID per Namen übertragen“ exportiert. Der Dateiname endet auf _portable.json.</prop>
     </prop>
@@ -1940,7 +1941,7 @@ void showMainPage(int page) {
     <prop name="BackColor">_Transparent</prop>
     <prop name="TabOrder">40</prop>
     <prop name="ToolTipText">
-     <prop name="en_US.utf8">Export and import DPID targets by DP or DPE name with Original value. Missing targets keep the current link. Clear to keep links local.</prop>
+     <prop name="en_US.utf8">Import and export DPID links by DP or DPE name with Original value. Missing targets keep the current link. Leave unchecked for local links.</prop>
      <prop name="ru_RU.utf8">Выгружать и загружать цель ссылки по имени DP или DPE в разделе Original value. Если цель не найдена или флажок снят, местная ссылка сохраняется.</prop>
      <prop name="de_AT.utf8">DPID-Ziele mit dem Originalwert über den DP- oder DPE-Namen exportieren und importieren. Bei fehlendem Ziel oder deaktivierter Option bleibt der lokale Verweis erhalten.</prop>
     </prop>
@@ -1981,7 +1982,7 @@ void showMainPage(int page) {
     <prop name="ToolTipText">
      <prop name="en_US.utf8"></prop>
      <prop name="ru_RU.utf8"></prop>
-     <prop name="de_AT.utf8">Перед заливкой адресов необходимо убедиться, что используемый драйвер (драйверы) сконфигурирован, также объявлены и настроены группы опроса!</prop>
+     <prop name="de_AT.utf8"></prop>
     </prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
@@ -2020,7 +2021,7 @@ void reviewAndLoad() {
     bool strict = StopOnImportError.state(0), namedDpid = NamedDpid.state(0);
     mapping unread, handled;
     dyn_dyn_string rows = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread);
-    string policy = strict ? &quot;До первой ошибки. &quot; : &quot;С пропуском ошибок. &quot;;
+    string policy = strict ? genText(&quot;Stop on first error. &quot;, &quot;До первой ошибки. &quot;) : genText(&quot;Continue on error. &quot;, &quot;С пропуском ошибок. &quot;);
     string notice = policy;
     while (true) {
         if (!showParaImportReview(rows,points,false,notice)) return;
@@ -2028,7 +2029,7 @@ void reviewAndLoad() {
         dyn_dyn_string fresh = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread);
         if (fresh == rows) break;
         rows = fresh;
-        notice = &quot;Данные в Para изменились. &quot; + policy;
+        notice = genText(&quot;Data in Para has changed. &quot;, &quot;Данные в Para изменились. &quot;) + policy;
     }
 
     isalldata = false;
@@ -2048,11 +2049,11 @@ void reviewAndLoad() {
         for (int i = 1; i &lt;= dynlen(issues); i++) addLogEntry(issues[i]);
     dyn_dyn_string observed = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread);
     dyn_dyn_string result = importReviewResults(rows,handled,issues,observed);
-    showParaImportReview(result,points,true,strict &amp;&amp; dynlen(issues) ? &quot;Загрузка остановлена при первой ошибке&quot; : &quot;&quot;);
+    showParaImportReview(result,points,true,strict &amp;&amp; dynlen(issues) ? genText(&quot;Import stopped at the first error&quot;, &quot;Загрузка остановлена при первой ошибке&quot;) : &quot;&quot;);
 }
 
 bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool result, string notice) {
-    string title = result ? &quot;Результат загрузки в Para&quot; : &quot;Предпросмотр загрузки в Para&quot;;
+    string title = result ? genText(&quot;Import results&quot;, &quot;Результат загрузки в Para&quot;) : genText(&quot;Import preview&quot;, &quot;Предпросмотр загрузки в Para&quot;);
     mapping pointTypes, elementTypes;
     for (int i = 1; i &lt;= dynlen(rows); i++) {
         string tag = rows[i][2];
@@ -2087,7 +2088,7 @@ bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool re
     <prop name="ForeColor">_ButtonText</prop>
     <prop name="BackColor">_Button</prop>
     <prop name="TabOrder">42</prop>
-    <prop name="ToolTipText"><prop name="ru_RU.utf8">Выгрузить отмеченные категории с учётом выбранных DPT и DP.</prop><prop name="en_US.utf8">Выгрузить отмеченные категории с учётом выбранных DPT и DP.</prop><prop name="de_AT.utf8">Выгрузить отмеченные категории с учётом выбранных DPT и DP.</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Выгрузить отмеченные категории с учётом выбранных DPT и DP.</prop><prop name="en_US.utf8">Export the checked categories for the selected types and points.</prop><prop name="de_AT.utf8">Export the checked categories for the selected types and points.</prop></prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
      <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
@@ -2109,7 +2110,7 @@ bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool re
     /**/
     if (dynlen(dpara.dsdpt) == 0) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;UploadDataFromParaBtn&quot; + &quot;|&quot; + &quot;Нет ни одного DpType в Para&quot;, MessageType::error));
+        messagelist.addMessage(Message((string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;UploadDataFromParaBtn&quot; + &quot;|&quot; + genText(&quot;No data point types found in Para&quot;, &quot;Нет ни одного DpType в Para&quot;), MessageType::error));
         return;
     }
 
@@ -2175,7 +2176,7 @@ void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, b
     datatojson.setData(dpara.mdata);
 
     err = datatojson.write();
-    addLogEntry((err == 0 ? &quot;JSON сохранён — &quot; : &quot;Ошибка записи JSON — &quot;) + filepath);
+    addLogEntry((err == 0 ? genText(&quot;JSON saved — &quot;, &quot;JSON сохранён — &quot;) : genText(&quot;Could not write JSON — &quot;, &quot;Ошибка записи JSON — &quot;)) + filepath);
     showMainDetail(true);
 }
 ]]></script>
@@ -2191,7 +2192,7 @@ void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, b
     <prop name="ForeColor">_ButtonText</prop>
     <prop name="BackColor">_Button</prop>
     <prop name="TabOrder">43</prop>
-    <prop name="ToolTipText"><prop name="ru_RU.utf8">Выгрузить все типы, точки и конфиги независимо от выделения. Настройки dpNo и DPID сохраняются.</prop><prop name="en_US.utf8">Выгрузить все типы, точки и конфиги независимо от выделения. Настройки dpNo и DPID сохраняются.</prop><prop name="de_AT.utf8">Выгрузить все типы, точки и конфиги независимо от выделения. Настройки dpNo и DPID сохраняются.</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Выгрузить все типы, точки и конфиги независимо от выделения. Настройки dpNo и DPID сохраняются.</prop><prop name="en_US.utf8">Export all types, points and configs regardless of the selection. The dpNo and DPID options still apply.</prop><prop name="de_AT.utf8">Export all types, points and configs regardless of the selection. The dpNo and DPID options still apply.</prop></prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
      <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
@@ -2257,7 +2258,7 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
       datatojson.setData(dpara.mdata);
 
       err = datatojson.write();
-      addLogEntry((err == 0 ? &quot;JSON сохранён — &quot; : &quot;Ошибка записи JSON — &quot;) + filepath);
+      addLogEntry((err == 0 ? genText(&quot;JSON saved — &quot;, &quot;JSON сохранён — &quot;) : genText(&quot;Could not write JSON — &quot;, &quot;Ошибка записи JSON — &quot;)) + filepath);
       showMainDetail(true);
     }
 
@@ -2275,7 +2276,7 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop name="ForeColor">_WindowText</prop>
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
-    <prop name="Text"><prop name="ru_RU.utf8">Разрешить удаление</prop><prop name="en_US.utf8">Разрешить удаление</prop><prop name="de_AT.utf8">Разрешить удаление</prop></prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Разрешить удаление</prop><prop name="en_US.utf8">Enable deletion</prop><prop name="de_AT.utf8">Enable deletion</prop></prop>
     <prop name="Visible">False</prop>
     <prop name="minimumSize">175 36</prop>
     <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
@@ -2330,6 +2331,8 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
    <events>
     <script name="Initialize" isEscaped="1"><![CDATA[main()
 {
+    this.textOff = genText(&quot;Off&quot;, &quot;Выкл&quot;);
+    this.textOn = genText(&quot;On&quot;, &quot;Вкл&quot;);
     DelDptBtn.enabled(false);
     DelDpBtn.enabled(false);
 }
@@ -2345,7 +2348,7 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop name="ForeColor">_WindowText</prop>
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
-    <prop name="Text"><prop name="ru_RU.utf8">Проверьте количество на кнопках.</prop><prop name="en_US.utf8">Проверьте количество на кнопках.</prop><prop name="de_AT.utf8">Проверьте количество на кнопках.</prop></prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Проверьте количество на кнопках.</prop><prop name="en_US.utf8">Check the counts on the buttons.</prop><prop name="de_AT.utf8">Check the counts on the buttons.</prop></prop>
     <prop name="Visible">False</prop>
     <prop name="minimumSize">282 28</prop>
     <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
@@ -2362,7 +2365,7 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop name="ForeColor">_WindowText</prop>
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
-    <prop name="Text"><prop name="ru_RU.utf8">Выход из раздела блокирует удаление.</prop><prop name="en_US.utf8">Выход из раздела блокирует удаление.</prop><prop name="de_AT.utf8">Выход из раздела блокирует удаление.</prop></prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Выход из раздела блокирует удаление.</prop><prop name="en_US.utf8">Leaving this view locks deletion.</prop><prop name="de_AT.utf8">Leaving this view locks deletion.</prop></prop>
     <prop name="Visible">False</prop>
     <prop name="minimumSize">282 28</prop>
     <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
@@ -2381,9 +2384,9 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop name="BackColor">_Button</prop>
     <prop name="TabOrder">48</prop>
     <prop name="ToolTipText">
-     <prop name="en_US.utf8">Перед заливкой адресов необходимо убедиться, что используемый драйвер (драйверы) сконфигурирован, также объявлены и настроены группы опроса!</prop>
+     <prop name="en_US.utf8">Configure the required drivers and polling groups before importing addresses.</prop>
      <prop name="ru_RU.utf8">Перед заливкой адресов необходимо убедиться, что используемый драйвер (драйверы) сконфигурирован, также объявлены и настроены группы опроса!</prop>
-     <prop name="de_AT.utf8">Перед заливкой адресов необходимо убедиться, что используемый драйвер (драйверы) сконфигурирован, также объявлены и настроены группы опроса!</prop>
+     <prop name="de_AT.utf8">Configure the required drivers and polling groups before importing addresses.</prop>
     </prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
@@ -2394,7 +2397,7 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop name="Location">917 225</prop>
     <prop name="Size">317 42</prop>
     <prop name="BorderStyle">Styled</prop>
-    <prop name="Text"><prop name="ru_RU.utf8">Удалить DP</prop><prop name="en_US.utf8">Удалить DP</prop><prop name="de_AT.utf8">Удалить DP</prop></prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Удалить DP</prop><prop name="en_US.utf8">Delete DPs</prop><prop name="de_AT.utf8">Delete DPs</prop></prop>
     <prop name="minimumSize">280 38</prop>
     <prop name="layoutAlignment">AlignNone</prop>
     <prop name="maximumSize">336 38</prop>
@@ -2424,9 +2427,9 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop name="BackColor">_Button</prop>
     <prop name="TabOrder">49</prop>
     <prop name="ToolTipText">
-     <prop name="en_US.utf8">Перед заливкой адресов необходимо убедиться, что используемый драйвер (драйверы) сконфигурирован, также объявлены и настроены группы опроса!</prop>
+     <prop name="en_US.utf8">Configure the required drivers and polling groups before importing addresses.</prop>
      <prop name="ru_RU.utf8">Перед заливкой адресов необходимо убедиться, что используемый драйвер (драйверы) сконфигурирован, также объявлены и настроены группы опроса!</prop>
-     <prop name="de_AT.utf8">Перед заливкой адресов необходимо убедиться, что используемый драйвер (драйверы) сконфигурирован, также объявлены и настроены группы опроса!</prop>
+     <prop name="de_AT.utf8">Configure the required drivers and polling groups before importing addresses.</prop>
     </prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
@@ -2437,7 +2440,7 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop name="Location">917 277</prop>
     <prop name="Size">317 42</prop>
     <prop name="BorderStyle">Styled</prop>
-    <prop name="Text"><prop name="ru_RU.utf8">Удалить DPT</prop><prop name="en_US.utf8">Удалить DPT</prop><prop name="de_AT.utf8">Удалить DPT</prop></prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Удалить DPT</prop><prop name="en_US.utf8">Delete DPTs</prop><prop name="de_AT.utf8">Delete DPTs</prop></prop>
     <prop name="minimumSize">280 38</prop>
     <prop name="layoutAlignment">AlignNone</prop>
     <prop name="maximumSize">336 38</prop>
@@ -2497,7 +2500,7 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop name="ForeColor">_WindowText</prop>
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
-    <prop name="Text"><prop name="ru_RU.utf8">Вывод сообщений</prop><prop name="en_US.utf8">Вывод сообщений</prop><prop name="de_AT.utf8">Вывод сообщений</prop></prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Вывод сообщений</prop><prop name="en_US.utf8">Log output</prop><prop name="de_AT.utf8">Log output</prop></prop>
     <prop name="minimumSize">178 25</prop>
     <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
     <prop name="maximumSize">178 25</prop>
@@ -2530,25 +2533,25 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop name="Listitems">
      <prop name="Item">
       <prop name="Text">
-       <prop name="en_US.utf8">Message output into LogView</prop>
+       <prop name="en_US.utf8">Log Viewer</prop>
        <prop name="ru_RU.utf8">В LogViewer</prop>
-       <prop name="de_AT.utf8">Залить выбранные или все dpt</prop>
+       <prop name="de_AT.utf8">Log Viewer</prop>
       </prop>
       <prop name="Select">False</prop>
      </prop>
      <prop name="Item">
       <prop name="Text">
-       <prop name="en_US.utf8">Message output into File</prop>
+       <prop name="en_US.utf8">File</prop>
        <prop name="ru_RU.utf8">В файл</prop>
-       <prop name="de_AT.utf8">Залить выбранные или все dp</prop>
+       <prop name="de_AT.utf8">File</prop>
       </prop>
       <prop name="Select">False</prop>
      </prop>
      <prop name="Item">
       <prop name="Text">
-       <prop name="en_US.utf8">Message output into Panel Log</prop>
+       <prop name="en_US.utf8">Panel log</prop>
        <prop name="ru_RU.utf8">В журнал панели</prop>
-       <prop name="de_AT.utf8">Залить _original для dpe</prop>
+       <prop name="de_AT.utf8">Panel log</prop>
       </prop>
       <prop name="Select">False</prop>
      </prop>

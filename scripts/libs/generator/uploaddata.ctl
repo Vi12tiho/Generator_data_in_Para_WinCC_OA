@@ -1,3 +1,4 @@
+#uses "generator/locale.ctl"
 #uses "generator/consts.ctl"
 #uses "generator/paraconfigelement.ctl"
 #uses "classes/Log.ctl"
@@ -390,7 +391,7 @@ public mapping createMappingOfSelectedDataPointsFromParaList(dyn_string dsdatapo
         string name = dpSubStr(names[i], DPSUB_DP);
         string typeName = dpTypeName(name);
         if (typeName == "") {
-            messagelist.addMessage(Message((string)getCurrentTime() + "|Выгрузка JSON|" + name + "|Не удалось определить тип DP", MessageType::warning));
+            messagelist.addMessage(Message((string)getCurrentTime() + genText("|JSON export|", "|Выгрузка JSON|") + name + genText("|Could not determine the DP type", "|Не удалось определить тип DP"), MessageType::warning));
             continue;
         }
         mapping fields = makeMapping(DP_DPTYPE, typeName);
@@ -399,7 +400,7 @@ public mapping createMappingOfSelectedDataPointsFromParaList(dyn_string dsdatapo
             unsigned dpId;
             int elId;
             if (!dpGetId(name, dpId, elId)) {
-                messagelist.addMessage(Message((string)getCurrentTime() + "|Выгрузка JSON|" + name + "|Не удалось получить dpNo", MessageType::warning));
+                messagelist.addMessage(Message((string)getCurrentTime() + genText("|JSON export|", "|Выгрузка JSON|") + name + genText("|Could not read dpNo", "|Не удалось получить dpNo"), MessageType::warning));
                 continue;
             }
             fields[DP_NUMBER] = dpId;

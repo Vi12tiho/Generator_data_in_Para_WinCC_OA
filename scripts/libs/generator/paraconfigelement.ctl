@@ -1,3 +1,4 @@
+#uses "generator/locale.ctl"
 #uses "generator/consts.ctl"
 #uses "generator/helper.ctl"
 #uses "generator/configElements/address.ctl"
@@ -130,9 +131,9 @@ string commonAliasConflict(string target, string alias) {
     string system = substr(target,0,strpos(target,":")+1);
     string owner = dpAliasToName(system + "@" + alias);
     dyn_errClass errors = getLastError();
-    if (dynlen(errors)) return "Не удалось проверить псевдоним «" + alias + "»: " + getErrorText(errors);
+    if (dynlen(errors)) return genText("Could not check alias «", "Не удалось проверить псевдоним «") + alias + "»: " + getErrorText(errors);
     if (owner != "" && commonAliasTarget(owner) != target)
-        return "Псевдоним «" + alias + "» уже назначен " + owner;
+        return genText("Alias «", "Псевдоним «") + alias + genText("» is already assigned to ", "» уже назначен ") + owner;
     return "";
 }
 
@@ -141,7 +142,7 @@ string writeCommonField(string address, string key, string value) {
     if (key == COMMON_ALIAS) {
         string current = dpGetAlias(address);
         dyn_errClass readErrors = getLastError();
-        if (dynlen(readErrors)) return "Не удалось прочитать текущий псевдоним " + address + ": " + getErrorText(readErrors);
+        if (dynlen(readErrors)) return genText("Could not read the current alias of ", "Не удалось прочитать текущий псевдоним ") + address + ": " + getErrorText(readErrors);
         if (current == value) return "";
         string conflict = commonAliasConflict(commonAliasTarget(address),value);
         if (conflict != "") return conflict;
@@ -157,13 +158,13 @@ string writeCommonField(string address, string key, string value) {
     }
     string detail = dynlen(errors) ? getErrorText(errors) : "";
     if (rc != 0) detail = "rc=" + (string)rc + (detail == "" ? "" : ", " + detail);
-    return "Ошибка записи " + key + ": " + detail;
+    return genText("Write failed for ", "Ошибка записи ") + key + ": " + detail;
 }
 
 // Один ключ результата соответствует ровно одному полю в дереве и одной записи журнала.
 void importIssue(string objectName, string reason, dyn_string &issues) {
     issues.append(objectName + " — " + reason);
-    messagelist.addMessage(Message((string)getCurrentTime() + "|Загрузка JSON|" + objectName + "|" + reason, MessageType::error));
+    messagelist.addMessage(Message((string)getCurrentTime() + genText("|JSON import|", "|Загрузка JSON|") + objectName + "|" + reason, MessageType::error));
 }
 
 bool writeImportCommon(string tag, mapping &attrs, int kind, bool root, bool strict,
@@ -206,27 +207,27 @@ bool setDpCommonConfig(mapping dp, int numConfig = -1) {
 
         if (!dpExists(dpName)) {
 
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpName + "|" + "Не существует точки";
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpName + "|" + genText("Point not found", "Не существует точки");
             messagelist.addMessage(Message(smsg, MessageType::info));
             continue;
         }
 
         if (!mappingHasKey(values, CONFIG_COMMON_NAME)) {
 
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpName + "|" + "Нет конфигурационного элемента _common.";
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpName + "|" + genText("Missing _common configuration.", "Нет конфигурационного элемента _common.");
             messagelist.addMessage(Message(smsg, MessageType::info));
             continue;
         }
 
         if (getType(values[CONFIG_COMMON_NAME]) != MAPPING_VAR) {
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpName + "|_common должен быть объектом JSON", MessageType::warning));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpName + genText("|_common must be a JSON object", "|_common должен быть объектом JSON"), MessageType::warning));
             continue;
         }
         attributes = values[CONFIG_COMMON_NAME];
 
         if (mappinglen(attributes) == 0) {
 
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpName + "|" + "У конфигурационного элемента _common нет атрибутов";
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpName + "|" + genText("The _common configuration has no attributes", "У конфигурационного элемента _common нет атрибутов");
             messagelist.addMessage(Message(smsg, MessageType::info));
             continue;
         }
@@ -243,34 +244,39 @@ bool setDpCommonConfig(mapping dp, int numConfig = -1) {
 // Проверяем весь текст до записи в DP. Префикс 0x также позволяет передать пустой BLOB через ячейку Excel.
 string decodeOriginalBlob(anytype value, blob &bytes) {
     if (getType(value) != STRING_VAR)
-        return "Для BLOB нужна строка с HEX-байтами, например 0x0012";
+        return genText("Enter BLOB bytes as a hex string, e.g. 0x0012", "Для BLOB нужна строка с HEX-байтами, например 0x0012");
     string hex = value;
     if (strtolower(substr(hex, 0, 2)) == "0x")
         hex = substr(hex, 2);
     else if (hex == "")
-        return "Для пустого BLOB укажите строку 0x";
+        return genText("Use 0x for an empty BLOB", "Для пустого BLOB укажите строку 0x");
     if (strlen(hex) % 2 != 0 || regexpIndex("[^0-9A-Fa-f]", hex) != -1)
-        return "В BLOB нужны две шестнадцатеричные цифры на байт, без пробелов";
+        return genText("A BLOB requires two hex digits per byte with no spaces", "В BLOB нужны две шестнадцатеричные цифры на байт, без пробелов");
     bytes = hex;
     return "";
 }
 
 // Обратное преобразование ID в имя отличает всю DP от корневого DPE с точкой в конце.
 // Оно также отсекает адреса конфигов, у которых dpGetId может вернуть ID родительского элемента.
+// Предпросмотр отличает ещё не созданную цель от прочих ошибок DPID в обоих языках.
+string missingDpidTarget(string name) {
+    return genText("DPID target «", "Цель DPID «") + name + genText("» not found by exact name", "» не найдена по точному имени");
+}
+
 string resolveDpidName(string name, string &target, mapping skippedPoints = makeMapping()) {
     int sep = strpos(name, ":");
     string systemName = sep < 0 ? getSystemName() : substr(name, 0, sep + 1);
     string path = sep < 0 ? name : substr(name, sep + 1);
     if (systemName == ":" || path == "" || strpos(path, ":") >= 0)
-        return "Ожидается имя DP или DPE, получено «" + name + "»";
+        return genText("Expected a DP or DPE name, received «", "Ожидается имя DP или DPE, получено «") + name + "»";
     target = systemName + path;
     int sys = getSystemId(systemName), element;
     unsigned number;
     if (sys < 1 || !dpGetId(target, number, element) || dpGetName(number, element, sys) != target)
-        return "Цель DPID «" + name + "» не найдена по точному имени";
+        return missingDpidTarget(name);
     if (mappinglen(skippedPoints) && systemName == getSystemName()) {
         string dp = substr(dpGetName(number, 0, sys), strlen(systemName));
-        if (mappingHasKey(skippedPoints, dp)) return "Целевая DP «" + dp + "» пропущена при загрузке";
+        if (mappingHasKey(skippedPoints, dp)) return genText("Target DP «", "Целевая DP «") + dp + genText("» was skipped during import", "» пропущена при загрузке");
     }
     return "";
 }
@@ -279,8 +285,8 @@ string resolveDpidName(string name, string &target, mapping skippedPoints = make
 // Сверяем все десятичные разряды до записи. Обычные целые из jsonDecode не проходят через float.
 string prepareOriginalInt64(anytype raw, int elementType, anytype &value) {
     bool signedType = elementType == DPEL_LONG;
-    string reason = signedType ? "Ожидается целое от -9223372036854775808 до 9223372036854775807" :
-                                 "Ожидается целое от 0 до 18446744073709551615";
+    string reason = signedType ? genText("Expected an integer from -9223372036854775808 to 9223372036854775807", "Ожидается целое от -9223372036854775808 до 9223372036854775807") :
+                                 genText("Expected an integer from 0 to 18446744073709551615", "Ожидается целое от 0 до 18446744073709551615");
     string digits;
     switch (getType(raw)) {
         case INT_VAR:
@@ -300,7 +306,7 @@ string prepareOriginalInt64(anytype raw, int elementType, anytype &value) {
         case FLOAT_VAR: {
             // Для экспоненциальной записи принимаем целые, пока float различает соседние значения.
             float number = (float)raw;
-            if (fabs(number) > 9007199254740991.0) return reason + ". Укажите все цифры без экспоненты";
+            if (fabs(number) > 9007199254740991.0) return reason + genText(". Enter all digits without an exponent", ". Укажите все цифры без экспоненты");
             sprintf(digits,"%.0f",number);
             if ((float)digits != number) return reason;
             if (number == 0.0) digits = "0";
@@ -322,7 +328,7 @@ string prepareOriginalValue(mapping attrs, int elementType, bool namedDpid, mapp
     if (mappingHasKey(attrs, "_value")) {
         if (mappingHasKey(attrs, ORIG_VALUE) &&
             jsonEncode(makeMapping("v", attrs[ORIG_VALUE])) != jsonEncode(makeMapping("v", attrs["_value"])))
-            return "В _original.value и _original._value указаны разные значения";
+            return genText("_original.value and _original._value disagree", "В _original.value и _original._value указаны разные значения");
         key = "_value";
     }
     if (!mappingHasKey(attrs, key)) return "";
@@ -331,7 +337,7 @@ string prepareOriginalValue(mapping attrs, int elementType, bool namedDpid, mapp
     anytype raw = attrs[key];
     switch (elementType) {
         case DPEL_STRUCT:
-        case DPEL_TYPEREF: return "Укажите Original value у дочернего элемента";
+        case DPEL_TYPEREF: return genText("Set the original value on a child element", "Укажите Original value у дочернего элемента");
         case DPEL_BOOL: value = (bool)raw; break;
         case DPEL_INT: value = (int)raw; break;
         case DPEL_LONG:
@@ -352,7 +358,7 @@ string prepareOriginalValue(mapping attrs, int elementType, bool namedDpid, mapp
             langString nativeText = (langString)requested;
             dyn_string translations = nativeText;
             for (int i = dynlen(translations) + 1; i <= dynlen(requested); i++)
-                if (requested[i] != "") return "В JSON есть перевод для отсутствующего языка проекта (позиция " + (string)i + ")";
+                if (requested[i] != "") return genText("The project has no language for the translation at position ( ", "В JSON есть перевод для отсутствующего языка проекта (позиция ") + (string)i + ")";
             value = translations;
             break;
         }
@@ -367,8 +373,8 @@ string prepareOriginalValue(mapping attrs, int elementType, bool namedDpid, mapp
             if ((string)raw == "0" ||
                 (getType(raw) == STRING_VAR && ((string)raw == "" || !namedDpid))) return "";
             string target;
-            string reason = getType(raw) == STRING_VAR ? resolveDpidName((string)raw, target, skippedPoints) : "Ожидается текстовое имя цели DPID";
-            if (reason != "") return reason + ". Местная ссылка сохранена";
+            string reason = getType(raw) == STRING_VAR ? resolveDpidName((string)raw, target, skippedPoints) : genText("Expected a DPID target name", "Ожидается текстовое имя цели DPID");
+            if (reason != "") return reason + genText(". Local link preserved", ". Местная ссылка сохранена");
             value = target;
             break;
         }
@@ -383,12 +389,12 @@ string prepareOriginalValue(mapping attrs, int elementType, bool namedDpid, mapp
                     stamp = scanTimeUTC(canonical);
                     valid = formatTimeUTC("ISO", stamp) == canonical;
                 }
-                if (!valid) return "Некорректная дата TIME в формате UTC: " + iso;
+                if (!valid) return genText("Invalid UTC timestamp for TIME: ", "Некорректная дата TIME в формате UTC: ") + iso;
             } else stamp = (time)raw;
             value = stamp;
             break;
         }
-        default: return "Запись значения этого типа не поддерживается";
+        default: return genText("Writing values of this type is not supported", "Запись значения этого типа не поддерживается");
     }
     writeValue = true;
     return "";
@@ -431,7 +437,7 @@ bool setOriginalConfig(mapping dpes, int numConfig = -1, bool namedDpid = false,
             if (!importWriteOk(dpe, dpSetWait(address, value))) ok = false;
         } else if (elementType == DPEL_DPID && !namedDpid && mappingHasKey(attributes, ORIG_VALUE) &&
                    getType(attributes[ORIG_VALUE]) == STRING_VAR && (string)attributes[ORIG_VALUE] != "") {
-            messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|Перенос DPID по имени выключен, местная ссылка сохранена", MessageType::info));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + genText("|DPID transfer by name is disabled. Local link preserved", "|Перенос DPID по имени выключен, местная ссылка сохранена"), MessageType::info));
         }
     }
     return ok;
@@ -497,7 +503,7 @@ bool setDistribAndAddressConfig(mapping dpes, int numConfig = -1, mapping catalo
                 if (!clearImportConfig(dpe, CONFIG_ADDRESS_NAME, ADDRESS_ACTIVE) || !clearImportConfig(dpe, CONFIG_DISTRIB_NAME)) ok = false;
             } else {
                 ok = false;
-                messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Для удаления адреса задайте $remove в обоих разделах _address и _distrib", MessageType::warning));
+                messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("To remove an address, set $remove in both _address and _distrib", "Для удаления адреса задайте $remove в обоих разделах _address и _distrib"), MessageType::warning));
             }
             continue;
         }
@@ -556,7 +562,7 @@ bool setDistribAndAddressConfig(mapping dpes, int numConfig = -1, mapping catalo
 
         if (distribDriver <= 0 || addressDriverIdent == "" || addressType != DPCONFIG_PERIPH_ADDR_MAIN) {
 
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Некорректные _driver, _drv_ident или _type у адреса", MessageType::warning));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Invalid _driver, _drv_ident or _type for the address", "Некорректные _driver, _drv_ident или _type у адреса"), MessageType::warning));
             ok = false;
             continue;
         }
@@ -568,7 +574,7 @@ bool setDistribAndAddressConfig(mapping dpes, int numConfig = -1, mapping catalo
         }
         if (!mappingHasKey(PROTOCOL_DRIVER, addressDriverIdent) || !mappingHasKey(drivers, PROTOCOL_DRIVER[addressDriverIdent]) || !drivers[PROTOCOL_DRIVER[addressDriverIdent]]["num"].contains(distribDriver)) {
 
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Нет драйвера для данного протокола. Твой номер драйвера: " + distribDriver + ". Твой протокол: " + addressDriverIdent, MessageType::warning));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("No matching driver. Driver number: ", "Нет драйвера для данного протокола. Твой номер драйвера: ") + distribDriver + genText(". Protocol: ", ". Твой протокол: ") + addressDriverIdent, MessageType::warning));
             ok = false;
             continue;
         }
@@ -578,7 +584,7 @@ bool setDistribAndAddressConfig(mapping dpes, int numConfig = -1, mapping catalo
             int flagType = getType(flag);
             if (!(flagType == BOOL_VAR || flagType == INT_VAR || flagType == UINT_VAR || flagType == LONG_VAR || flagType == ULONG_VAR) ||
                 ((long)flag != 0 && (long)flag != 1)) {
-                messagelist.addMessage(Message((string)getCurrentTime() + "|_address|" + dpe + "|Для _address._internal укажите true, false, 1 или 0", MessageType::warning));
+                messagelist.addMessage(Message((string)getCurrentTime() + "|_address|" + dpe + genText("|Set _address._internal to true, false, 1 or 0", "|Для _address._internal укажите true, false, 1 или 0"), MessageType::warning));
                 ok = false;
                 continue;
             }
@@ -631,7 +637,7 @@ bool setDistribAndAddressConfig(mapping dpes, int numConfig = -1, mapping catalo
 
             if (!snmp(dpe, dpsPollGroup, distribDriver, daAttrArray)) ok = false;
         } else {
-            messagelist.addMessage(Message((string)getCurrentTime() + "|_address|" + dpe + "|Не поддержан протокол " + addressDriverIdent, MessageType::error));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|_address|" + dpe + genText("|Unsupported protocol ", "|Не поддержан протокол ") + addressDriverIdent, MessageType::error));
             ok = false;
         }
 
@@ -698,7 +704,7 @@ bool setArchiveConfig(mapping dpes, int numConfig = -1) {
             }
         }
         if (matchedKeys != dynlen(rangeKeys)) {
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|Некорректный номер диапазона архива", MessageType::warning));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + genText("|Invalid archive range number", "|Некорректный номер диапазона архива"), MessageType::warning));
             ok = false;
             continue;
         }
@@ -753,7 +759,7 @@ bool setArchiveConfig(mapping dpes, int numConfig = -1) {
 
             if (!nga(dpe, elementType, archiveSettingExist, archiveArchive, ddaAttrArray, dpNga)) ok = false;
         } else {
-            messagelist.addMessage(Message((string)getCurrentTime() + "|_archive|" + dpe + "|Загрузка архива поддерживается для NGA", MessageType::error));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|_archive|" + dpe + genText("|Archive import requires NGA", "|Загрузка архива поддерживается для NGA"), MessageType::error));
             ok = false;
         }
     }
@@ -831,7 +837,7 @@ bool setAlertHdlConfig(mapping dpes, int numConfig = -1) {
 
         if (alerthdlType == DPCONFIG_NONE) {
 
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Некорректное значение у _alert_hdl.._type: " + alerthdlType;
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Invalid _alert_hdl.._type: ", "Некорректное значение у _alert_hdl.._type: ") + alerthdlType;
             messagelist.addMessage(Message(smsg, MessageType::warning));
             ok = false;
             continue;
@@ -859,7 +865,7 @@ bool setAlertHdlConfig(mapping dpes, int numConfig = -1) {
             else
                 ok = setAlerthdlGroupDataType(dpe, attributes, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive) && ok;
         } else {
-            messagelist.addMessage(Message((string)getCurrentTime() + "|_alert_hdl|" + dpe + "|Не поддержан тип DPE " + (string)elementType, MessageType::error));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|_alert_hdl|" + dpe + genText("|Unsupported DPE type ", "|Не поддержан тип DPE ") + (string)elementType, MessageType::error));
             ok = false;
         }
     }
@@ -1046,10 +1052,10 @@ void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false,
                 string value, target;
                 int rc = dpGet(dpe + ":_original.._value", value);
                 dyn_errClass errors = getLastError();
-                if (importConfigIoOk("Выгрузка DPID", dpe, rc, errors) && value != "") {
+                if (importConfigIoOk(genText("DPID export", "Выгрузка DPID"), dpe, rc, errors) && value != "") {
                     string reason = resolveDpidName(value, target);
                     if (reason != "")
-                        messagelist.addMessage(Message((string)getCurrentTime() + "|Выгрузка DPID|" + dpe + "|" + reason, MessageType::warning));
+                        messagelist.addMessage(Message((string)getCurrentTime() + genText("|DPID export|", "|Выгрузка DPID|") + dpe + "|" + reason, MessageType::warning));
                     else {
                         // Местную цель ищем в проекте назначения. Явное имя другой системы сохраняем целиком.
                         string systemName = getSystemName();
@@ -1070,7 +1076,7 @@ void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false,
                 blob bytes;
                 int rc = dpGet(dpe + ":_original.._value", bytes);
                 dyn_errClass errors = getLastError();
-                if (importConfigIoOk("Выгрузка BLOB", dpe, rc, errors))
+                if (importConfigIoOk(genText("BLOB export", "Выгрузка BLOB"), dpe, rc, errors))
                     dpes[dpe][CONFIG_ORIGINAL_NAME] = makeMapping(ORIG_VALUE, "0x" + (string)bytes);
                 continue;
             }
@@ -1285,7 +1291,7 @@ void getAddressConfig(mapping &dpes, int numConfig = -1) {
                     dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_LOWLEVEL,    addressLowLevel,
                     dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_ACTIVE,      addressActive);
               dyn_errClass errors = getLastError();
-              if (!importConfigIoOk("Выгрузка _address", dpe, rc, errors)) continue;
+              if (!importConfigIoOk(genText("Address export", "Выгрузка _address"), dpe, rc, errors)) continue;
 
               addressPollGroup = dpSubStr(addressPollGroup, DPSUB_DP);
               addressPollGroup.remove(0, 1);

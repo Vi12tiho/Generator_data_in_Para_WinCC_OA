@@ -1,6 +1,8 @@
+#uses "generator/locale.ctl"
 #uses "generator/import.ctl"
 
 // Шестой столбец связывает строку с ответом обработчика. Седьмой содержит необязательные данные дерева.
+// Поле action используется как внутренний код в дереве и отчёте, его подпись выбирает панель.
 void reviewRow(dyn_dyn_string &rows, string action, string tag, string field, string before, string after, string group) {
     rows.append(makeDynString(action, tag, field, before, after, group));
 }
@@ -75,12 +77,12 @@ mapping reviewTypePaths(dyn_dyn_string elements, dyn_dyn_int types) {
 
 string reviewTypeLabel(string kind) {
     int ref = strpos(kind," → ");
-    if (ref >= 0) return "Ссылка на DPT " + substr(kind,ref+strlen(" → "));
+    if (ref >= 0) return genText("Reference to DPT ", "Ссылка на DPT ") + substr(kind,ref+strlen(" → "));
     const mapping labels = makeMapping(DPEL_STRUCT,"STRUCT",DPEL_BOOL,"BOOL",DPEL_INT,"INT",DPEL_UINT,"UINT",
         DPEL_LONG,"LONG",DPEL_ULONG,"ULONG",DPEL_FLOAT,"FLOAT",DPEL_CHAR,"CHAR",DPEL_STRING,"STRING",
         DPEL_LANGSTRING,"LANGSTRING",DPEL_TIME,"TIME",DPEL_BIT32,"BIT32",DPEL_BIT64,"BIT64",
         DPEL_BLOB,"BLOB",DPEL_DPID,"DPID");
-    return mappingHasKey(labels,(int)kind) ? (string)labels[(int)kind] + " (" + kind + ")" : "Тип DPE " + kind;
+    return mappingHasKey(labels,(int)kind) ? (string)labels[(int)kind] + " (" + kind + ")" : genText("DPE type ", "Тип DPE ") + kind;
 }
 
 // При создании DP проверяем путь по будущему дереву, в том числе внутри ссылочного DPT.
@@ -108,39 +110,39 @@ string reviewElementKind(string typeName, string path, mapping &schemas) {
 string reviewType(string name, mapping &definitions, mapping &selected, mapping &states, mapping &visiting,
                   mapping &schemas, dyn_dyn_string &rows) {
     if (mappingHasKey(states, name)) return states[name];
-    if (mappingHasKey(visiting, name)) return "Циклическая ссылка на DPT " + name;
+    if (mappingHasKey(visiting, name)) return genText("Circular DPT reference to ", "Циклическая ссылка на DPT ") + name;
     visiting[name] = true;
     dyn_dyn_string elems, oldElems;
     dyn_dyn_int types, oldTypes;
     dyn_string refs;
     string reason;
     if (!mappingHasKey(definitions, name) || getType(definitions[name]) != MAPPING_VAR)
-        reason = "Отсутствует определение DPT " + name;
+        reason = genText("Missing DPT definition for ", "Отсутствует определение DPT ") + name;
     else reason = readImportType(name, definitions[name], elems, types, refs);
     for (int i = 1; reason == "" && i <= dynlen(refs); i++) {
         string ref = refs[i];
         if (mappingHasKey(selected, ref) || !importTypeExists(ref) || mappingHasKey(states, ref)) {
             string problem = reviewType(ref, definitions, selected, states, visiting, schemas, rows);
-            if (problem != "") reason = "Ссылка на " + ref + ": " + problem;
+            if (problem != "") reason = genText("Reference to ", "Ссылка на ") + ref + ": " + problem;
         }
     }
     bool exists = importTypeExists(name);
     if (reason == "" && exists) {
         int rc = dpTypeGet(name, oldElems, oldTypes, false);
         dyn_errClass errors = getLastError();
-        if (rc != 0 || dynlen(errors)) reason = "Не удалось прочитать DPT " + name;
+        if (rc != 0 || dynlen(errors)) reason = genText("Could not read DPT ", "Не удалось прочитать DPT ") + name;
         else {
             eraseDataFromEndInDynDyn(oldElems, "");
             eraseDataFromEndInDynDyn(oldTypes, 0);
         }
     }
     string group = "DPT " + name;
-    if (reason != "") reviewRow(rows, "Ошибка", name, "DPT", exists ? "Существует" : "Отсутствует", reason, group);
+    if (reason != "") reviewRow(rows, "Ошибка", name, "DPT", exists ? genText("Exists", "Существует") : genText("Missing", "Отсутствует"), reason, group);
     else {
         mapping prev = reviewTypePaths(oldElems, oldTypes), next = reviewTypePaths(elems, types);
         schemas[name] = next;
         int count = dynlen(rows);
-        if (!exists) reviewRow(rows, "Создать", name, "DPT", "Отсутствует", "Создать тип", group);
+        if (!exists) reviewRow(rows, "Создать", name, "DPT", genText("Missing", "Отсутствует"), genText("Create type", "Создать тип"), group);
         dyn_string keys = mappingKeys(next);
         for (int j = 1; j <= mappinglen(prev); j++) {
             string path = mappingGetKey(prev,j);
@@ -152,15 +154,15 @@ string reviewType(string name, mapping &definitions, mapping &selected, mapping 
             bool had = mappingHasKey(prev,path), has = mappingHasKey(next,path);
             if (had && has && prev[path] == next[path]) continue;
             reviewRow(rows, !has ? "Удалить элемент DPT" : (had ? "Изменить" : "Создать"), name,
-                      "DPT " + path, had ? reviewTypeLabel(prev[path]) : "Нет элемента",
-                      has ? reviewTypeLabel(next[path]) : "Нет элемента у экземпляров типа", group);
+                      "DPT " + path, had ? reviewTypeLabel(prev[path]) : genText("No element", "Нет элемента"),
+                      has ? reviewTypeLabel(next[path]) : genText("Element missing from instances of this type", "Нет элемента у экземпляров типа"), group);
             string kind = has ? next[path] : prev[path];
             int elementType = strpos(kind," → ") >= 0 ? DPEL_TYPEREF : (int)kind;
             rows[dynlen(rows)][7] = jsonEncode(makeMapping("elementType",elementType),true);
         }
         if (count == dynlen(rows))
             reviewRow(rows, oldElems == elems && oldTypes == types ? "Совпадает" : "Изменить", name, "DPT",
-                      "Структура типа", oldElems == elems && oldTypes == types ? "Без изменений" : "Изменить порядок элементов", group);
+                      genText("Type structure", "Структура типа"), oldElems == elems && oldTypes == types ? genText("Unchanged", "Без изменений") : genText("Reorder elements", "Изменить порядок элементов"), group);
     }
     visiting.remove(name);
     states[name] = reason;
@@ -183,19 +185,19 @@ void reviewCommon(string tag, mapping attrs, int kind, bool root, bool exists, s
             else before = dpGetFormat(address);
             dyn_errClass errors = getLastError();
             if (dynlen(errors)) {
-                unread[operation] = "Ошибка чтения " + address + " / " + key + ": " + getErrorText(errors);
-                reviewRow(rows,"Ошибка",tag,field,"Не прочитано",unread[operation],operation);
+                unread[operation] = genText("Read error for ", "Ошибка чтения ") + address + " / " + key + ": " + getErrorText(errors);
+                reviewRow(rows,"Ошибка",tag,field,genText("Not read", "Не прочитано"),unread[operation],operation);
                 continue;
             }
         }
-        string prior = exists ? reviewValue(before) : "Нет элемента";
+        string prior = exists ? reviewValue(before) : genText("No element", "Нет элемента");
         if (key == COMMON_ALIAS && before != next) {
             string target = commonAliasTarget(address);
             string aliasKey = substr(target,0,strpos(target,":")+1) + next;
             string reason = commonAliasConflict(target,next);
             // Свободный псевдоним получает первый выбранный элемент в порядке записи.
             if (reason == "" && mappingHasKey(requestedAliases,aliasKey) && requestedAliases[aliasKey] != target)
-                reason = "Псевдоним «" + next + "» уже запрошен для " + (string)requestedAliases[aliasKey] + " в этой загрузке";
+                reason = genText("Alias «", "Псевдоним «") + next + genText("» was already requested for ", "» уже запрошен для ") + (string)requestedAliases[aliasKey] + genText(" in this import", " в этой загрузке");
             if (reason != "") {
                 unread[operation] = reason;
                 reviewRow(rows,"Ошибка",tag,field,prior,reason,operation);
@@ -213,21 +215,21 @@ void reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exi
     bool writeValue;
     string reason = prepareOriginalValue(attrs, kind, namedDpid, skipped, next, writeValue);
     // Цель DPID может появиться позже в этом же импорте, после создания всех DP.
-    if (kind == DPEL_DPID && namedDpid && reason != "" && strpos(reason, "не найдена") >= 0) {
+    if (kind == DPEL_DPID && namedDpid && reason != "") {
         string raw = mappingHasKey(attrs, ORIG_VALUE) ? (string)attrs[ORIG_VALUE] : (string)attrs["_value"];
         string local = strpos(raw,getSystemName()) == 0 ? substr(raw,strlen(getSystemName())) : raw;
         int cut = strpos(local,".");
         string dp = cut < 0 ? local : substr(local,0,cut);
-        if (strpos(local,":") < 0 && mappingHasKey(scheduled,dp) &&
+        if (strpos(reason, missingDpidTarget(raw)) == 0 && strpos(local,":") < 0 && mappingHasKey(scheduled,dp) &&
             (cut < 0 || reviewElementKind(scheduled[dp],substr(local,cut),schemas) != "")) {
             reason = ""; next = getSystemName() + local; writeValue = true;
         }
     }
-    string before = "Нет элемента";
+    string before = genText("No element", "Нет элемента");
     bool skipValue = reason == "" && !writeValue;
     // У контейнера нет собственного Original value. Попытка чтения скрыла бы причину ошибки ввода.
     if (exists && (priorKind == DPEL_STRUCT || priorKind == DPEL_TYPEREF)) {
-        before = "Нет собственного значения";
+        before = genText("No value on this node", "Нет собственного значения");
     } else if (exists) {
         string attr = dpe + ":_original.._value";
         int rc;
@@ -238,10 +240,10 @@ void reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exi
         else rc = dpGet(attr,previous);
         dyn_errClass errors = getLastError();
         if (rc != 0 || dynlen(errors)) {
-            before = "Не прочитано";
+            before = genText("Not read", "Не прочитано");
             // Для пропуска чтение нужно только для колонки «Было». Ошибка чтения блокирует запрошенную запись.
             if (!skipValue) {
-                reason = "Не удалось прочитать " + attr + " " + getErrorText(errors);
+                reason = genText("Could not read ", "Не удалось прочитать ") + attr + " " + getErrorText(errors);
                 unread[group] = reason;
             }
         } else {
@@ -249,7 +251,7 @@ void reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exi
         }
     }
     if (reason != "") reviewRow(rows,"Ошибка",dpe,"_original.value",before,reason,group);
-    else if (!writeValue) reviewRow(rows,"Пропустить",dpe,"_original.value",before,"Сохранить текущее значение",group);
+    else if (!writeValue) reviewRow(rows,"Пропустить",dpe,"_original.value",before,genText("Keep current value", "Сохранить текущее значение"),group);
     else {
         string after = reviewValue(next);
         reviewRow(rows, !exists ? "Создать" : (before == after ? "Совпадает" : "Изменить"),dpe,"_original.value",before,after,group);
@@ -260,15 +262,15 @@ void reviewComplex(string dpe, int kind, string section, mapping attrs, bool exi
                    string group, dyn_dyn_string &rows, mapping &unread) {
     int current = exists ? readImportConfigType(dpe + ":" + section + ".._type") : DPCONFIG_NONE;
     if (current < 0) {
-        unread[group] = "Не удалось прочитать тип " + section;
-        reviewRow(rows,"Ошибка",dpe,section,"Не прочитано",unread[group],group);
+        unread[group] = genText("Could not read the type of ", "Не удалось прочитать тип ") + section;
+        reviewRow(rows,"Ошибка",dpe,section,genText("Not read", "Не прочитано"),unread[group],group);
         return;
     }
     bool present = current != DPCONFIG_NONE;
-    string before = present ? "Настроен, тип " + (string)current : "Отсутствует";
+    string before = present ? genText("Configured, type ", "Настроен, тип ") + (string)current : genText("Missing", "Отсутствует");
     mapping oldText, newText;
     if (removal) {
-        reviewRow(rows,present ? "Удалить конфиг" : "Совпадает",dpe,section,before,"Отсутствует",group);
+        reviewRow(rows,present ? "Удалить конфиг" : "Совпадает",dpe,section,before,genText("Missing", "Отсутствует"),group);
         return;
     }
     if (present) {
@@ -278,7 +280,7 @@ void reviewComplex(string dpe, int kind, string section, mapping attrs, bool exi
         else if (section == CONFIG_ALERT_HDL_NAME) getAlertHdlConfig(elem);
         else getArchiveConfig(elem);
         if (!mappingHasKey(elem[dpe],section)) {
-            unread[group] = "Не удалось прочитать атрибуты " + section;
+            unread[group] = genText("Could not read attributes of ", "Не удалось прочитать атрибуты ") + section;
             reviewRow(rows,"Ошибка",dpe,section,before,unread[group],group);
             return;
         }
@@ -301,20 +303,20 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
     unread.clear();
     if (loadTypes) {
         if (!mappinglen(selected))
-            reviewRow(rows,"Ошибка","DPT","Выбор типов","—","В выбранных данных нет определений типов","Загрузка DPT");
+            reviewRow(rows,"Ошибка","DPT",genText("Type selection", "Выбор типов"),"—",genText("The selection contains no type definitions", "В выбранных данных нет определений типов"),genText("DPT import", "Загрузка DPT"));
         for (int i = 1; i <= mappinglen(selected); i++)
             reviewType(mappingGetKey(selected,i),defs,selected,states,visiting,schemas,rows);
     }
     if (!loadPoints && mask == 0) return rows;
-    if (!dynlen(names)) reviewRow(rows,"Ошибка","DP","Выбор точек","—","В выбранных данных нет точек","Загрузка DP");
+    if (!dynlen(names)) reviewRow(rows,"Ошибка","DP",genText("Point selection", "Выбор точек"),"—",genText("The selection contains no points", "В выбранных данных нет точек"),genText("DP import", "Загрузка DP"));
     for (int i = 1; i <= dynlen(names); i++) {
         string name = names[i], group = "DP " + name, reason;
         bool exists = dpExists(name);
-        if (!mappingHasKey(points,name) || getType(points[name]) != MAPPING_VAR) reason = "Нет объекта DP в JSON";
+        if (!mappingHasKey(points,name) || getType(points[name]) != MAPPING_VAR) reason = genText("Missing DP object in JSON", "Нет объекта DP в JSON");
         else reason = importPoint(name,points[name],loadPoints,states,getSystemId(),true);
         if (reason != "") {
             skipped[name] = true;
-            reviewRow(rows,"Ошибка",name,"DP",exists ? dpTypeName(name) : "Отсутствует",reason,group);
+            reviewRow(rows,"Ошибка",name,"DP",exists ? dpTypeName(name) : genText("Missing", "Отсутствует"),reason,group);
             continue;
         }
         ready.append(name);
@@ -323,13 +325,13 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
             string typeName = point[DP_DPTYPE];
             string target = typeName;
             if (!exists && mappingHasKey(point,DP_NUMBER)) target += ", dpNo " + (string)point[DP_NUMBER];
-            reviewRow(rows,exists ? "Совпадает" : "Создать",name,"DP",exists ? typeName : "Отсутствует",target,group);
+            reviewRow(rows,exists ? "Совпадает" : "Создать",name,"DP",exists ? typeName : genText("Missing", "Отсутствует"),target,group);
             if (!exists) scheduled[name] = typeName;
             if (mappingHasKey(point,CONFIG_COMMON_NAME)) {
                 group += " / _common";
                 if (getType(point[CONFIG_COMMON_NAME]) == MAPPING_VAR)
                     reviewCommon(name,point[CONFIG_COMMON_NAME],0,true,exists,group,rows,unread,requestedAliases);
-                else reviewRow(rows,"Ошибка",name,"_common","—","Ожидается объект JSON",group);
+                else reviewRow(rows,"Ошибка",name,"_common","—",genText("Expected a JSON object", "Ожидается объект JSON"),group);
             }
         }
     }
@@ -340,7 +342,7 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
             string dpe = mappingGetKey(point,j);
             if (dpe == DP_DPTYPE || dpe == DP_NUMBER || dpe == CONFIG_COMMON_NAME) continue;
             if ((dpe != name && strpos(dpe,name + ".") != 0) || getType(point[dpe]) != MAPPING_VAR) {
-                reviewRow(rows,"Ошибка",dpe,"DPE","—","Некорректная запись элемента DP " + name,"DPE " + dpe);
+                reviewRow(rows,"Ошибка",dpe,"DPE","—",genText("Invalid data point element ", "Некорректная запись элемента DP ") + name,"DPE " + dpe);
                 continue;
             }
             mapping values = point[dpe];
@@ -358,10 +360,10 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
                 mapping attrs, distrib;
                 string reason = prepareImportSection(dpe,values,section,k-1,catalogs,attrs,distrib,pending);
                 if (checkSchema && (mappinglen(attrs) || mappinglen(distrib)) && futureKind == "")
-                    reason = "После загрузки DPT в нём нет такого элемента";
+                    reason = genText("The imported DPT does not contain this element", "После загрузки DPT в нём нет такого элемента");
                 else if (pending && futureKind != "" && strpos(futureKind," → ") < 0 &&
                          mappingHasKey(values,DPE_ELEMENTTYPE) && (string)values[DPE_ELEMENTTYPE] != futureKind)
-                    reason = "Тип элемента в JSON отличается от типа в DPT";
+                    reason = genText("Element type in JSON differs from the DPT", "Тип элемента в JSON отличается от типа в DPT");
                 if (reason != "") { reviewRow(rows,"Ошибка",dpe,section,"—",reason,group); continue; }
                 if (!mappinglen(attrs) && !mappinglen(distrib)) continue;
                 int kind = values[DPE_ELEMENTTYPE];
@@ -430,7 +432,7 @@ dyn_dyn_string importReviewResults(dyn_dyn_string rows, mapping &handled, dyn_st
     dyn_dyn_string result; mapping reported, actual, actualAttrs;
     for (int i = 1; i <= dynlen(observed); i++) {
         dyn_string item = observed[i];
-        if (item[1] == "Ошибка" && (item[4] == "—" || item[4] == "Не прочитано")) continue;
+        if (item[1] == "Ошибка" && (item[4] == "—" || item[4] == genText("Not read", "Не прочитано"))) continue;
         if (!mappingHasKey(actual,item[6])) actual[item[6]] = makeMapping();
         actual[item[6]][item[3]] = item[4];
         if (dynlen(item) > 6) {
@@ -457,11 +459,11 @@ dyn_dyn_string importReviewResults(dyn_dyn_string rows, mapping &handled, dyn_st
         // Для значения и общих свойств подтверждаем запись чтением именно этого поля.
         bool verifyField = row[3] == "_original.value" || strpos(row[3],"_common.") == 0;
         if (visited && reason == "" && change && verifyField && (!readBack || now != row[5]))
-            reason = readBack ? "После записи значение в Para отличается от ожидаемого" : "Не удалось прочитать значение в Para после записи";
+            reason = readBack ? genText("The value in Para differs from the expected value after writing", "После записи значение в Para отличается от ожидаемого") : genText("Could not read back the value from Para", "Не удалось прочитать значение в Para после записи");
         if (visited && reason != "" && !(change && readBack && now == row[5])) {
-            row[1] = "Ошибка"; row[5] = reason + (readBack ? "\nВ Para: " + now : ""); reported[group] = true;
+            row[1] = "Ошибка"; row[5] = reason + (readBack ? genText("\nIn Para: ", "\nВ Para: ") + now : ""); reported[group] = true;
         } else if (!visited || !change) {
-            row[1] = "Пропущено"; row[5] = readBack ? now : "Без записи";
+            row[1] = "Пропущено"; row[5] = readBack ? now : genText("Not written", "Без записи");
         } else {
             row[1] = "Применено";
             if (readBack) row[5] = now;
@@ -484,9 +486,9 @@ dyn_dyn_string importReviewResults(dyn_dyn_string rows, mapping &handled, dyn_st
         string issue = issues[i];
         int pos = strpos(issue," — ");
         string group = pos >= 0 ? substr(issue,0,pos) : issue;
-        if (strpos(group,"Пропущен DPT ") == 0) group = "DPT " + substr(group,strlen("Пропущен DPT "));
-        if (strpos(group,"Пропущена DP ") == 0) group = "DP " + substr(group,strlen("Пропущена DP "));
-        if (strpos(group,"Пропущен DPE ") == 0) group = "DPE " + substr(group,strlen("Пропущен DPE "));
+        if (strpos(group,genText("Skipped DPT ", "Пропущен DPT ")) == 0) group = "DPT " + substr(group,strlen(genText("Skipped DPT ", "Пропущен DPT ")));
+        if (strpos(group,genText("Skipped DP ", "Пропущена DP ")) == 0) group = "DP " + substr(group,strlen(genText("Skipped DP ", "Пропущена DP ")));
+        if (strpos(group,genText("Skipped DPE ", "Пропущен DPE ")) == 0) group = "DPE " + substr(group,strlen(genText("Skipped DPE ", "Пропущен DPE ")));
         if (!mappingHasKey(reported,group)) reviewRow(result,"Ошибка",group,"","—",issue,group);
     }
     return result;

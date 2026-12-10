@@ -1,28 +1,29 @@
+#uses "generator/locale.ctl"
 #uses "generator/parapoints.ctl"
 #uses "generator/paraconfigelement.ctl"
 
 // Принимаем частичную выгрузку с одним разделом. Списки заполняем только после проверки всего заголовка.
 string readParaJsonDocument(anytype document, mapping &types, mapping &points, string &versionWarning) {
     versionWarning = "";
-    if (getType(document) != MAPPING_VAR) return "Ожидается объект JSON верхнего уровня";
+    if (getType(document) != MAPPING_VAR) return genText("Expected a top-level JSON object", "Ожидается объект JSON верхнего уровня");
     mapping root = document, fileTypes, filePoints;
     // Версия пока служит подсказкой. Ошибки в данных проверяются по обычным правилам.
     if (!mappingHasKey(root,KEY_FORMAT_VERSION))
-        versionWarning = "Версия JSON не указана";
+        versionWarning = genText("Missing JSON version", "Версия JSON не указана");
     else if (getType(root[KEY_FORMAT_VERSION]) != STRING_VAR)
-        versionWarning = "Поле formatVersion должно быть строкой";
+        versionWarning = genText("formatVersion must be a string", "Поле formatVersion должно быть строкой");
     else if (root[KEY_FORMAT_VERSION] != PARA_JSON_VERSION)
-        versionWarning = "Версия JSON «" + (string)root[KEY_FORMAT_VERSION] + "» не распознана";
-    if (versionWarning != "") versionWarning += ". Используются правила " + PARA_JSON_VERSION + ".";
+        versionWarning = genText("JSON version «", "Версия JSON «") + (string)root[KEY_FORMAT_VERSION] + genText("» is unknown", "» не распознана");
+    if (versionWarning != "") versionWarning += genText(". Using the rules for version ", ". Используются правила ") + PARA_JSON_VERSION + ".";
     if (mappingHasKey(root,KEY_DPT)) {
-        if (getType(root[KEY_DPT]) != MAPPING_VAR) return "Раздел DPT должен быть объектом JSON";
+        if (getType(root[KEY_DPT]) != MAPPING_VAR) return genText("DPT must be a JSON object", "Раздел DPT должен быть объектом JSON");
         fileTypes = root[KEY_DPT];
     }
     if (mappingHasKey(root,KEY_DP)) {
-        if (getType(root[KEY_DP]) != MAPPING_VAR) return "Раздел DP должен быть объектом JSON";
+        if (getType(root[KEY_DP]) != MAPPING_VAR) return genText("DP must be a JSON object", "Раздел DP должен быть объектом JSON");
         filePoints = root[KEY_DP];
     }
-    if (!mappinglen(fileTypes) && !mappinglen(filePoints)) return "В файле нет типов и точек";
+    if (!mappinglen(fileTypes) && !mappinglen(filePoints)) return genText("The file contains no types or points", "В файле нет типов и точек");
     types = fileTypes;
     points = filePoints;
     return "";
@@ -33,46 +34,46 @@ string prepareImportSection(string dpe, mapping &values, string section, int bit
                             mapping &attrs, mapping &distrib, bool pendingElement = false) {
     if (!mappingHasKey(values, section) && (bit != 2 || !mappingHasKey(values, CONFIG_DISTRIB_NAME))) return "";
     if (mappingHasKey(values, section)) {
-        if (getType(values[section]) != MAPPING_VAR) return "Ожидался объект JSON";
+        if (getType(values[section]) != MAPPING_VAR) return genText("Expected a JSON object", "Ожидался объект JSON");
         attrs = values[section];
     }
     if (bit == 2 && mappingHasKey(values, CONFIG_DISTRIB_NAME)) {
-        if (getType(values[CONFIG_DISTRIB_NAME]) != MAPPING_VAR) return "_distrib должен быть объектом JSON";
+        if (getType(values[CONFIG_DISTRIB_NAME]) != MAPPING_VAR) return genText("_distrib must be a JSON object", "_distrib должен быть объектом JSON");
         distrib = values[CONFIG_DISTRIB_NAME];
     }
     if (mappinglen(attrs) == 0 && mappinglen(distrib) == 0) return "";
 
-    if (!pendingElement && !dpExists(dpe)) return "DPE отсутствует в проекте";
-    if (!mappingHasKey(values, DPE_ELEMENTTYPE)) return "Не указан dpElementType";
+    if (!pendingElement && !dpExists(dpe)) return genText("DPE not found in the project", "DPE отсутствует в проекте");
+    if (!mappingHasKey(values, DPE_ELEMENTTYPE)) return genText("Missing dpElementType", "Не указан dpElementType");
     int actual = pendingElement ? (int)values[DPE_ELEMENTTYPE] : dpElementType(dpe);
     if (!importElementTypeMatches(dpe,(string)values[DPE_ELEMENTTYPE],actual,section))
-        return "dpElementType в JSON " + (string)values[DPE_ELEMENTTYPE] + ", в проекте " + (string)actual;
+        return genText("dpElementType in JSON ", "dpElementType в JSON ") + (string)values[DPE_ELEMENTTYPE] + genText(", in the project ", ", в проекте ") + (string)actual;
 
     // Маркер удаления не требует существования драйвера, группы архива или класса аларма из старого JSON.
     if (mappingHasKey(attrs, "$remove") || mappingHasKey(distrib, "$remove")) {
-        if (bit < 2 || !isConfigRemoval(attrs)) return "Некорректная команда $remove";
-        if (bit == 2 && !isConfigRemoval(distrib)) return "Для удаления нужны $remove в _address и _distrib";
+        if (bit < 2 || !isConfigRemoval(attrs)) return genText("Invalid $remove command", "Некорректная команда $remove");
+        if (bit == 2 && !isConfigRemoval(distrib)) return genText("Removal requires $remove in both _address and _distrib", "Для удаления нужны $remove в _address и _distrib");
     } else if (bit == 2) {
-        if (mappinglen(attrs) == 0 || mappinglen(distrib) == 0) return "Для адреса нужны оба раздела _address и _distrib";
+        if (mappinglen(attrs) == 0 || mappinglen(distrib) == 0) return genText("An address requires both _address and _distrib", "Для адреса нужны оба раздела _address и _distrib");
         if (!mappingHasKey(catalogs, "drivers")) catalogs["drivers"] = createMappingOfDriversManager();
         if (!mappingHasKey(attrs, ADDRESS_IDENT) || !mappingHasKey(distrib, DISTRIB_DRIVER))
-            return "Не указан _address._drv_ident или _distrib._driver";
+            return genText("Missing _address._drv_ident or _distrib._driver", "Не указан _address._drv_ident или _distrib._driver");
         string ident = attrs[ADDRESS_IDENT];
         int driver = (int)distrib[DISTRIB_DRIVER];
         mapping drivers = catalogs["drivers"];
-        if ((string)driver != (string)distrib[DISTRIB_DRIVER]) return "Некорректный номер драйвера";
+        if ((string)driver != (string)distrib[DISTRIB_DRIVER]) return genText("Invalid driver number", "Некорректный номер драйвера");
         if (driver < 1 || !mappingHasKey(PROTOCOL_DRIVER, ident) ||
             !mappingHasKey(drivers, PROTOCOL_DRIVER[ident]) || !drivers[PROTOCOL_DRIVER[ident]]["num"].contains(driver))
-            return "В проекте отсутствует драйвер " + ident + " №" + (string)driver;
+            return genText("Driver not found in the project: ", "В проекте отсутствует драйвер ") + ident + " №" + (string)driver;
         // В CTRL 3.18 метод contains работает с переменной массива.
         dyn_string supportedProtocols = makeDynString("MODBUS", "OPC", "OPCUA", "SNMP");
         if (!supportedProtocols.contains(ident))
-            return "Загрузка адресов для " + ident + " не поддерживается";
+            return genText("Importing addresses for ", "Загрузка адресов для ") + ident + genText(" is not supported", " не поддерживается");
         if (ident == "MODBUS" && !mappingHasKey(catalogs, "modbusPlcs")) {
             dyn_string plcs;
             mapping driversByPlc;
             getModPlkServers(plcs);
-            if (!readModbusPlcs(dpe, plcs, driversByPlc)) return "Ошибка чтения настроек ПЛК MODBUS";
+            if (!readModbusPlcs(dpe, plcs, driversByPlc)) return genText("Could not read MODBUS PLC settings", "Ошибка чтения настроек ПЛК MODBUS");
             catalogs["modbusPlcs"] = driversByPlc;
         }
     } else if (bit == 3) {
@@ -83,17 +84,17 @@ string prepareImportSection(string dpe, mapping &values, string section, int bit
             string alertClass = attrs[key];
             if (alertClass == "" && key != ALERT_HDL_CLASS) continue;
             if (!importReferenceExists(alertClass, "_AlertClass"))
-                return key + ": отсутствует класс аларма _AlertClass «" + alertClass + "»";
+                return key + genText(": missing alert class _AlertClass «", ": отсутствует класс аларма _AlertClass «") + alertClass + "»";
         }
     } else if (bit == 4) {
         // У HDB и RDB свои группы. Сначала определяем, поддерживается ли загрузка архива.
-        if (!useNGA()) return "Загрузка _archive поддерживается только для NGA";
+        if (!useNGA()) return genText("Importing _archive requires NGA", "Загрузка _archive поддерживается только для NGA");
         for (int i = 1; i <= mappinglen(attrs); i++) {
             string key = mappingGetKey(attrs, i);
             if (!patternMatch(".*._class", key)) continue;
             string group = attrs[key];
             if (!importReferenceExists(group, "_NGA_Group"))
-                return key + ": отсутствует архивная группа _NGA_Group «" + group + "»";
+                return key + genText(": missing archive group _NGA_Group «", ": отсутствует архивная группа _NGA_Group «") + group + "»";
             attrs[key] = dpSubStr(group, DPSUB_DP);
         }
     }
@@ -135,7 +136,7 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
     mapping typeResults, visiting, catalogs, skippedPoints;
     if (loadTypes) {
         if (!mappinglen(selected)) {
-            importIssue("Загрузка DPT", "В выбранных данных нет определений типов", issues);
+            importIssue(genText("DPT import", "Загрузка DPT"), genText("The selection contains no type definitions", "В выбранных данных нет определений типов"), issues);
             if (stopOnError) return issues;
         }
         for (int i = 1; i <= mappinglen(selected); i++) {
@@ -153,28 +154,28 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
                         if (mappingHasKey(points, dp) && getType(points[dp]) == MAPPING_VAR &&
                             mappingHasKey(points[dp], DP_DPTYPE) && points[dp][DP_DPTYPE] == name) dynAppend(children, dp);
                     }
-                    if (dynlen(children)) reason += ". Пропущены DP: " + strjoin(children, ", ");
+                    if (dynlen(children)) reason += genText(". Skipped DPs: ", ". Пропущены DP: ") + strjoin(children, ", ");
                 }
-                importIssue("Пропущен DPT " + name, reason, issues);
+                importIssue(genText("Skipped DPT ", "Пропущен DPT ") + name, reason, issues);
                 if (stopOnError) return issues;
             }
         }
     }
     if (!loadPoints && configMask == 0) return issues;
     if (!dynlen(names)) {
-        importIssue("Загрузка DP", "В выбранных данных нет точек", issues);
+        importIssue(genText("DP import", "Загрузка DP"), genText("The selection contains no points", "В выбранных данных нет точек"), issues);
         return issues;
     }
     for (int i = 1; i <= dynlen(names); i++) {
         string name = names[i];
         string reason;
-        if (!mappingHasKey(points, name) || getType(points[name]) != MAPPING_VAR) reason = "Нет объекта DP в JSON";
+        if (!mappingHasKey(points, name) || getType(points[name]) != MAPPING_VAR) reason = genText("Missing DP object in JSON", "Нет объекта DP в JSON");
         else reason = importPoint(name, points[name], loadPoints, typeResults, getSystemId());
         if (report) handled["DP " + name] = reason;
         if (loadPoints && isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars, pLoadBarMain, 1);
         if (reason != "") {
             skippedPoints[name] = true;
-            importIssue("Пропущена DP " + name, reason, issues);
+            importIssue(genText("Skipped DP ", "Пропущена DP ") + name, reason, issues);
             if (stopOnError) return issues;
             continue;
         }
@@ -183,7 +184,7 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
             string group = "DP " + name + " / _common";
             if (mappingHasKey(unread, group)) reason = unread[group];
             else if (getType(points[name][CONFIG_COMMON_NAME]) != MAPPING_VAR)
-                reason = "_common должен быть объектом JSON";
+                reason = genText("_common must be a JSON object", "_common должен быть объектом JSON");
             else {
                 mapping attrs = points[name][CONFIG_COMMON_NAME];
                 if (isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars,pLoadBarMain,1);
@@ -206,8 +207,8 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
             if (dpe == DP_DPTYPE || dpe == DP_NUMBER || dpe == CONFIG_COMMON_NAME) continue;
             // Проверяем владельца по записи файла: ошибочный путь не должен изменить соседнюю DP.
             if ((dpe != name && strpos(dpe, name + ".") != 0) || getType(row[dpe]) != MAPPING_VAR) {
-                if (report) handled["DPE " + dpe] = "Некорректная запись элемента DP " + name;
-                importIssue("Пропущен DPE " + dpe, "Некорректная запись элемента DP " + name, issues);
+                if (report) handled["DPE " + dpe] = genText("Invalid data point element ", "Некорректная запись элемента DP ") + name;
+                importIssue(genText("Skipped DPE ", "Пропущен DPE ") + dpe, genText("Invalid data point element ", "Некорректная запись элемента DP ") + name, issues);
                 if (stopOnError) return issues;
                 continue;
             }

@@ -2,6 +2,12 @@
 
 [Russian version](CHANGELOG.md)
 
+## 2026-12-10 — English interface
+
+**Before** — some labels, messages and results stayed in Russian when English was selected in WinCC OA.
+
+**After** — selecting `en_US.utf8` displays the main window, config editor, import preview, results and generator messages in English. The Russian interface remains available with `ru_RU.utf8`. Text from JSON keeps its original language.
+
 ## 2026-12-10 — Main window, config editor and import preview
 
 **Before** — after reading JSON, users filled the lists with a separate button. Four lists and commands for different tasks shared the screen. The config editor, import preview and import results windows had fixed sizes.

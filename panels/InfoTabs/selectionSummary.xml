@@ -24,10 +24,10 @@
     <prop name="GridType">Cross</prop>
     <prop name="VScrollBarMode">Auto</prop>
     <prop name="HScrollBarMode">Auto</prop>
-    <prop name="Column"><prop name="Name">dp</prop><prop name="Width">225</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Точка · DP</prop><prop name="en_US.utf8">Точка · DP</prop><prop name="de_AT.utf8">Точка · DP</prop></prop></prop>
-    <prop name="Column"><prop name="Name">dpt</prop><prop name="Width">180</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Тип · DPT</prop><prop name="en_US.utf8">Тип · DPT</prop><prop name="de_AT.utf8">Тип · DPT</prop></prop></prop>
-    <prop name="Column"><prop name="Name">descr</prop><prop name="Width">285</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Описание</prop><prop name="en_US.utf8">Описание</prop><prop name="de_AT.utf8">Описание</prop></prop></prop>
-    <prop name="Column"><prop name="Name">alias</prop><prop name="Width">182</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Псевдоним</prop><prop name="en_US.utf8">Псевдоним</prop><prop name="de_AT.utf8">Псевдоним</prop></prop></prop>
+    <prop name="Column"><prop name="Name">dp</prop><prop name="Width">225</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Точка · DP</prop><prop name="en_US.utf8">Point · DP</prop><prop name="de_AT.utf8">Point · DP</prop></prop></prop>
+    <prop name="Column"><prop name="Name">dpt</prop><prop name="Width">180</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Тип · DPT</prop><prop name="en_US.utf8">Type · DPT</prop><prop name="de_AT.utf8">Type · DPT</prop></prop></prop>
+    <prop name="Column"><prop name="Name">descr</prop><prop name="Width">285</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Описание</prop><prop name="en_US.utf8">Description</prop><prop name="de_AT.utf8">Description</prop></prop></prop>
+    <prop name="Column"><prop name="Name">alias</prop><prop name="Width">182</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Псевдоним</prop><prop name="en_US.utf8">Alias</prop><prop name="de_AT.utf8">Alias</prop></prop></prop>
     <prop name="Column"><prop name="Name">number</prop><prop name="Width">82</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">dpNo</prop><prop name="en_US.utf8">dpNo</prop><prop name="de_AT.utf8">dpNo</prop></prop></prop>
     <prop name="minimumSize">240 72</prop>
     <prop name="layoutAlignment">AlignNone</prop>
@@ -50,9 +50,9 @@
     <prop name="GridType">Cross</prop>
     <prop name="VScrollBarMode">Auto</prop>
     <prop name="HScrollBarMode">Auto</prop>
-    <prop name="Column"><prop name="Name">dpt</prop><prop name="Width">475</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Тип · DPT</prop><prop name="en_US.utf8">Тип · DPT</prop><prop name="de_AT.utf8">Тип · DPT</prop></prop></prop>
-    <prop name="Column"><prop name="Name">total</prop><prop name="Width">228</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Всего DP в типе</prop><prop name="en_US.utf8">Всего DP в типе</prop><prop name="de_AT.utf8">Всего DP в типе</prop></prop></prop>
-    <prop name="Column"><prop name="Name">picked</prop><prop name="Width">252</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">DP в области выбора</prop><prop name="en_US.utf8">DP в области выбора</prop><prop name="de_AT.utf8">DP в области выбора</prop></prop></prop>
+    <prop name="Column"><prop name="Name">dpt</prop><prop name="Width">475</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Тип · DPT</prop><prop name="en_US.utf8">Type · DPT</prop><prop name="de_AT.utf8">Type · DPT</prop></prop></prop>
+    <prop name="Column"><prop name="Name">total</prop><prop name="Width">228</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Всего DP в типе</prop><prop name="en_US.utf8">DPs of this type</prop><prop name="de_AT.utf8">DPs of this type</prop></prop></prop>
+    <prop name="Column"><prop name="Name">picked</prop><prop name="Width">252</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">DP в области выбора</prop><prop name="en_US.utf8">DPs in scope</prop><prop name="de_AT.utf8">DPs in scope</prop></prop></prop>
     <prop name="minimumSize">240 72</prop>
     <prop name="layoutAlignment">AlignNone</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Expanding"/></prop>

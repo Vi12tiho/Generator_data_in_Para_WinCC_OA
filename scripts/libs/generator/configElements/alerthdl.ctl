@@ -1,3 +1,4 @@
+#uses "generator/locale.ctl"
 #uses "generator/consts.ctl"
 #uses "generator/helper.ctl"
 #uses "classes/Log.ctl"
@@ -73,7 +74,7 @@ bool            alerthdlAckDeletes, alerthdlAckHasPrio, alerthdlAckOblig, alerth
 // Только теперь можно снять действующий _alert_hdl и записать новый тип.
 bool createImportAlert(string dpe, mapping attributes, int expectedType) {
     if (attributes[ALERT_HDL_TYPE] != expectedType) {
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Тип _alert_hdl не подходит для этого элемента", MessageType::warning));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("The _alert_hdl type is incompatible with this element", "Тип _alert_hdl не подходит для этого элемента"), MessageType::warning));
         return false;
     }
     if (!clearImportConfig(dpe, CONFIG_ALERT_HDL_NAME, ALERT_HDL_ACTIVE))
@@ -138,7 +139,7 @@ bool setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
 
         if (!importReferenceExists(alerthdlClass, "_AlertClass")) {
 
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Не существует Алерт-класс: " + alerthdlClass, MessageType::error));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Alert class not found: ", "Не существует Алерт-класс: ") + alerthdlClass, MessageType::error));
             return false;
         }
 
@@ -182,7 +183,7 @@ bool setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
                       dpe + ":" + "_alert_hdl" + ".." + "_active",         alerthdlActive))) return false;
 
         } else {
-            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Параметры аларма несовместимы", MessageType::error));
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Incompatible alert parameters", "Параметры аларма несовместимы"), MessageType::error));
             return false;
         }
     } else if (alerthdlType == DPCONFIG_ALERT_NONBINARYSIGNAL){ // DPCONFIG_ALERT_NONBINARYSIGNAL == 13
@@ -251,7 +252,7 @@ bool setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
 
                 if (alerthdlType != DPDETAIL_RANGETYPE_MATCH) {
 
-                    smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Некорректное значение у " + "." + (string)i + "." + ALERT_HDL_TYPE + ": " + alerthdlType;
+                    smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Invalid value for ", "Некорректное значение у ") + "." + (string)i + "." + ALERT_HDL_TYPE + ": " + alerthdlType;
                     messagelist.addMessage(Message(smsg, MessageType::warning));
                     alerthdlType = DPDETAIL_RANGETYPE_MATCH;
                 }
@@ -260,13 +261,13 @@ bool setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
 
                     if (alerthdlClass != "") {
 
-                        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Некорректное значение у " + "." + (string)i + "." + ARCHIVE_CLASS + ": " + alerthdlClass;
+                        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Invalid value for ", "Некорректное значение у ") + "." + (string)i + "." + ARCHIVE_CLASS + ": " + alerthdlClass;
                         messagelist.addMessage(Message(smsg, MessageType::warning));
                         alerthdlClass = "";
                     }
                     if (alerthdlMatch != "*") {
 
-                        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Некорректное значение у " + "." + (string)i + "." + ALERT_HDL_MATCH + ": " + alerthdlMatch;
+                        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Invalid value for ", "Некорректное значение у ") + "." + (string)i + "." + ALERT_HDL_MATCH + ": " + alerthdlMatch;
                         messagelist.addMessage(Message(smsg, MessageType::warning));
                         alerthdlMatch = "*";
                     }
@@ -276,20 +277,20 @@ bool setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
 
                     if (alerthdlClass == "") {
 
-                        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Не найден Аларм-класс!";
+                        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Alert class not found", "Не найден Аларм-класс!");
                         messagelist.addMessage(Message(smsg, MessageType::error));
                         alerthdlActive = false;
                     }
                     if (!importReferenceExists(alerthdlClass, "_AlertClass")) {
 
-                        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "DP " + alerthdlClass + " не существует";
+                        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "DP " + alerthdlClass + genText(" does not exist", " не существует");
                         messagelist.addMessage(Message(smsg, MessageType::error));
                         return false;
                     }
 
                     if (!(alerthdlMatch != "1" ^ alerthdlMatch != "0")) {
 
-                        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Ошибка допустимого диапазона! Сделаем значение по умолчанию: 1";
+                        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Invalid range. Using the default value of 1", "Ошибка допустимого диапазона! Сделаем значение по умолчанию: 1");
                         messagelist.addMessage(Message(smsg, MessageType::warning));
                         alerthdlMatch = "1";
                     }
@@ -368,12 +369,12 @@ bool setAlerthdlBoolDataType(string dpe, mapping attributes, int alerthdlMinPrio
             if (!importWriteOk(dpe, dpSetWait(dsDpeWithConfigAndAtrr, daAttrValues))) return false;
 
         } else {
-            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Не задан дискретный режим для двоичного DPE";
+            smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("No discrete mode set for the binary DPE", "Не задан дискретный режим для двоичного DPE");
             messagelist.addMessage(Message(smsg, MessageType::error));
             return false;
         }
     } else {
-        messagelist.addMessage(Message((string)getCurrentTime() + "|_alert_hdl|" + dpe + "|Несовместимый тип аларма " + (string)alerthdlType, MessageType::error));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|_alert_hdl|" + dpe + genText("|Incompatible alert type ", "|Несовместимый тип аларма ") + (string)alerthdlType, MessageType::error));
         return false;
     }
     return true;
@@ -469,7 +470,7 @@ bool setAlerthdlGroupDataType(string dpe, mapping attributes, int alerthdlMinPri
 
     if (!importReferenceExists(alerthdlClass, "_AlertClass")) {
 
-        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Не существует Алерт-класс: " + alerthdlClass;
+        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Alert class not found: ", "Не существует Алерт-класс: ") + alerthdlClass;
         messagelist.addMessage(Message(smsg, MessageType::info));
         return false;
     }
@@ -782,7 +783,7 @@ bool setAlerthdlRealNumbers(string dpe, mapping attributes, int elementType, int
     }
 
     if (alerthdlNumRanges == 0) {
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "У аларма не указаны диапазоны", MessageType::warning));
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("No alert ranges specified", "У аларма не указаны диапазоны"), MessageType::warning));
         return false;
     }
 
@@ -814,7 +815,7 @@ bool setAlerthdlRealNumbers(string dpe, mapping attributes, int elementType, int
         if (alerthdlClass != "") {
 
             if (!importReferenceExists(alerthdlClass, "_AlertClass")) {
-                smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Не существует Алерт-класс: " + alerthdlClass;
+                smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Alert class not found: ", "Не существует Алерт-класс: ") + alerthdlClass;
                 messagelist.addMessage(Message(smsg, MessageType::error));
                 return false;
             }
@@ -826,7 +827,7 @@ bool setAlerthdlRealNumbers(string dpe, mapping attributes, int elementType, int
 
             if (alerthdlType != DPDETAIL_RANGETYPE_MATCH) {
 
-                smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Некорректное значение у " + "." + (string)i + "." + ALERT_HDL_TYPE + ": " + alerthdlType;
+                smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Invalid value for ", "Некорректное значение у ") + "." + (string)i + "." + ALERT_HDL_TYPE + ": " + alerthdlType;
                 messagelist.addMessage(Message(smsg, MessageType::warning));
                 alerthdlType = DPDETAIL_RANGETYPE_MATCH;
             }
@@ -834,7 +835,7 @@ bool setAlerthdlRealNumbers(string dpe, mapping attributes, int elementType, int
 
             if (alerthdlType != DPDETAIL_RANGETYPE_MINMAX) {
 
-                smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Некорректное значение у " + "." + (string)i + "." + ALERT_HDL_TYPE + ": " + alerthdlType;
+                smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Invalid value for ", "Некорректное значение у ") + "." + (string)i + "." + ALERT_HDL_TYPE + ": " + alerthdlType;
                 messagelist.addMessage(Message(smsg, MessageType::warning));
                 alerthdlType = DPDETAIL_RANGETYPE_MINMAX;
             }
@@ -1322,7 +1323,7 @@ void getAlerthdlBoolDataType(string dpe, mapping &attributes, int alerthdlMinPri
                 if (i == 2) {
 
                     if (alerthdlClass == "")
-                        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Не найден Аларм-класс!", MessageType::warning));
+                        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Alert class not found", "Не найден Аларм-класс!"), MessageType::warning));
 
                     alerthdlClass = dpSubStr(alerthdlClass, DPSUB_DP);
 
@@ -1330,7 +1331,7 @@ void getAlerthdlBoolDataType(string dpe, mapping &attributes, int alerthdlMinPri
                         alerthdlClass += ".";
 
                     if (!(alerthdlMatch != "1" ^ alerthdlMatch != "0"))
-                        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + "Ошибка допустимого диапазона alerthdlMatch: " + alerthdlMatch, MessageType::warning));
+                        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + genText("Invalid alerthdlMatch range: ", "Ошибка допустимого диапазона alerthdlMatch: ") + alerthdlMatch, MessageType::warning));
 
                     dpGet(dpe + ":" + "_alert_hdl" + "." + (string)i + "." + "_status64_match",  alerthdlStatus64Match);
 

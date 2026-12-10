@@ -1,89 +1,92 @@
-# Generator_data_in_Para_WinCC_OA
+# WinCC OA Para Generator
 
-Generator_data_in_Para_WinCC_OA is a collection of reusable WinCC OA libraries and tools for managing data points, configuration elements, and project data using JSON.
+[Русская версия](README_RU.md) · [Changelog](CHANGELOG_EN.md) · [Sample files](data/) · [License](LICENSE)
 
-The project uses **JSON** as the primary format for importing and exporting data, making it easy to integrate with external tools and automate engineering workflows.
+Import data point types and points from JSON, compare them with a running WinCC OA project, and review changes before writing to Para. Use the built-in config editor to change a field across multiple points without creating a file.
 
-### JSON exchange format
+![Import view with two selected types, ten points and their descriptions](pictures/panel-en.png)
 
-Full and selected exports include the top-level string `"formatVersion": "1.0"`. The panel accepts files with data points (`DP`), type definitions (`DPT`), or both. An absent, unrecognized or non-string version raises a warning and uses the 1.0 import rules. Data errors still follow the selected error policy.
+The panel follows the WinCC OA interface language. In a multilingual project, choose **English, US** (`en_US.utf8`) or **Russian Federation** (`ru_RU.utf8`) in Vision. The Russian descriptions in the screenshots come from the sample JSON. The panel displays project data as supplied.
 
-For `_original.value`, leaving the field out or providing `null` preserves the current value. An empty string clears a `STRING`, numeric `0` writes zero, and `false` clears a Boolean. On a structured DPT reference, `null` skips the parent while explicitly supplied child values still apply.
+## First preview without writing to Para
 
-## Screenshot
+1. Copy the contents of [panels](panels/), [scripts/libs](scripts/libs/), [pictures](pictures/) and [colorDB](colorDB/) into the matching directories of a WinCC OA project. Keep the subdirectories intact. The panel uses CTRL and was tested with WinCC OA 3.18.
+2. Copy [ExampleAddress.json](data/ExampleAddress.json) into the project's `data/` directory. With the project running, open [generatordb.xml](panels/generatordb.xml) in GEDI and run the panel in Vision.
+3. Under **Import to Para**, select the file in the list or tree and click **Open JSON**. Select both types, `DO` and `NEDO`. The **Summary** tab shows ten points.
+4. Check only **Data point types · DPT** and **Data points · DP**. Leave **Addresses · `_address`** off. Click **Preview import…**.
+5. Expand `NEDO → NEDO_M2_FV109 → _common → Alias`. The file proposes `134`. The **Before** column shows the current value in your project. Click **Cancel** to close without writing.
 
-![Main panel](pictures/panel.png)
+![Preview of the proposed alias for NEDO_M2_FV109](pictures/import-preview-en.png)
 
-## Features
+## Import scope and confirmation
 
-- Create and delete data points
-- Create, modify and delete data points type
-- Export and Import project configuration in JSON format
-- Automatically split exported data into multiple files based on their size
-- Estimate memory usage before export
+A **DPT** is a data point type (`DO`), a **DP** is a data point (`DO_M2_FV109`), and a **DPE** is one of its elements (`DO_M2_FV109.Name`).
 
----
+| Selection | What the panel uses |
+| --- | --- |
+| No DPT or DP selected | All types and points in the source for the checked categories |
+| One or more DPTs, no individual DPs | All points of those types |
+| Individual DPs | Only those points. If no DPT is selected, the import uses their types. |
+| DP mask, e.g. `DO_M2_FV*` | Press **Enter**, then select the matching points to import. The mask only filters the list. |
 
-# How it works
+The summary shows up to 200 rows. The operation covers the full selection.
 
-The generator is designed to simplify importing large amounts of configuration into a WinCC OA project.
+**Changing a DPT affects all points of that type.** The **DP** checkbox also includes the point’s own description and alias. To update existing elements only, leave **DPT** and **DP** unchecked and select the relevant sections.
 
-The workflow is as follows:
+In the preview, `+` adds, `~` changes, `−` removes, `!` flags an error, `·` skips and `=` means the value already matches. Counts refer to operations in each branch. Review removals before clicking **Apply**. If Para changes during review, the panel refreshes the comparison and asks again.
 
-1. The panel scans the project for available JSON files.
-2. The user selects the desired JSON file.
-3. The panel displays the available data points.
-4. The user selects the required data points.
-5. The user chooses one or more configuration elements that should be written into the database.
-6. After pressing **Load to Para**, the application processes the selected data and writes the requested configuration into WinCC OA.
-P.S. Data upload works on approximately the same principle.
+By default the import continues with valid items. **Stop on first error** stops at the first error. Earlier writes remain in place. If a type cannot be created or updated, its points are skipped.
 
----
+## Export from Para
 
-## Project Structure
+In **Export from Para**, choose **Export selection** for the selected types, points and categories. **Full export** exports all available user types, points and supported sections regardless of that selection. Both modes respect the following options.
 
-The repository contains several reusable libraries that can also be used independently in other WinCC OA projects.
+| Option | Effect |
+| --- | --- |
+| **Portable export (no dpNo)** | Omits project-specific point numbers. The file name ends in `_portable.json`. |
+| **Transfer DPID by name** | Transfers a link by target name, e.g. `Valve_7` or `Valve_7.State`. Enable it on both sides and include `_original`. By default, import preserves local links. |
 
-| Library | Description |
-|---------|-------------|
-| **consts.ctl** | Common constants used throughout the project. |
-| **conversation.ctl** | Functions for converting data between different formats and data types. |
-| **helper.ctl** | Collection of helper and utility functions. |
-| **panel.ctl** | Functions related to the main user interface panel. |
-| **paraconfigelement.ctl** | Functions for getting and setting configuration elements of data point elements. |
-| **parapoints.ctl** | Functions for creating, editing, and deleting data points. |
-| **uploaddata.ctl** | Export functionality, memory usage calculation, and automatic distribution of exported data into multiple files depending on the output size. |
+The **Log** tab shows the output path under `data/`. A full export uses `projectData.json` by default. Repeating an export with the same file name replaces that file.
 
-## User Interface Libraries
+## Edit configs without JSON
 
-| Library | Description |
-|----------|-------------|
-| **progressbar.ctl** | Controls the visualization of long-running operations. Works together with the **Progressbar.ct** class located in the **classes/** directory. |
-| **styles.ctl** | Provides predefined panel styles and manages the visual appearance (CSS-like styling) of the interface. |
-| **rulesC.ctl** | Contains coding style rules and helper definitions used to keep the project consistent. |
+Open **Config editor…**, select one or more DPTs and enter a full DPE pattern such as `NPS1_NA*.Speed`. Click **Select fields from Para…**, check attributes in the tree, then click **Show in table**. The tree shows a sample and the number of matching elements with each field.
 
----
+Edit writable cells and click **Preview changes**. Confirm with **Apply**. If a value has changed in Para since the table was loaded, the editor reports a conflict and keeps the current value.
 
-## Data Format
+## Delete points or types
 
-The primary exchange format is **JSON**.
+> In **Maintenance**, deleting with no selection removes **all entries in the corresponding list**. Check the count on the button before enabling **Enable deletion**. Changing the selection or leaving this view locks deletion again.
 
-The generator reads project descriptions from JSON and can export project data back into JSON files.
+## JSON exchange
 
-## Use Cases
+Exports use `"formatVersion": "1.0"`. A file can contain `DPT`, `DP` or both. If the version is missing, unknown or not a string, the panel warns you and uses the 1.0 rules.
 
-- Bulk creation of data points
-- Migration between WinCC OA projects
-- Backup and restore of project configuration
-- Automated project generation
-- Integration with external engineering tools
+For example, to change just the description of an existing element, select only **General · `_common`** and preview this file.
 
-## Requirements
+```json
+{
+  "formatVersion": "1.0",
+  "DP": {
+    "DO_M2_FV109": {
+      "dpType": "DO",
+      "DO_M2_FV109.Name": {
+        "dpElementType": 25,
+        "_common": { "Description": "Feed valve" }
+      }
+    }
+  }
+}
+```
 
-- Siemens WinCC Open Architecture (WinCC OA) v 3.18 and higher
-- CTRL scripting support
+- An omitted `_original.value` or `null` keeps the current value. A `null` on a structured reference still allows updates to its children.
+- Explicit `0`, `false` and `""` write zero, false and an empty STRING respectively. Use `"0x0001FF"` for BLOB bytes and `"0x"` for an empty BLOB.
+- Omitting a config preserves it. Use `{"$remove": true}` in `_archive` or `_alert_hdl` to remove it. Removing an address requires the command in both `_address` and `_distrib`.
+- Address imports depend on the project's drivers and polling groups. Archive imports require NGA. See [alarm settings](data/ExampleAlerts.json) and [combined configs](data/ExampleAlertsArchveAddress.json) for more examples. The combined example contains the number `12` in `FIRST.BLOB`. Replace it with a hex string before importing `_original`.
 
-## License
+## Source and license
 
-Specify the license used by this repository.
+[CTRL libraries](scripts/libs/generator/) · [Import](scripts/libs/generator/import.ctl) · [Preview](scripts/libs/generator/preview.ctl) · [Export](scripts/libs/generator/uploaddata.ctl) · [Config editor](scripts/libs/generator/configEditor.ctl)
+
+[GNU GPL v3 or later](LICENSE)
 

@@ -316,7 +316,7 @@ class MessageList{
           if (offset >= 0) return substr(msg, offset + objectName.length() + 2);
           if (strpos(msg, "|" + objectName + ":") >= 0) return msg;
       }
-      return "Обработка прервана. Подробности в журнале.";
+      return (strpos(getLocale(getActiveLang()), "ru_") == 0 ? "Обработка прервана. Подробности в журнале." : "Operation stopped. See the log for details.");
   }
 
   public vector<Message> getMessage() {
