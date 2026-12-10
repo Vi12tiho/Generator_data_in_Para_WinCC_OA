@@ -1,6 +1,6 @@
 # WinCC OA Para Generator
 
-[Русская версия](README_RU.md) · [Changelog](CHANGELOG_EN.md) · [Sample files](data/) · [License](LICENSE)
+[Русская версия](README_RU.md) · [Changelog](CHANGELOG.md) · [Sample files](data/) · [License](LICENSE)
 
 Import data point types and points from JSON, compare them with a running WinCC OA project, and review changes before writing to Para. Use the built-in config editor to change a field across multiple points without creating a file.
 

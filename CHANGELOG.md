@@ -1,157 +1,159 @@
-# Журнал изменений генератора WinCC OA
+# WinCC OA Generator Changelog
 
-## 10.12.2026 — английский интерфейс
+[Русская версия](CHANGELOG_RU.md)
 
-**Было** — при выборе английского языка в WinCC OA часть подписей, сообщений и результатов оставалась на русском.
+## 2026-12-10 — English interface
 
-**Стало** — при выборе `en_US.utf8` главное окно, редактор конфигов, предпросмотр, результаты и сообщения генератора отображаются на английском. Для `ru_RU.utf8` сохранён русский интерфейс. Тексты из JSON не переводятся.
+**Before** — some labels, messages and results stayed in Russian when English was selected in WinCC OA.
 
-## 10.12.2026 — главное окно, редактор конфигов и предпросмотр
+**After** — selecting `en_US.utf8` displays the main window, config editor, import preview, results and generator messages in English. The Russian interface remains available with `ru_RU.utf8`. Text from JSON keeps its original language.
 
-**Было** — после чтения JSON списки заполняли отдельной кнопкой. На экране одновременно находились четыре списка и команды для разных операций. Размер окон редактора, предпросмотра и результата загрузки был фиксирован.
+## 2026-12-10 — Main window, config editor and import preview
 
-**Стало** — загрузка, выгрузка и обслуживание открываются отдельно. **Открыть JSON** сразу показывает типы и точки. При переключении разделов выбор сохраняется.
+**Before** — after reading JSON, users filled the lists with a separate button. Four lists and commands for different tasks shared the screen. The config editor, import preview and import results windows had fixed sizes.
 
-- В главном окне сохранён лавандовый фон. Кнопки используют цвета модуля, активный раздел выделен полужирным.
-- Главное окно, редактор конфигов, предпросмотр и результат загрузки можно растягивать за края. Списки, деревья и таблицы занимают свободное место. В дочерних окнах кнопки действий остаются внизу.
-- Внизу две вкладки. **Сводка** показывает описания, псевдонимы и `dpNo` из JSON или количество точек по типам в Para. После выгрузки открывается **Журнал** с путём к файлу.
-- После применения маски для предпросмотра нужно отметить DP. При выгрузке типа без точек в JSON больше не попадают все DP проекта.
-- Кнопки удаления показывают количество объектов. Смена выбора или выход из обслуживания снова блокирует удаление.
+**After** — import, export and maintenance have separate views. **Open JSON** immediately lists types and points. Switching views preserves the selections.
 
-## 04.12.2026 — редактор конфигов Para
+- The main window retains its lavender background. Buttons use the module’s colors, with the active section in bold.
+- Drag the edges of the main window, config editor, import preview or import results to resize them. Lists, trees and tables fill the available space. Action buttons stay at the bottom of the dialogs.
+- The lower pane has two tabs. **Summary** shows descriptions, aliases and `dpNo` from JSON or point counts by type in Para. After export, **Log** opens and shows the file path.
+- After applying a mask, select DPs before opening the preview. Exporting a type with no points no longer includes every DP in the project.
+- Delete buttons show object counts. Changing the selection or leaving maintenance locks deletion again.
 
-**Было** — чтобы изменить параметры нескольких DPE через генератор, пользователь готовил JSON и загружал его в Para.
+## 2026-12-04 — Para config editor
 
-**Стало** — кнопка **Редактор конфигов…** открывает таблицу для работы напрямую с Para. Выберите один или несколько DPT и маску DPE, например `NPS1_NA*.Speed`. В дереве отметьте нужные поля и нажмите **В таблицу**. Для каждого поля дерево показывает пример значения и число DPE, у которых оно настроено.
+**Before** — to change settings for several DPEs through the generator, users prepared a JSON file and imported it into Para.
 
-- В таблице можно изменить **Original value** для BOOL, INT, UINT, LONG, ULONG, FLOAT и STRING, единицу измерения на текущем языке, группу настроенного архивного слота NGA и активность сигнализации.
-- Для смежных непрерывных диапазонов без гистерезиса можно изменить общую границу. Предпросмотр показывает оба затронутых порога. Пока сигнализация включена или тревога ожидает квитирования, пороги доступны только для просмотра.
-- Сглаживание (`_smooth`), адрес (`_address`) и преобразования (`_cmd_conv`, `_msg_conv`) читаются у назначенного драйвера. Таблица различает отсутствие конфига («Не настроен»), отключённый драйвер («Нет связи») и ошибку чтения поля («Недоступно»).
-- **Показать изменения** выводит прежнее и новое значение каждой правки. **Применить** записывает подтверждённые ячейки и показывает результат по каждой. Если значение в Para уже изменилось, редактор сообщает о конфликте и сохраняет текущее значение.
+**After** — **Config editor…** opens a table for working directly with Para. Select one or more DPTs and a DPE name pattern such as `NPS1_NA*.Speed`. Check the fields in the tree and open them in the table. Each field shows a sample value and the number of matching DPEs where it is configured.
 
-## 03.12.2026 — версия формата JSON
+- The table supports editing **Original value** for BOOL, INT, UINT, LONG, ULONG, FLOAT and STRING, the engineering unit in the active language, the group assigned to a configured NGA archive slot, and the alert handler’s active flag.
+- For adjacent continuous alarm ranges without hysteresis, you can edit their shared limit. The preview shows both affected thresholds. Limits are read-only while alert handling is active or an alert awaits acknowledgment.
+- The editor reads smoothing (`_smooth`), address (`_address`) and conversion settings (`_cmd_conv`, `_msg_conv`) from the assigned driver. The table distinguishes an unconfigured field, an offline driver and a field that could not be read.
+- The preview shows the old and new values for each edit. Applying the changes writes the confirmed cells and reports each result. If a value has changed in Para since it was read, the editor reports a conflict and preserves the current value.
 
-**Было** — полная и выборочная выгрузки не указывали версию. Панель читала файл без сообщения о версии.
+## 2026-12-03 — JSON format version
 
-**Стало** — обе выгрузки записывают `"formatVersion": "1.0"`. При чтении файла без версии, с другой версией или с неверным типом поля панель выводит предупреждение в журнал. Загрузка продолжается по правилам 1.0, в том числе в режиме «До первой ошибки».
+**Before** — full and selected exports omitted the format version. The panel opened files without any version notice.
 
-## 03.12.2026 — пустое значение у ссылки на DPT
+**After** — both exports include `"formatVersion": "1.0"`. The panel logs a warning if the version is missing, differs from `"1.0"` or has the wrong type. Import continues under the 1.0 rules, including in stop-on-first-error mode.
 
-**Было** — при загрузке `null` у ссылочного узла `Sensor` панель сообщала о несовпадении типов. В режиме «До первой ошибки» следующее поле `Sensor.Speed` оставалось с прежним значением.
+## 2026-12-03 — Skip null values on DPT references
 
-**Стало** — у `Sensor` предпросмотр показывает «Пропустить». В обоих режимах панель записывает заданное в JSON значение `Sensor.Speed` и сохраняет остальные поля датчика. Если число указано у самого `Sensor`, панель подсказывает, что значение нужно задать у дочернего элемента.
+**Before** — importing `null` on the `Sensor` reference node reported a type mismatch. In stop-on-first-error mode, the following `Sensor.Speed` field kept its previous value.
 
-## 03.12.2026 — проверка 64-битных значений при загрузке
+**After** — the preview marks `Sensor` as skipped. In both modes the panel writes the value supplied for `Sensor.Speed` and preserves the other sensor fields. If a number is supplied on `Sensor` itself, the panel prompts the user to set the value on a child element.
 
-**Было** — при загрузке `-1` в беззнаковый `ULONG` панель показывала изменение и записывала `18446744073709551615`.
+## 2026-12-03 — Validate 64-bit values on import
 
-**Стало** — для типов `LONG`, `ULONG` и `BIT64` предпросмотр показывает ошибку, если `_original.value` выходит за диапазон типа или содержит дробную часть. При применении прежнее значение этого поля сохраняется.
+**Before** — importing `-1` into an unsigned `ULONG` appeared as a change and wrote `18446744073709551615`.
 
-## 03.12.2026 — пропуск `null` при загрузке Original value
+**After** — for `LONG`, `ULONG` and `BIT64`, the preview flags an out-of-range or fractional `_original.value`. Applying the import preserves the existing value of that field.
 
-**Было** — при загрузке `"value": null` из старого JSON сбрасывались числа, текст и время. Для BLOB и массивов панель выдавала ошибку.
+## 2026-12-03 — Skip null Original values on import
 
-**Стало** — для `"value": null` и `"_value": null` предпросмотр показывает «Пропустить», в том числе у структуры. Значение в Para сохраняется, строгий режим продолжает загрузку. Явные `0`, `false`, пустая строка для STRING и `"0x"` для BLOB по-прежнему записываются.
+**Before**, importing `"value": null` from an older JSON file reset numbers, text and timestamps. BLOBs and arrays triggered an error.
 
-## 03.12.2026 — предпросмотр и результат загрузки JSON в Para
+**After**, the preview shows a skip for both `"value": null` and `"_value": null`, including on a structure. Para keeps the current value and strict mode continues. Explicit `0`, `false`, an empty STRING and `"0x"` for an empty BLOB still apply.
 
-### Добавлено
+## 2026-12-03 — JSON import preview and results in Para
 
-- Кнопка **Загрузить в Para** открывает дерево выбранных DPT, DP и DPE со значками Para. До записи видны изменения структуры типов, прежние и новые значения полей и конфиги, которые будут удалены. В тексте добавленные фрагменты подчёркнуты, удалённые зачёркнуты.
-- Над деревом есть легенда. Например, `· 1  = 14` у точки означает один пропуск и 14 совпадений. При наведении на счётчик видна расшифровка для этой ветки.
-- Если `Alias` занят, предпросмотр показывает владельца. Если несколько элементов запрашивают один свободный псевдоним, видно, какой элемент получит его первым.
-- Загрузку можно отменить до записи. Если за время просмотра данные в Para изменились, **Применить** обновляет сравнение и запрашивает подтверждение ещё раз. Панель пропускает совпавшие значения и уже снятые конфиги.
-- После загрузки панель показывает число записей и ошибок. Дерево раскрывает первое поле с ошибкой и её причину. Из окна можно перейти к следующей ошибке, а при успешной загрузке — к записанному полю. Панель подтверждает запись `_original.value` и полей `_common` чтением из Para.
+### Added
 
-### Исправлено
+- **Load to Para** opens a tree of the selected DPTs, DPs and DPEs with standard Para icons. It shows type structure changes, old and new field values, and configs marked for removal. In text fields, additions are underlined and deletions are struck through.
+- A legend above the tree explains the counts. For example, `· 1  = 14` on a point means one operation will be skipped and 14 values already match. Hover over a count to see the breakdown for that branch.
+- If an alias is already in use, the preview shows its owner. If several elements request the same available alias, the preview shows which element will receive it first.
+- Users can cancel before writing. If data in Para changes during review, **Apply** refreshes the comparison and asks for confirmation again. The panel skips matching values and configs that are already absent.
+- After the import, the panel shows write and error counts. The tree opens at the first failed field and shows the reason. Users can jump to the next error, or to a written field after a successful import. The panel reads back `_original.value` and `_common` fields from Para to confirm writes.
 
-| Было | Стало |
+### Fixed
+
+| Before | After |
 | --- | --- |
-| Занятый `Alias` мешал записать остальные поля `_common` у элемента. | В режиме пропуска ошибок изменённые `Description`, `Format` и `Unit` записываются независимо от `Alias`. Строгий режим останавливается на первом ошибочном поле. |
-| Панель повторно записывала совпавший `StateText` из Excel. | Строка `"Работа"` совпадает с `["Работа", ""]` в Para. Если в JSON есть непустой перевод для отсутствующего языка, панель указывает его позицию до записи. |
-| Адрес или сигнализация могли пересоздаваться, хотя значение `_active` совпадало. | При сравнении флага `0` совпадает с `false`, а `1` — с `true`. |
-| Многострочные ошибки перекрывали соседние записи журнала панели. | Каждое сообщение занимает одну строку. |
+| An alias conflict prevented the remaining `_common` fields on the element from being written. | In continue-on-error mode, changes to `Description`, `Format` and `Unit` are written independently of `Alias`. Strict mode stops at the first failed field. |
+| The panel rewrote matching `StateText` values from Excel on repeat imports. | The string `"Running"` matches `["Running", ""]` in Para. If the JSON contains a nonempty translation for a language absent from the project, the panel reports its position before writing. |
+| An address or alert config could be rebuilt even when `_active` matched. | The comparison treats `0` as equal to `false` and `1` as equal to `true`. |
+| Multiline errors overlapped adjacent panel log entries. | Each message occupies one line. |
 
-## 02.12.2026 — перенос ссылок DPID по имени
+## 2026-12-02 — transfer DPID links by name
 
-| Было | Стало |
+| Before | After |
 | --- | --- |
-| Цель DPID приходилось заново назначать в другом проекте. Обычная выгрузка записывала `0`, переносимая опускала значение. | С флажком **Переносить DPID по имени** обе выгрузки записывают имя цели. Например, `Valve_7` указывает на всю DP, `Valve_7.` — на корневой элемент, `Valve_7.State` — на отдельный DPE. При загрузке **Original value** панель ищет цель после создания выбранных точек. |
-| Имя ссылки в файле могло остановить строгую загрузку. | По умолчанию флажок снят и местная связь сохраняется. Если включить перенос и цель не найдена, связь также сохраняется. В журнале видны элемент-источник и искомое имя. Пустое значение и старая заглушка `0` сохраняют местную связь в обоих режимах. |
-| Если нажать выборочную выгрузку во время полной, первая могла прерваться. | Обе выгрузки завершаются по очереди. Для каждого файла используются точки и настройки, выбранные при нажатии его кнопки. |
+| DPID links had to be assigned again in another project. Regular exports wrote `0` and portable exports omitted the value. | With **Transfer DPID by name** enabled, both exports write the target name. For example, `Valve_7` refers to the whole DP, `Valve_7.` to its root element, and `Valve_7.State` to a DPE. When importing **Original value**, the panel resolves names after creating the selected points. |
+| A named link in a file could stop a strict import. | The option is off by default and named links are skipped. With the option enabled, a missing target preserves the current link and the log identifies both the source element and the target name. Empty links and legacy `0` placeholders preserve the local link in both modes. |
+| Starting a selective export during a full export could interrupt the first export. | Both exports finish in sequence. Each file uses the points and settings selected when its button was pressed. |
 
-## 02.12.2026 — повторная загрузка времени
+## 2026-12-02 — re-importing timestamps
 
-| Было | Стало |
+| Before | After |
 | --- | --- |
-| После выгрузки и обратной загрузки `LastStart` панель могла заменить дату события сегодняшней. | Панель сохраняет дату, время и миллисекунды. Например, `2024-01-15T04:12:03.001Z` возвращается без изменений. При неверной дате UTC прежнее значение сохраняется, в журнале указаны элемент и полученная строка. |
+| Re-importing an exported `LastStart` value could replace the event date with today's date. | The panel preserves the date, time and milliseconds. For example, `2024-01-15T04:12:03.001Z` round-trips unchanged. An invalid UTC date leaves the previous value in place and the log identifies the element and input string. |
 
-## 02.12.2026 — загрузка адресов и архивов
+## 2026-12-02 — address and archive import
 
-| Было | Стало |
+| Before | After |
 | --- | --- |
-| Панель отклоняла адрес MODBUS, если номер ПЛК отличался от номера драйвера. | Панель находит ПЛК по `PlcNumber` и учитывает настроенный `DrvNumber`. Например, драйвер №44 принимает адрес `M.203.5.11` для ПЛК №203. |
-| Адрес OPC DA мог заменить рабочий адрес при отсутствующем сервере, группе или пустом ItemID. Для OPC UA достаточно было существования сервера и подписки в проекте. | Перед заменой панель проверяет сервер, группу и наличие ItemID для OPC DA. Для OPC UA проверяет назначение сервера клиенту и указанной подписки серверу. При ошибке сохраняет адрес и драйвер, а в журнале указывает DPE и причину. |
-| При загрузке архива в HDB или RDB панель могла сообщить об отсутствующей группе NGA. | Панель сообщает, что загрузка настроек архива поддерживается только для NGA. Прежние настройки HDB и RDB сохраняются. |
+| The panel rejected a Modbus address when the PLC number differed from the driver number. | The panel looks up the PLC by `PlcNumber` and checks its configured `DrvNumber`. For example, driver 44 accepts `M.203.5.11` for PLC 203. |
+| An OPC DA address could replace a working address with a missing server, a missing group, or an empty ItemID. For OPC UA, the server and subscription only had to exist somewhere in the project. | Before replacing an OPC DA address, the panel checks the server, group, and presence of an ItemID. For OPC UA, it checks that the server belongs to the client and that the specified subscription belongs to the server. On failure, the panel keeps the address and driver and logs the DPE and reason. |
+| Importing archive settings on HDB or RDB could report a missing NGA group. | The panel reports that archive settings can be imported only on NGA. It preserves the existing HDB or RDB settings. |
 
-## 02.12.2026 — прежний ключ значения и флаг адреса
+## 2026-12-02 — legacy original values and the address flag
 
-| Было | Стало |
+| Before | After |
 | --- | --- |
-| Панель пропускала `_original._value` в старом JSON без сообщения. Значение точки оставалось прежним. | Панель читает `_original._value` и `_original.value`, а выгружает `_original.value`. При конфликте ключей панель сохраняет прежнее значение и указывает DPE в журнале. |
-| При замене адреса панель сбрасывала отсутствующий `_address._internal` в `false`, а переданный флаг преобразовывала без проверки. | При пропуске поля существующий адрес сохраняет флаг. Для нового адреса значение по умолчанию — `false`. Допустимы `true`, `false`, `1` и `0`. При другом значении панель сохраняет адрес и назначение драйвера. |
-| При ошибке чтения атрибутов адреса в JSON могли попасть значения по умолчанию, например значение `0` для флага `_internal`. | Панель пропускает раздел `_address` этого DPE при выгрузке. В журнале указаны DPE и ошибка чтения. |
-| В CTRL 3.18 проверка протокола могла вывести `Cannot find value from previous execute` даже для MODBUS. | MODBUS проходит проверку. Для неподдерживаемого протокола панель указывает его имя в журнале. |
+| The panel silently skipped `_original._value` in older JSON files. The data point kept its previous value. | The panel reads both `_original._value` and `_original.value` and exports `_original.value`. If the two keys disagree, the log identifies the DPE and its previous value is preserved. |
+| Replacing an address reset an omitted `_address._internal` flag to `false`. Supplied flags were converted without validation. | An existing address keeps its flag when the key is omitted. New addresses default to `false`. Valid values are `true`, `false`, `1`, and `0`. An invalid value preserves the address and its driver assignment. |
+| If reading address attributes failed, the export could contain defaults, including `0` for `_internal`. | The export skips `_address` for the affected DPE. The log identifies the DPE and the read error. |
+| In CTRL 3.18, the protocol check could report `Cannot find value from previous execute` even for MODBUS. | MODBUS passes the check. For an unsupported protocol, the panel logs its name. |
 
-## 02.12.2026 — обмен значениями BLOB
+## 2026-12-02 — BLOB values in JSON
 
-- Полная и выборочная выгрузки записывают байты BLOB в `_original.value` строкой вида `"0x0001FF"`. При загрузке сохраняются все байты, включая ведущие и конечные нули. Строка `"0x"` задаёт пустой BLOB.
-- Отсутствующий `value` сохраняет текущее значение. Для числа из старого Excel-файла или ошибочной HEX-строки панель указывает элемент и причину пропуска, байты в проекте сохраняются.
-- На `ParaGenerator_Test` после сохранения в Excel и обратной загрузки совпали образцы длиной 0, 6 и 257 байт.
+- Full and selective exports store BLOB bytes in `_original.value` as a hex string such as `"0x0001FF"`. Import preserves every byte, including leading and trailing zeros. Use `"0x"` for an empty BLOB.
+- An omitted `value` keeps the current data. For a number from an older Excel file or an invalid hex string, the panel reports the element and the reason for skipping it and preserves the existing bytes.
+- Samples of 0, 6, and 257 bytes were preserved after saving in Excel and importing back into `ParaGenerator_Test`.
 
-## 02.12.2026 — переносимая выгрузка JSON
+## 2026-12-02 — Portable JSON export
 
-- Флажок «Переносимый JSON без dpNo» действует для полной и выборочной выгрузки. Файл получает суффикс `_portable.json`. У каждой DP остаются имя и `dpType`, у DPE — полный путь.
-- Для локального `DPID` панель опускает только `_original.value`. Описание и остальные выбранные конфиги сохраняются. При обратной загрузке старая заглушка `0` также сохраняет текущую цель ссылки.
-- При выборе одних конфигов файл содержит только выбранные точки и разделы. Его можно загрузить в проект, где уже есть соответствующие типы.
-- На `ParaGenerator_Test` проверены оба варианта выгрузки и обратной загрузки. При занятом исходном номере WinCC OA назначил новой точке свободный `dpNo`.
+- **Portable export (no dpNo)** applies to full and selective exports. The file name ends in `_portable.json`. Each DP retains its name and `dpType`, and each DPE retains its full path.
+- For a local `DPID`, the panel omits only `_original.value`. The description and other selected configurations are preserved. Importing a legacy `0` placeholder also preserves the current link target.
+- A configuration-only export contains just the selected points and sections. It can be imported into a project that already contains the corresponding types.
+- Full and selective exports were imported back into `ParaGenerator_Test`. When the original point number was occupied, WinCC OA assigned the new point an available `dpNo`.
 
-## 02.12.2026 — загрузка при ошибках DPT и конфигураций
+## 2026-12-02 — Handling DPT and configuration errors during import
 
-- При отказе создания или изменения DPT панель пропускает его DP и настройки. Для существующей точки проверяет принадлежность к ожидаемому типу.
-- Перед записью сверяет тип DPE, номер и протокол драйвера, архивную группу и классы аларма. В журнале указывает имя DP или DPE, раздел и причину отказа.
-- По умолчанию загрузка продолжает обработку исправных точек и разделов. Флажок «Остановить при первой ошибке» прерывает загрузку. При ошибках панель показывает одно итоговое окно.
-- На `ParaGenerator_Test` проверены оба режима, сохранение прежних настроек и повторная загрузка исправленного типа.
+- If WinCC OA cannot create or update a data point type (DPT), the panel skips its data points (DPs) and their settings. For an existing DP, the panel checks that it belongs to the expected type.
+- Before writing a configuration, the panel checks the data point element (DPE) type, driver number and protocol, archive group, and alert classes. If a check fails, the log identifies the DP or DPE, the configuration section, and the reason.
+- By default, the panel continues importing valid points and sections. Select **Stop on first error** to stop the import at the first failure. If any errors occur, the panel shows a single summary dialog.
+- Tests on `ParaGenerator_Test` covered both modes. Existing settings survived a failed import, and a subsequent import accepted the corrected type.
 
-## 01.12.2026 — частичная загрузка конфигураций из JSON
+## 2026-12-01 — Partial configuration imports from JSON
 
-- «Загрузить в Para» использует текущий выбор DP. Точки без `dpNo` или `_common` больше не наследуют эти поля от предыдущей точки.
-- При загрузке описания панель сохраняет адрес, назначение драйвера, архив и аларм, если соответствующие разделы JSON пропущены или пусты.
-- Команда `{"$remove": true}` снимает архив или аларм. Для удаления адреса укажите её в обоих разделах `_address` и `_distrib`.
-- После снятия конфигурации панель проверяет `_type`. Если прежний тип сохранился, панель прерывает замену и указывает атрибут в журнале.
+- **Load to Para** uses the current DP selection. The panel reads `dpNo` and `_common` separately for each point, so a missing field no longer carries over from the previous point.
+- When importing a description, the panel preserves the address, driver assignment, archive settings, and alert settings if their JSON sections are missing or empty.
+- Use `{"$remove": true}` to remove an archive or alert configuration. To remove an address, specify this command in both `_address` and `_distrib`.
+- After removing a configuration, the panel checks `_type`. If the previous type is still present, the panel stops the replacement and logs the affected attribute.
 
-## 01.12.2026 — полная и выборочная выгрузка JSON в WinCC OA 3.18
+## 2026-12-01 — Full and selective JSON exports in WinCC OA 3.18
 
-- Журнал панели передаёт сообщения в `addLogEntry`. Прежний вызов обращался к отсутствующей функции `syb_addLogEntry`.
-- При выгрузке `_original` для каждого DPE создаётся отдельная переменная `anytype`. Убрано присваивание `NULL`, которое останавливало выгрузку. При ошибке `dpGet` обработка переходит к следующему DPE.
-- `getConfig` принимает `mapping` по ссылке. Прочитанные конфигурации попадают в результат выборочной выгрузки.
+- The panel now sends log entries to `addLogEntry`. The previous call used the undefined `syb_addLogEntry` function.
+- When exporting `_original`, the panel uses a separate `anytype` variable for each DPE. An assignment of `NULL` that stopped the export has been removed. If `dpGet` fails, the panel continues with the next DPE.
+- `getConfig` now takes its `mapping` parameter by reference, so selective exports include the configurations read from the project.
 
-### Проверка на стенде `ParaGenerator_Test`
+### Verification on `ParaGenerator_Test`
 
-Панель создала из JSON книги тип `TEST_JSON_GEN` и четыре точки `NPS1_NA1`–`NPS1_NA4`. Для каждой точки из базы прочитаны `Speed = 42`, `PressureOut = 123` и русские описания. Полная и выборочная выгрузки сформировали JSON. Для выборочной выгрузки выбрали этот тип, все четыре точки и разделы `_original` и `_common`.
+The panel imported the workbook’s JSON and created the `TEST_JSON_GEN` type and four points, `NPS1_NA1` through `NPS1_NA4`. For each point, the database returned `Speed = 42`, `PressureOut = 123`, and the Russian descriptions. Both full and selective exports produced JSON files. The selective export included this type, all four points, and the `_original` and `_common` sections.
 
-Файлы сравнения находятся в репозитории `tmpExcel`. Исходная выгрузка книги — `outputs/config.json`, обратная выгрузка панели — `outputs/ParaGenerator_Test.json`. Во второй строке `DPT.TEST_JSON_GEN.types` панель вернула `[0, 24]`. В исходном файле книги эта строка имеет вид `["", 24]`.
+The comparison files are in the `tmpExcel` repository. The workbook exported `outputs/config.json`, and the panel exported `outputs/ParaGenerator_Test.json`. In the second row of `DPT.TEST_JSON_GEN.types`, the panel returned `[0, 24]`. The workbook had exported `["", 24]` in that row.
 
-**Что вернулось из базы.** В секции `DP` исходного файла 92 элемента, в обратной выгрузке — 88. Структурный узел `Settings` сохранился в определении `DPT`, но отсутствует у каждой из четырёх точек в `DP`. Из 52 заполненных исходных значений совпали 32. Каждое из пяти различий в таблице повторилось у всех четырёх точек.
+**Database readback.** The source `DP` section contained 92 elements, and the panel exported 88. The `Settings` node remained in the `DPT` definition and was omitted from the `DP` section for all four points. Of the 52 populated source values, 32 matched. Each of the five differences below occurred for all four points.
 
-| Поле и тип | Значение из книги | Результат панели |
+| Field and type | Workbook export | Panel export |
 | --- | --- | --- |
-| `RawData` (`BLOB`) | `12` | Пустой объект `_original` |
+| `RawData` (`BLOB`) | `12` | Empty `_original` object |
 | `ModeCode` (`CHAR`) | `"w"` | `119` |
 | `LinkedValve` (`DPID`) | `"FIRST_TEMP.DPID"` | `0` |
 | `StateText` (`LANGSTRING`) | `"asdvczываф"` | `["asdvczываф", ""]` |
 | `LastStart` (`TIME`) | `"1970.01.01 07:00:00.000"` | `"1970-01-01T04:00:00.000Z"` |
 
-## 30.11.2026 — ограничения записи Original value
+## 2026-11-30 — Limitations when writing original values
 
-В проверенной версии `setOriginalConfig` в `paraconfigelement.ctl` записывает `0` для `DPID` и пропускает `BLOB`. Образцы представления значений в JSON приведены в [ExampleAlertsArchveAddress.json](data/ExampleAlertsArchveAddress.json).
+In the tested version, `setOriginalConfig` in `paraconfigelement.ctl` writes `0` for `DPID` and skips `BLOB`. The [sample JSON file](data/ExampleAlertsArchveAddress.json) shows how these values are represented.
