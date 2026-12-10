@@ -4,6 +4,8 @@
   <prop name="Size">1024 640</prop>
   <prop name="BackColor">_3DFace</prop>
   <prop name="DPI">96</prop>
+  <prop name="layoutType">VBox</prop>
+  <prop name="layoutSpacing">6</prop>
  </properties>
  <events>
   <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/configEditor.ctl&quot;
@@ -66,12 +68,15 @@ void uiInit() {
     }
     EditorMask.text = &quot;*&quot;;
     dyn_string titles = makeDynString(&quot;Конфиг / атрибут&quot;,&quot;Есть у DPE&quot;,&quot;Пример значения&quot;,&quot;Доступ&quot;);
-    dyn_int widths = makeDynInt(345,110,350,155);
-    for (int i = 1; i &lt;= dynlen(titles); i++) {
+    for (int i = 1; i &lt;= dynlen(titles); i++)
         EditorFieldTree.addColumn(titles[i]);
-        EditorFieldTree.setColumnWidthMode(i-1,TREE_WIDTH_MANUAL);
-        EditorFieldTree.setColumnWidth(i-1,widths[i]);
-    }
+    // При расширении дерева отдаём место названиям полей и примерам значений.
+    EditorFieldTree.setColumnWidthMode(0,TREE_WIDTH_STRETCH);
+    EditorFieldTree.setColumnWidthMode(1,TREE_WIDTH_MANUAL);
+    EditorFieldTree.setColumnWidth(1,110);
+    EditorFieldTree.setColumnWidthMode(2,TREE_WIDTH_STRETCH);
+    EditorFieldTree.setColumnWidthMode(3,TREE_WIDTH_MANUAL);
+    EditorFieldTree.setColumnWidth(3,155);
     uiShow(&quot;edit&quot;);
     EditorStatus.text = &quot;Отметьте типы DPT, укажите маску DPE и нажмите «Выбрать поля из Para…».&quot;;
 }
@@ -533,6 +538,10 @@ void uiBack() {
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Выбрать DPT</prop><prop name="en_US.utf8">Select DPT</prop><prop name="de_AT.utf8">Select DPT</prop></prop>
     <prop name="Visible">True</prop>
+    <prop name="minimumSize">220 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">220 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiPick(); }
@@ -549,6 +558,10 @@ void uiBack() {
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Маска DPE</prop><prop name="en_US.utf8">Маска DPE</prop><prop name="de_AT.utf8">Маска DPE</prop></prop>
+    <prop name="minimumSize">90 34</prop>
+    <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
+    <prop name="maximumSize">90 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
   </shape>
   <shape Name="EditorMask" shapeType="TEXT_FIELD" layerId="0">
@@ -562,6 +575,10 @@ void uiBack() {
     <prop name="Visible">True</prop>
     <prop name="ReadOnly">False</prop>
     <prop name="ToolTipText"><prop name="ru_RU.utf8">Маска полного имени элемента, например NPS1_NA*.Speed</prop><prop name="en_US.utf8">Маска полного имени элемента, например NPS1_NA*.Speed</prop><prop name="de_AT.utf8">Маска полного имени элемента, например NPS1_NA*.Speed</prop></prop>
+    <prop name="minimumSize">150 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
    </properties>
   </shape>
   <shape Name="EditorRead" shapeType="PUSH_BUTTON" layerId="0">
@@ -574,6 +591,10 @@ void uiBack() {
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Прочитать из Para</prop><prop name="en_US.utf8">Read from Para</prop><prop name="de_AT.utf8">Read from Para</prop></prop>
     <prop name="Visible">True</prop>
+    <prop name="minimumSize">205 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">205 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiRead(); }
@@ -584,12 +605,16 @@ void uiBack() {
    <properties>
     <prop name="serialId">4</prop>
     <prop name="Location">247 54</prop>
-    <prop name="Size">740 34</prop>
+    <prop name="Size">360 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_WindowText</prop>
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
     <prop name="Text"><prop name="ru_RU.utf8"></prop><prop name="en_US.utf8"></prop><prop name="de_AT.utf8"></prop></prop>
+    <prop name="minimumSize">360 34</prop>
+    <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
+    <prop name="maximumSize">360 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
   </shape>
   <shape Name="EditorPickFields" shapeType="PUSH_BUTTON" layerId="0">
@@ -602,6 +627,10 @@ void uiBack() {
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Выбрать поля из Para…</prop><prop name="en_US.utf8">Select fields from Para…</prop><prop name="de_AT.utf8">Select fields from Para…</prop></prop>
     <prop name="Visible">True</prop>
+    <prop name="minimumSize">220 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">220 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiPickFields(); }
@@ -619,6 +648,10 @@ void uiBack() {
     <prop name="Visible">False</prop>
     <prop name="ReadOnly">False</prop>
     <prop name="ToolTipText"><prop name="ru_RU.utf8">Фрагмент пути или названия поля</prop><prop name="en_US.utf8">Field name or path</prop><prop name="de_AT.utf8">Field name or path</prop></prop>
+    <prop name="minimumSize">180 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
    </properties>
   </shape>
   <shape Name="EditorFindField" shapeType="PUSH_BUTTON" layerId="0">
@@ -631,6 +664,10 @@ void uiBack() {
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Найти поле</prop><prop name="en_US.utf8">Find field</prop><prop name="de_AT.utf8">Find field</prop></prop>
     <prop name="Visible">False</prop>
+    <prop name="minimumSize">120 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">120 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiFindFields(); }
@@ -650,6 +687,9 @@ void uiBack() {
      <script name="selectionChanged" isEscaped="1"><![CDATA[selectionChanged(string id) { uiFieldDetail(id); }
 ]]></script>
     </extended>
+    <prop name="minimumSize">480 165</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Expanding"/></prop>
    </properties>
   </shape>
   <shape Name="EditorUseFields" shapeType="PUSH_BUTTON" layerId="0">
@@ -662,6 +702,10 @@ void uiBack() {
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">В таблицу</prop><prop name="en_US.utf8">Show in table</prop><prop name="de_AT.utf8">Show in table</prop></prop>
     <prop name="Visible">False</prop>
+    <prop name="minimumSize">208 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">208 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiUseFields(); }
@@ -686,6 +730,9 @@ void uiBack() {
     <prop name="HScrollBarMode">Auto</prop>
     <prop name="Column"><prop name="Name">dpt</prop><prop name="Width">165</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">DPT</prop><prop name="en_US.utf8">DPT</prop><prop name="de_AT.utf8">DPT</prop></prop></prop>
     <prop name="Column"><prop name="Name">tag</prop><prop name="Width">258</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">DP / DPE</prop><prop name="en_US.utf8">DP / DPE</prop><prop name="de_AT.utf8">DP / DPE</prop></prop></prop>
+    <prop name="minimumSize">480 165</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Expanding"/></prop>
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(int row,string column,string value) { uiClickCell(row,column,value); }
@@ -713,6 +760,9 @@ void uiBack() {
     <prop name="Column"><prop name="Name">before</prop><prop name="Width">130</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Было</prop><prop name="en_US.utf8">Было</prop><prop name="de_AT.utf8">Было</prop></prop></prop>
     <prop name="Column"><prop name="Name">after</prop><prop name="Width">130</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Станет</prop><prop name="en_US.utf8">Станет</prop><prop name="de_AT.utf8">Станет</prop></prop></prop>
     <prop name="Column"><prop name="Name">status</prop><prop name="Width">345</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Проверка</prop><prop name="en_US.utf8">Проверка</prop><prop name="de_AT.utf8">Проверка</prop></prop></prop>
+    <prop name="minimumSize">480 165</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Expanding"/></prop>
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(int row,string column,string value) {
@@ -735,6 +785,10 @@ void uiBack() {
     <prop name="BackColor">_Window</prop>
     <prop name="ReadOnly">True</prop>
     <prop name="TextFormat">PlainText</prop>
+    <prop name="minimumSize">455 62</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 90</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Preferred"/></prop>
    </properties>
   </shape>
   <shape Name="EditorTypeFilter" shapeType="TEXT_FIELD" layerId="0">
@@ -748,6 +802,10 @@ void uiBack() {
     <prop name="Visible">False</prop>
     <prop name="ReadOnly">False</prop>
     <prop name="ToolTipText"><prop name="ru_RU.utf8">Фрагмент имени DPT</prop><prop name="en_US.utf8">Фрагмент имени DPT</prop><prop name="de_AT.utf8">Фрагмент имени DPT</prop></prop>
+    <prop name="minimumSize">180 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
    </properties>
   </shape>
   <shape Name="EditorFindDpt" shapeType="PUSH_BUTTON" layerId="0">
@@ -760,6 +818,10 @@ void uiBack() {
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Найти DPT</prop><prop name="en_US.utf8">Find DPT</prop><prop name="de_AT.utf8">Find DPT</prop></prop>
     <prop name="Visible">False</prop>
+    <prop name="minimumSize">133 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">133 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiFindTypes(); }
@@ -776,6 +838,10 @@ void uiBack() {
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Отметить видимые</prop><prop name="en_US.utf8">Select visible</prop><prop name="de_AT.utf8">Select visible</prop></prop>
     <prop name="Visible">False</prop>
+    <prop name="minimumSize">190 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">190 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiCheckVisible(true); }
@@ -792,6 +858,10 @@ void uiBack() {
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Снять видимые</prop><prop name="en_US.utf8">Clear visible</prop><prop name="de_AT.utf8">Clear visible</prop></prop>
     <prop name="Visible">False</prop>
+    <prop name="minimumSize">185 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">185 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiCheckVisible(false); }
@@ -807,6 +877,9 @@ void uiBack() {
     <prop name="Visible">False</prop>
     <prop name="ForeColor">_WindowText</prop>
     <prop name="BackColor">_Window</prop>
+    <prop name="minimumSize">480 165</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Expanding"/></prop>
    </properties>
   </shape>
   <shape Name="EditorStatus" shapeType="TEXT_FIELD" layerId="0">
@@ -819,6 +892,10 @@ void uiBack() {
     <prop name="BackColor">_Window</prop>
     <prop name="Visible">True</prop>
     <prop name="ReadOnly">True</prop>
+    <prop name="minimumSize">500 30</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 30</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
    </properties>
   </shape>
   <shape Name="EditorReset" shapeType="PUSH_BUTTON" layerId="0">
@@ -831,6 +908,10 @@ void uiBack() {
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Сбросить правки</prop><prop name="en_US.utf8">Discard edits</prop><prop name="de_AT.utf8">Discard edits</prop></prop>
     <prop name="Visible">False</prop>
+    <prop name="minimumSize">175 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">175 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiReset(); }
@@ -847,6 +928,10 @@ void uiBack() {
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Вернуться в таблицу</prop><prop name="en_US.utf8">Return to table</prop><prop name="de_AT.utf8">Return to table</prop></prop>
     <prop name="Visible">False</prop>
+    <prop name="minimumSize">208 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">208 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiBack(); }
@@ -863,6 +948,10 @@ void uiBack() {
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Показать изменения</prop><prop name="en_US.utf8">Preview changes</prop><prop name="de_AT.utf8">Preview changes</prop></prop>
     <prop name="Visible">True</prop>
+    <prop name="minimumSize">208 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">208 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiReview(); }
@@ -879,12 +968,96 @@ void uiBack() {
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Применить</prop><prop name="en_US.utf8">Apply</prop><prop name="de_AT.utf8">Apply</prop></prop>
     <prop name="Visible">False</prop>
+    <prop name="minimumSize">208 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">208 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiApply(); }
 ]]></script>
    </events>
   </shape>
+  <shape Name="FieldsSpace" shapeType="SPACER" layerId="0">
+   <properties>
+    <prop name="serialId">23</prop>
+    <prop name="Location">870 60</prop>
+    <prop name="Size">90 15</prop>
+    <prop name="minimumSize">1 1</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+    <prop name="Orientation">horizontal</prop>
+   </properties>
+  </shape>
+  <shape Name="EditorSpace" shapeType="SPACER" layerId="0">
+   <properties>
+    <prop name="serialId">24</prop>
+    <prop name="Location">194 605</prop>
+    <prop name="Size">320 15</prop>
+    <prop name="minimumSize">1 1</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+    <prop name="Orientation">horizontal</prop>
+   </properties>
+  </shape>
  </shapes>
- <groups/>
+ <groups>
+  <layout parentSerial="0" Name="EditorActions" serial="4">
+   <properties>
+    <prop idx="0" name="shapeSerial">19</prop>
+    <prop idx="1" name="shapeSerial">24</prop>
+    <prop idx="2" name="shapeSerial">20</prop>
+    <prop idx="3" name="shapeSerial">9</prop>
+    <prop idx="4" name="shapeSerial">21</prop>
+    <prop idx="5" name="shapeSerial">22</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="0" Name="Search" serial="3">
+   <properties>
+    <prop idx="0" name="shapeSerial">13</prop>
+    <prop idx="1" name="shapeSerial">14</prop>
+    <prop idx="2" name="shapeSerial">15</prop>
+    <prop idx="3" name="shapeSerial">16</prop>
+    <prop idx="4" name="shapeSerial">6</prop>
+    <prop idx="5" name="shapeSerial">7</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="0" Name="FieldSelection" serial="2">
+   <properties>
+    <prop idx="0" name="shapeSerial">5</prop>
+    <prop idx="1" name="shapeSerial">4</prop>
+    <prop idx="2" name="shapeSerial">23</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="0" Name="EditorSource" serial="1">
+   <properties>
+    <prop idx="0" name="shapeSerial">0</prop>
+    <prop idx="1" name="shapeSerial">1</prop>
+    <prop idx="2" name="shapeSerial">2</prop>
+    <prop idx="3" name="shapeSerial">3</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="-1" Name="EditorLayout" serial="0">
+   <properties>
+    <prop idx="0" name="groupSerial">1</prop>
+    <prop idx="1" name="groupSerial">2</prop>
+    <prop idx="2" name="groupSerial">3</prop>
+    <prop idx="3" name="shapeSerial">17</prop>
+    <prop idx="4" name="shapeSerial">8</prop>
+    <prop idx="5" name="shapeSerial">10</prop>
+    <prop idx="6" name="shapeSerial">11</prop>
+    <prop idx="7" name="shapeSerial">12</prop>
+    <prop idx="8" name="shapeSerial">18</prop>
+    <prop idx="9" name="groupSerial">4</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">VBox</prop>
+   </properties>
+  </layout>
+ </groups>
 </panel>

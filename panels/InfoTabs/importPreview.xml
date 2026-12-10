@@ -4,6 +4,8 @@
   <prop name="Size">944 559</prop>
   <prop name="BackColor">_3DFace</prop>
   <prop name="DPI">96</prop>
+  <prop name="layoutType">VBox</prop>
+  <prop name="layoutSpacing">6</prop>
  </properties>
  <events>
   <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/previewDiff.ctl&quot;
@@ -249,11 +251,13 @@ void nextResultItem() {
     ReviewTree.addColumn(showingResult ? &quot;Итог&quot; : &quot;Действие&quot;);
     ReviewTree.addColumn(&quot;Было&quot;);
     ReviewTree.addColumn(showingResult ? &quot;Результат&quot; : &quot;Станет&quot;);
-    dyn_int widths = makeDynInt(300,171,205,225);
-    for (int j = 1; j &lt;= 4; j++) {
-        ReviewTree.setColumnWidthMode(j-1,TREE_WIDTH_MANUAL);
-        ReviewTree.setColumnWidth(j-1,widths[j]);
-    }
+    // Ширину тега и действия можно менять вручную. Остаток делят «Было» и «Станет».
+    ReviewTree.setColumnWidthMode(0,TREE_WIDTH_MANUAL);
+    ReviewTree.setColumnWidth(0,300);
+    ReviewTree.setColumnWidthMode(1,TREE_WIDTH_MANUAL);
+    ReviewTree.setColumnWidth(1,171);
+    ReviewTree.setColumnWidthMode(2,TREE_WIDTH_STRETCH);
+    ReviewTree.setColumnWidthMode(3,TREE_WIDTH_STRETCH);
     ReviewTree.rootIsDecorated = true;
     ReviewTree.treeStepSize = 16;
     if (dynlen(rows)) {
@@ -306,19 +310,27 @@ void nextResultItem() {
     <prop name="Size">920 28</prop>
     <prop name="Visible">True</prop>
     <prop name="ReadOnly">True</prop>
+    <prop name="minimumSize">700 28</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 28</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
    </properties>
   </shape>
   <shape Name="Legend" shapeType="PRIMITIVE_TEXT" layerId="0">
    <properties>
     <prop name="serialId">4</prop>
     <prop name="Location">14 40</prop>
-    <prop name="Size">916 23</prop>
+    <prop name="Size">819 23</prop>
     <prop name="Visible">True</prop>
     <prop name="ForeColor">_WindowText</prop>
     <prop name="Font"><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="Bordered">False</prop>
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
+    <prop name="minimumSize">819 23</prop>
+    <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
+    <prop name="maximumSize">819 23</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
   </shape>
   <shape Name="ReviewTree" shapeType="TREE" layerId="0">
@@ -338,6 +350,9 @@ void nextResultItem() {
 }
 ]]></script>
     </extended>
+    <prop name="minimumSize">630 177</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Expanding"/></prop>
    </properties>
   </shape>
   <shape Name="ReviewDetail" shapeType="TEXT_EDIT" layerId="0">
@@ -351,6 +366,10 @@ void nextResultItem() {
     <prop name="Visible">True</prop>
     <prop name="ReadOnly">True</prop>
     <prop name="TextFormat">RichText</prop>
+    <prop name="minimumSize">580 90</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 135</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Preferred"/></prop>
    </properties>
   </shape>
   <shape Name="Expand" shapeType="PUSH_BUTTON" layerId="0">
@@ -363,6 +382,10 @@ void nextResultItem() {
     <prop name="Size">132 33</prop>
     <prop name="Visible">True</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Раскрыть всё</prop><prop name="en_US.utf8">Expand all</prop><prop name="de_AT.utf8">Alle aufklappen</prop></prop>
+    <prop name="minimumSize">132 33</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">132 33</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { ReviewTree.expandAll(); }
 ]]></script></events>
@@ -377,6 +400,10 @@ void nextResultItem() {
     <prop name="Size">132 33</prop>
     <prop name="Visible">True</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Свернуть всё</prop><prop name="en_US.utf8">Collapse all</prop><prop name="de_AT.utf8">Alle zuklappen</prop></prop>
+    <prop name="minimumSize">132 33</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">132 33</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { for (int i = 1; i &lt;= mappinglen(branches); i++) ReviewTree.setOpen(mappingGetKey(branches,i),false); }
 ]]></script></events>
@@ -392,6 +419,10 @@ void nextResultItem() {
     <prop name="Bordered">False</prop>
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
+    <prop name="minimumSize">334 40</prop>
+    <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
+    <prop name="maximumSize">334 40</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
   </shape>
   <shape Name="Apply" shapeType="PUSH_BUTTON" layerId="0">
@@ -405,6 +436,10 @@ void nextResultItem() {
     <prop name="Visible">True</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Применить</prop><prop name="en_US.utf8">Apply</prop><prop name="de_AT.utf8">Übernehmen</prop></prop>
     <prop name="Enable">False</prop>
+    <prop name="minimumSize">150 33</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">150 33</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) {
     if (showingResult) nextResultItem();
@@ -422,10 +457,48 @@ void nextResultItem() {
     <prop name="Size">130 33</prop>
     <prop name="Visible">True</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Отмена</prop><prop name="en_US.utf8">Cancel</prop><prop name="de_AT.utf8">Abbrechen</prop></prop>
+    <prop name="minimumSize">130 33</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">130 33</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { finishReview(&quot;cancel&quot;); }
 ]]></script></events>
   </shape>
+  <shape Name="ReviewSpace" shapeType="SPACER" layerId="0">
+   <properties>
+    <prop name="serialId">9</prop>
+    <prop name="Location">628 518</prop>
+    <prop name="Size">8 15</prop>
+    <prop name="minimumSize">1 1</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+    <prop name="Orientation">horizontal</prop>
+   </properties>
+  </shape>
  </shapes>
- <groups/>
+ <groups>
+  <layout parentSerial="0" Name="ReviewActions" serial="1">
+   <properties>
+    <prop idx="0" name="shapeSerial">3</prop>
+    <prop idx="1" name="shapeSerial">5</prop>
+    <prop idx="2" name="shapeSerial">8</prop>
+    <prop idx="3" name="shapeSerial">9</prop>
+    <prop idx="4" name="shapeSerial">6</prop>
+    <prop idx="5" name="shapeSerial">7</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="-1" Name="ReviewLayout" serial="0">
+   <properties>
+    <prop idx="0" name="shapeSerial">0</prop>
+    <prop idx="1" name="shapeSerial">4</prop>
+    <prop idx="2" name="shapeSerial">1</prop>
+    <prop idx="3" name="shapeSerial">2</prop>
+    <prop idx="4" name="groupSerial">1</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">VBox</prop>
+   </properties>
+  </layout>
+ </groups>
 </panel>

@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<panel version="14">
+ <properties>
+  <prop name="Size">980 250</prop>
+  <prop name="BackColor">_3DFace</prop>
+  <prop name="DPI">96</prop>
+  <prop name="layoutType">VBox</prop>
+  <prop name="layoutSpacing">0</prop>
+ </properties>
+ <shapes>
+  <shape Name="LogTable" shapeType="TABLE" layerId="0">
+   <properties>
+    <prop name="serialId">260</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">0 0</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="TabOrder">56</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">0 0</prop>
+    <prop name="Size">980 250</prop>
+    <prop name="ShowColumnHeader">True</prop>
+    <prop name="ShowRowHeader">False</prop>
+    <prop name="SortOnClick">True</prop>
+    <prop name="RowHeight">25</prop>
+    <prop name="RowHeaderWidth">0</prop>
+    <prop name="GridType">Cross</prop>
+    <prop name="VScrollBarMode">Auto</prop>
+    <prop name="HScrollBarMode">Auto</prop>
+    <prop name="Column">
+     <prop name="Name">Msg</prop>
+     <prop name="Width">1280</prop>
+     <prop name="Visible">True</prop>
+     <prop name="Editable">False</prop>
+     <prop name="Label">
+      <prop name="en_US.utf8">Сообщения</prop>
+      <prop name="ru_RU.utf8">Сообщения</prop>
+      <prop name="de_AT.utf8">Сообщения</prop>
+     </prop>
+     <prop name="ToolTipText">
+      <prop name="en_US.utf8"></prop>
+      <prop name="ru_RU.utf8"></prop>
+      <prop name="de_AT.utf8"></prop>
+     </prop>
+    </prop>
+    <prop name="minimumSize">240 72</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Expanding"/></prop>
+   </properties>
+   <events>
+    <script name="Initialize" isEscaped="1"><![CDATA[main()
+{
+    /*Инциализация свойств таблицы*/
+    LogTable.rowHeight(25);
+    LogTable.sortOnClick(false);
+    LogTable.hScrollBarMode(&quot;Auto&quot;);// AlwaysOff, AlwaysOn, Auto
+    LogTable.vScrollBarMode(&quot;Auto&quot;);
+    LogTable.enableColumnResize(true);
+    LogTable.enableRowResize(false);
+    LogTable.font(&quot;Noto Sans,-1,13,5,50,0,0,0,0,0,Regular&quot;);
+}
+]]></script>
+   </events>
+  </shape>
+ </shapes>
+ <groups>
+  <layout parentSerial="-1" Name="PageContent" serial="0">
+   <properties>
+    <prop idx="0" name="shapeSerial">260</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">VBox</prop>
+   </properties>
+  </layout>
+ </groups>
+</panel>

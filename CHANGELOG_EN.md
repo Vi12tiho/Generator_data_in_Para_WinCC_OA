@@ -2,6 +2,18 @@
 
 [Russian version](CHANGELOG.md)
 
+## 2026-12-10 — Main window, config editor and import preview
+
+**Before** — after reading JSON, users filled the lists with a separate button. Four lists and commands for different tasks shared the screen. The config editor, import preview and import results windows had fixed sizes.
+
+**After** — import, export and maintenance have separate views. **Open JSON** immediately lists types and points. Switching views preserves the selections.
+
+- The main window retains its lavender background. Buttons use the module’s colors, with the active section in bold.
+- Drag the edges of the main window, config editor, import preview or import results to resize them. Lists, trees and tables fill the available space. Action buttons stay at the bottom of the dialogs.
+- The lower pane has two tabs. **Summary** shows descriptions, aliases and `dpNo` from JSON or point counts by type in Para. After export, **Log** opens and shows the file path.
+- After applying a mask, select DPs before opening the preview. Exporting a type with no points no longer includes every DP in the project.
+- Delete buttons show object counts. Changing the selection or leaving maintenance locks deletion again.
+
 ## 2026-12-04 — Para config editor
 
 **Before** — to change settings for several DPEs through the generator, users prepared a JSON file and imported it into Para.

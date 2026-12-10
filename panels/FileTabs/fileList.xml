@@ -7,13 +7,14 @@
   </prop>
   <prop name="Size">380 250</prop>
   <prop name="BackColor">_3DFace</prop>
-  <prop name="RefPoint">0 550</prop>
+  <prop name="RefPoint">0 0</prop>
   <prop name="InitAndTermRef">True</prop>
   <prop name="SendClick">False</prop>
   <prop name="RefFileName"></prop>
   <prop name="DPI">96</prop>
   <prop name="PDPI">95.9389175740622</prop>
-  <prop name="layoutType">None</prop>
+  <prop name="layoutType">VBox</prop>
+  <prop name="layoutSpacing">0</prop>
  </properties>
  <events>
   <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/panel.ctl&quot;
@@ -50,7 +51,7 @@ string     formatFile;
    <properties>
     <prop name="serialId">2</prop>
     <prop name="Type"></prop>
-    <prop name="RefPoint">-0.9999999999999964 0</prop>
+    <prop name="RefPoint">0 0</prop>
     <prop name="Enable">True</prop>
     <prop name="Visible">True</prop>
     <prop name="ForeColor">_WindowText</prop>
@@ -60,17 +61,19 @@ string     formatFile;
      <prop name="en_US.utf8"></prop>
      <prop name="ru_RU.utf8"></prop>
     </prop>
-    <prop name="layoutAlignment">AlignNone</prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
      <prop name="en_US.utf8">Noto Sans,-1,16,5,50,0,0,0,0,0</prop>
      <prop name="ru_RU.utf8">Noto Sans,-1,16,5,50,0,0,0,0,0</prop>
     </prop>
-    <prop name="Location">-1 0</prop>
+    <prop name="Location">0 0</prop>
     <prop name="Size">380 250</prop>
     <prop name="Listitems"/>
     <prop name="SelectionMode">SingleSelection</prop>
     <prop name="alternatingRowColors">False</prop>
+    <prop name="minimumSize">100 80</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Expanding"/></prop>
    </properties>
    <events>
     <script name="Initialize" isEscaped="1"><![CDATA[main()
@@ -86,4 +89,13 @@ string     formatFile;
    </events>
   </shape>
  </shapes>
+ <groups>
+  <layout parentSerial="-1" Name="Files" serial="0">
+   <properties>
+    <prop idx="0" name="shapeSerial">2</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">VBox</prop>
+   </properties>
+  </layout>
+ </groups>
 </panel>

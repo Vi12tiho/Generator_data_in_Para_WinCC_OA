@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<panel version="14">
+ <properties>
+  <prop name="Size">980 250</prop>
+  <prop name="BackColor">_3DFace</prop>
+  <prop name="DPI">96</prop>
+  <prop name="layoutType">VBox</prop>
+  <prop name="layoutSpacing">0</prop>
+ </properties>
+ <shapes>
+  <shape Name="FileSummary" shapeType="TABLE" layerId="0">
+   <properties>
+    <prop name="serialId">322</prop>
+    <prop name="Location">0 0</prop>
+    <prop name="Size">980 250</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ShowColumnHeader">True</prop>
+    <prop name="ShowRowHeader">False</prop>
+    <prop name="SortOnClick">False</prop>
+    <prop name="RowHeight">26</prop>
+    <prop name="GridType">Cross</prop>
+    <prop name="VScrollBarMode">Auto</prop>
+    <prop name="HScrollBarMode">Auto</prop>
+    <prop name="Column"><prop name="Name">dp</prop><prop name="Width">225</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Точка · DP</prop><prop name="en_US.utf8">Точка · DP</prop><prop name="de_AT.utf8">Точка · DP</prop></prop></prop>
+    <prop name="Column"><prop name="Name">dpt</prop><prop name="Width">180</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Тип · DPT</prop><prop name="en_US.utf8">Тип · DPT</prop><prop name="de_AT.utf8">Тип · DPT</prop></prop></prop>
+    <prop name="Column"><prop name="Name">descr</prop><prop name="Width">285</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Описание</prop><prop name="en_US.utf8">Описание</prop><prop name="de_AT.utf8">Описание</prop></prop></prop>
+    <prop name="Column"><prop name="Name">alias</prop><prop name="Width">182</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Псевдоним</prop><prop name="en_US.utf8">Псевдоним</prop><prop name="de_AT.utf8">Псевдоним</prop></prop></prop>
+    <prop name="Column"><prop name="Name">number</prop><prop name="Width">82</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">dpNo</prop><prop name="en_US.utf8">dpNo</prop><prop name="de_AT.utf8">dpNo</prop></prop></prop>
+    <prop name="minimumSize">240 72</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Expanding"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ParaSummary" shapeType="TABLE" layerId="0">
+   <properties>
+    <prop name="serialId">323</prop>
+    <prop name="Location">0 0</prop>
+    <prop name="Size">980 250</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ShowColumnHeader">True</prop>
+    <prop name="ShowRowHeader">False</prop>
+    <prop name="SortOnClick">False</prop>
+    <prop name="RowHeight">26</prop>
+    <prop name="GridType">Cross</prop>
+    <prop name="VScrollBarMode">Auto</prop>
+    <prop name="HScrollBarMode">Auto</prop>
+    <prop name="Column"><prop name="Name">dpt</prop><prop name="Width">475</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Тип · DPT</prop><prop name="en_US.utf8">Тип · DPT</prop><prop name="de_AT.utf8">Тип · DPT</prop></prop></prop>
+    <prop name="Column"><prop name="Name">total</prop><prop name="Width">228</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Всего DP в типе</prop><prop name="en_US.utf8">Всего DP в типе</prop><prop name="de_AT.utf8">Всего DP в типе</prop></prop></prop>
+    <prop name="Column"><prop name="Name">picked</prop><prop name="Width">252</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">DP в области выбора</prop><prop name="en_US.utf8">DP в области выбора</prop><prop name="de_AT.utf8">DP в области выбора</prop></prop></prop>
+    <prop name="minimumSize">240 72</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Expanding"/></prop>
+   </properties>
+  </shape>
+ </shapes>
+ <groups>
+  <layout parentSerial="-1" Name="PageContent" serial="0">
+   <properties>
+    <prop idx="0" name="shapeSerial">322</prop>
+    <prop idx="1" name="shapeSerial">323</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">VBox</prop>
+   </properties>
+  </layout>
+ </groups>
+</panel>
