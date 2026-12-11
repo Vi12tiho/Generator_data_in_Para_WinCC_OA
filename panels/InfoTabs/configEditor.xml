@@ -16,7 +16,8 @@ dyn_string uiAvailableTypes, uiFields, uiRows, uiCatalogKeys;
 dyn_mapping uiPlan;
 int uiCatalogRows, uiColumnCount;
 bool uiBusy;
-string uiMode = &quot;edit&quot;, uiReadScope, uiCatalogNotice;
+string uiMode = &quot;edit&quot;, uiReadScope, uiCatalogNotice, uiSystem;
+int uiSystemId;
 
 dyn_string uiSelectedTypes() {
     dyn_string types;
@@ -59,7 +60,16 @@ void uiShow(string page) {
 }
 
 void uiInit() {
-    uiAvailableTypes = ceTypes();
+    uiSystem = isDollarDefined(&quot;$genSystem&quot;) ? getDollarValue(&quot;$genSystem&quot;) : getSystemName();
+    uiSystemId = isDollarDefined(&quot;$genSystemId&quot;) ? (int)getDollarValue(&quot;$genSystemId&quot;) : getSystemId(uiSystem);
+    if (!genSystemReady(uiSystem,uiSystemId)) {
+        EditorStatus.text = genOffline(uiSystem);
+        EditorRead.enabled(false);
+        EditorPickDpt.enabled(false);
+        EditorPickFields.enabled(false);
+        return;
+    }
+    uiAvailableTypes = ceTypes(uiSystem);
     EditorDptTree.addColumn(genText(&quot;Data point types&quot;, &quot;Типы точек&quot;));
     EditorDptTree.rootIsDecorated = false;
     for (int i = 1; i &lt;= dynlen(uiAvailableTypes); i++) {
@@ -111,6 +121,23 @@ void uiCheckVisible(bool check) {
     }
 }
 
+// Подсказки одинаковы в дереве атрибутов, таблице и предпросмотре.
+string uiFieldTip(string field) {
+    if (!ceArchiveField(field)) return field;
+    string attr = ceAttribute(field), help;
+    if (attr == &quot;_class&quot;)
+        help = genText(&quot;Enter a value archive group on the selected system, without a system prefix.&quot;,
+                       &quot;Укажите группу архива значений выбранной системы без префикса системы.&quot;);
+    else if (attr == &quot;_std_time&quot;)
+        help = genText(&quot;Interval in seconds, e.g. 9.25.&quot;, &quot;Интервал в секундах, например 9,25.&quot;);
+    else if (attr == &quot;_std_tol&quot;)
+        help = genText(&quot;Non-negative tolerance. Its meaning depends on the smoothing type.&quot;,
+                       &quot;Неотрицательный допуск. Его смысл зависит от типа сглаживания.&quot;);
+    else help = genText(&quot;0 value, 1 time, 2 value AND time, 3 value OR time\n4 old/new, 5 old/new AND time, 6 old/new OR time\n7 relative, 8 relative AND time, 9 relative OR time&quot;,
+                        &quot;0 по значению, 1 по времени, 2 значение И время, 3 значение ИЛИ время\n4 сравнение, 5 сравнение И время, 6 сравнение ИЛИ время\n7 относительное, 8 относительное И время, 9 относительное ИЛИ время&quot;);
+    return field + &quot;\n&quot; + help;
+}
+
 string uiShortTitle(string field) {
     if (field == &quot;_original.._value&quot;) return &quot;Original value&quot;;
     int n = ceDetail(field);
@@ -146,7 +173,7 @@ void uiColumns() {
         if ((int)titleCounts[title] &gt; 1) title += &quot; · &quot; + ceConfig(field);
         uiFieldTitles[field] = title;
         EditorGrid.columnHeader(i+1,title);
-        EditorGrid.columnHeaderToolTip(i+1,ceFieldLabel(field) + &quot;\n&quot; + field);
+        EditorGrid.columnHeaderToolTip(i+1,ceFieldLabel(field) + &quot;\n&quot; + uiFieldTip(field));
     }
 }
 
@@ -155,7 +182,7 @@ void uiPaint(int row,string field,string value,bool changed) {
     EditorGrid.cellValueRC(row,col,value);
     EditorGrid.cellBackColRC(row,col,changed ? &quot;{255,235,184}&quot; : &quot;_Window&quot;);
     EditorGrid.cellForeColRC(row,col,changed ? &quot;{86,54,4}&quot; : &quot;_WindowText&quot;);
-    EditorGrid.cellToolTipRC(row,col,field + &quot;\n&quot; + (value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : value));
+    EditorGrid.cellToolTipRC(row,col,uiFieldTip(field) + &quot;\n&quot; + (value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : value));
 }
 
 void uiFillCell(int row,string field,mapping cell) {
@@ -166,7 +193,7 @@ void uiFillCell(int row,string field,mapping cell) {
     if (!present &amp;&amp; mappingHasKey(cell,&quot;unavailable&quot;) &amp;&amp; (bool)cell[&quot;unavailable&quot;])
         display = mappingHasKey(cell,&quot;offline&quot;) &amp;&amp; (bool)cell[&quot;offline&quot;] ? genText(&quot;Offline&quot;, &quot;Нет связи&quot;) : genText(&quot;Unavailable&quot;, &quot;Недоступно&quot;);
     if (present &amp;&amp; reason != &quot;&quot; &amp;&amp; value == &quot;&quot;) display = genText(&quot;Read-only&quot;, &quot;Только чтение&quot;);
-    string hint = field + &quot;\n&quot; + (present &amp;&amp; value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : display);
+    string hint = uiFieldTip(field) + &quot;\n&quot; + (present &amp;&amp; value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : display);
     if (reason != &quot;&quot;) hint += &quot;\n&quot; + reason;
     EditorGrid.cellValueRC(row,col,display);
     EditorGrid.cellEditableRC(row,col,present &amp;&amp; reason == &quot;&quot;);
@@ -298,7 +325,7 @@ void uiFillFields() {
         EditorFieldTree.setText(field,1,(string)info[&quot;count&quot;] + &quot; / &quot; + (string)uiCatalogRows);
         EditorFieldTree.setText(field,2,example == &quot;&quot; ? genText(&quot;(empty)&quot;, &quot;(пусто)&quot;) : example);
         EditorFieldTree.setText(field,3,(bool)info[&quot;editable&quot;] ? genText(&quot;Editable&quot;, &quot;Редактирование&quot;) : genText(&quot;Read-only&quot;, &quot;Только чтение&quot;));
-        EditorFieldTree.setToolTip(field,0,ceFieldLabel(field) + &quot;\n&quot; + field);
+        EditorFieldTree.setToolTip(field,0,ceFieldLabel(field) + &quot;\n&quot; + uiFieldTip(field));
         EditorFieldTree.setToolTip(field,2,example == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : example);
         EditorFieldTree.setCheckable(field,true);
         if (uiFields.contains(field) || (!dynlen(uiFields) &amp;&amp; field == &quot;_original.._value&quot;)) {
@@ -316,7 +343,8 @@ void uiPickFields() {
     int rows;
     string notice;
     EditorStatus.text = genText(&quot;Reading configurations from Para…&quot;, &quot;Чтение конфигов из Para…&quot;);
-    string why = ceDiscoverWithStatus(uiSelectedTypes(),EditorMask.text,catalog,rows,notice);
+    string why = genSystemReady(uiSystem,uiSystemId) ?
+        ceDiscoverWithStatus(uiSelectedTypes(),EditorMask.text,catalog,rows,notice,uiSystem) : genOffline(uiSystem);
     if (why == &quot;&quot; &amp;&amp; !mappinglen(catalog))
         why = notice == &quot;&quot; ? genText(&quot;No fields found. Change the DPT selection or DPE pattern.&quot;, &quot;В этой выборке нет доступных полей. Измените DPT или маску DPE.&quot;) : notice;
     if (why == &quot;&quot;) {
@@ -346,7 +374,8 @@ void uiLoadFields(dyn_string fields) {
     string mask = EditorMask.text;
     mapping result;
     EditorStatus.text = genText(&quot;Reading values from Para…&quot;, &quot;Чтение значений из Para…&quot;);
-    string why = ceRead(types,mask,fields,result);
+    string why = genSystemReady(uiSystem,uiSystemId) ?
+        ceRead(types,mask,fields,result,uiSystem) : genOffline(uiSystem);
     if (why == &quot;&quot;) {
         uiSnapshot = result;
         uiFields = fields;
@@ -433,7 +462,9 @@ void uiReview() {
         }
         EditorChanges.appendLine(&quot;tag&quot;,tag,&quot;field&quot;,(string)uiFieldTitles[field],&quot;before&quot;,(string)edit[&quot;before&quot;],
                                  &quot;after&quot;,why == &quot;&quot; ? actual : desired,&quot;status&quot;,status);
-        EditorChanges.cellToolTipRC(i-1,&quot;field&quot;,ceFieldLabel(field) + &quot;\n&quot; + field);
+        EditorChanges.cellToolTipRC(i-1,&quot;field&quot;,ceFieldLabel(field) + &quot;\n&quot; + uiFieldTip(field));
+        EditorChanges.cellToolTipRC(i-1,&quot;before&quot;,(string)edit[&quot;before&quot;]);
+        EditorChanges.cellToolTipRC(i-1,&quot;after&quot;,why == &quot;&quot; ? actual : desired);
         EditorChanges.cellToolTipRC(i-1,&quot;status&quot;,statusHint);
     }
     // Доступность границ меняется вместе с активностью этого аларма.
@@ -757,10 +788,10 @@ void uiBack() {
     <prop name="VScrollBarMode">Auto</prop>
     <prop name="HScrollBarMode">Auto</prop>
     <prop name="Column"><prop name="Name">tag</prop><prop name="Width">215</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">DP / DPE</prop><prop name="en_US.utf8">DP / DPE</prop><prop name="de_AT.utf8">DP / DPE</prop></prop></prop>
-    <prop name="Column"><prop name="Name">field</prop><prop name="Width">147</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Поле</prop><prop name="en_US.utf8">Field</prop><prop name="de_AT.utf8">Field</prop></prop></prop>
+    <prop name="Column"><prop name="Name">field</prop><prop name="Width">205</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Поле</prop><prop name="en_US.utf8">Field</prop><prop name="de_AT.utf8">Field</prop></prop></prop>
     <prop name="Column"><prop name="Name">before</prop><prop name="Width">130</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Было</prop><prop name="en_US.utf8">Before</prop><prop name="de_AT.utf8">Before</prop></prop></prop>
     <prop name="Column"><prop name="Name">after</prop><prop name="Width">130</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Станет</prop><prop name="en_US.utf8">After</prop><prop name="de_AT.utf8">After</prop></prop></prop>
-    <prop name="Column"><prop name="Name">status</prop><prop name="Width">345</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Проверка</prop><prop name="en_US.utf8">Validation</prop><prop name="de_AT.utf8">Validation</prop></prop></prop>
+    <prop name="Column"><prop name="Name">status</prop><prop name="Width">287</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Проверка</prop><prop name="en_US.utf8">Validation</prop><prop name="de_AT.utf8">Validation</prop></prop></prop>
     <prop name="minimumSize">480 165</prop>
     <prop name="layoutAlignment">AlignNone</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Expanding"/></prop>

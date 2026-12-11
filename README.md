@@ -18,6 +18,18 @@ The panel follows the WinCC OA interface language. In a multilingual project, ch
 
 ![Preview of the proposed alias for NEDO_M2_FV109](pictures/import-preview-en.png)
 
+## Choosing a WinCC OA system
+
+Open the system menu next to **Config editor**. It lists the local system and systems connected through Dist, each with its system number. Import and export both start on the local system.
+
+- Under **Export from Para**, use **Read from**. Changing the source refreshes the DPT and DP lists and clears the selection. Both export buttons read from that system. Files are saved in the `data/` directory of the project running the panel.
+- Under **Import to Para**, use **Write to**. The current JSON stays open. Check the system at the root of the preview tree and the values in **Before**. If the connection drops, the panel blocks the write. Select the system again after reconnecting.
+- **Config editor** uses the system shown on the button when you open it. Its title shows the system name. **Maintenance** allows deletion only on the local system.
+
+For example, to copy `NPS1_NA1.Speed` from `ParaLab` to `ParaPeer`, export the value from `ParaLab` with **Portable export (no dpNo)** enabled. Open the file, choose **Write to · ParaPeer**, check **Values · _original** and preview the import. If the point needs to be created, also check **Data points · DP**. Its type must already exist on `ParaPeer`.
+
+Remote import can verify DPTs, create DPs and write `_original` and `_common` with the current user's permissions. Exporting or verifying a remote DPT requires at least one instance of that type. To create or change a DPT or import addresses, alarms or archives from JSON, open the panel on the destination system. You can still edit individual attributes of existing alarms, such as the active flag, in the config editor.
+
 ## Import scope and confirmation
 
 A **DPT** is a data point type (`DO`), a **DP** is a data point (`DO_M2_FV109`), and a **DPE** is one of its elements (`DO_M2_FV109.Name`).
@@ -53,6 +65,13 @@ The **Log** tab shows the output path under `data/`. A full export uses `project
 Open **Config editor…**, select one or more DPTs and enter a full DPE pattern such as `NPS1_NA*.Speed`. Click **Select fields from Para…**, check attributes in the tree, then click **Show in table**. The tree shows a sample and the number of matching elements with each field.
 
 Edit writable cells and click **Preview changes**. Confirm with **Apply**. If a value has changed in Para since the table was loaded, the editor reports a conflict and keeps the current value.
+
+### Editing alarm limits and archive settings through Dist
+
+- **Alarms.** To move the boundary between ranges 2 and 3, choose `_alert_hdl → Range 3 → Lower limit`. The editor updates the upper limit of range 2 as well. This requires continuous ranges without hysteresis, disabled alert handling and no outstanding or unacknowledged alarms. The editor never disables alert handling automatically.
+- **Archives.** Under `_archive → Group 2`, select the fields you need and click **Show in table**. Enter an existing NGA value group name on the selected system without a system prefix. Set the smoothing code (0–9), a non-negative tolerance or an interval in seconds, e.g. `9.25`. The tooltip explains the codes. The smoothing mode determines which settings apply.
+
+The editor changes only the selected fields of an existing config. If another user changes that group's settings, reload the table before writing. Remote JSON import of `_archive` and `_alert_hdl` remains unavailable.
 
 ## Delete points or types
 

@@ -4,9 +4,10 @@
 
 const dyn_string ceDriverConfigs = makeDynString("_smooth","_address","_cmd_conv","_msg_conv");
 
-// Список локальных пользовательских типов совпадает со списком основной панели.
-dyn_string ceTypes() {
-    return getDpType();
+// Окно редактора привязано к системе, из которой открыта таблица.
+dyn_string ceTypes(string prefix = getSystemName()) {
+    if (!genSystemReady(prefix)) return makeDynString();
+    return getDpType(makeDynString("*"),getSystemId(prefix));
 }
 
 dyn_string ceFieldKeys() {
@@ -50,6 +51,7 @@ string ceLeafLabel(string key) {
         "_l_incl",genText("Include lower limit", "Включая нижнюю границу"),"_u_incl",genText("Include upper limit", "Включая верхнюю границу"),"_num_ranges",genText("Range count", "Число диапазонов"),
         "_std_type",genText("Smoothing type", "Тип сглаживания"),"_std_tol",genText("Smoothing tolerance", "Допуск сглаживания"),"_std_time",genText("Smoothing time", "Время сглаживания"));
     string attr = ceAttribute(key);
+    if (ceConfig(key) == "_archive" && attr == "_std_time") return genText("Smoothing time, s", "Время сглаживания, с");
     if (attr == "_class") return ceConfig(key) == "_archive" ? genText("Archive group", "Архивная группа") : genText("Alert class", "Класс тревоги");
     return mappingHasKey(labels,attr) ? (string)labels[attr] : attr;
 }
@@ -184,6 +186,55 @@ mapping ceNativeCell(string tag, int kind, string field) {
     return cell;
 }
 
+// Изменяем только поля уже настроенной группы значений. Тип архива,
+// тип процедуры, число групп и активность в редакторе не записываются.
+const dyn_string ceArchiveAttrs = makeDynString("_class","_std_type","_std_tol","_std_time");
+
+bool ceArchiveField(string field) {
+    return ceConfig(field) == "_archive" && ceDetail(field) > 0 && ceArchiveAttrs.contains(ceAttribute(field));
+}
+
+string ceArchiveText(string field, anytype value) {
+    string attr = ceAttribute(field);
+    if (attr == "_class") return dpSubStr((string)value,DPSUB_DP);
+    if (attr != "_std_time") return ceDisplay(value);
+    // OA хранит длительность в time. Пользователь вводит секунды, без даты и часового пояса.
+    string seconds;
+    sprintf(seconds,"%.9f",(float)value);
+    seconds.replace(",",".");
+    return strrtrim(strrtrim(seconds,"0"),".");
+}
+
+// Источник сведений о группе — сама система-владелец.
+// useNGA() описывает только проект текущего процесса.
+mapping ceArchiveCell(string tag, string field, mapping &layout) {
+    string base = "_archive." + (string)ceDetail(field) + ".";
+    mapping cell = makeMapping("text","","slotType",0,"present",false,"reason",genText("Group not configured", "Группа не настроена"));
+    if (!mappingHasKey(layout,field) || !mappingHasKey(layout,base + "_class")) return cell;
+    string owner = genOwner(tag), group = layout[base + "_class"];
+    cell["present"] = true;
+    cell["text"] = ceArchiveText(field,layout[field]);
+    cell["slotType"] = layout[base + "_type"];
+    if (layout["_archive.._type"] != DPCONFIG_DB_ARCHIVEINFO || cell["slotType"] != DPATTR_ARCH_PROC_VALARCH ||
+        (owner == getSystemName() && !useNGA()) || group == "" || genOwner(group) != owner ||
+        !importReferenceExists(group,"_NGA_Group")) {
+        cell["reason"] = genText("Only existing NGA value archive groups on this system can be edited",
+                                 "Редактировать можно только существующие группы архива значений NGA этой системы");
+        return cell;
+    }
+    // Сверяем всю группу, чтобы не записать допуск в другой архив после смены ссылки или режима.
+    dyn_string state;
+    for (int i = 1; i <= dynlen(ceArchiveAttrs); i++) {
+        string key = base + ceArchiveAttrs[i];
+        state.append(ceArchiveText(key,layout[key]));
+    }
+    state.append((string)layout["_archive.._num_proc"]);
+    state.append((string)layout["_archive.._archive"]);
+    cell["archive"] = state;
+    cell["reason"] = "";
+    return cell;
+}
+
 // Для просмотра возвращаем также причину недоступности. Отсутствующий слот архива нельзя создать правкой ячейки.
 mapping ceCell(string tag, int kind, string key) {
     string field = ceNativeKey(key);
@@ -209,22 +260,10 @@ mapping ceCell(string tag, int kind, string key) {
             shown = ceScalar(kind) ? ceScalarText(kind,value) : ceDisplay(value);
             if (!ceScalar(kind)) reason = genText("Read-only", "Только для просмотра");
         }
-    } else if (ceConfig(field) == "_archive" && ceDetail(field) > 0 && ceAttribute(field) == "_class") {
-        int cfg;
-        int rc = dpGet(tag + ":_archive.._type",cfg);
-        reason = ceError(rc,getLastError());
-        if (reason == "" && cfg == DPCONFIG_NONE) reason = genText("Archiving is not configured", "Архив не настроен");
-        if (reason == "" && cfg != DPCONFIG_DB_ARCHIVEINFO) reason = genText("Unsupported archive type", "Тип архива не поддерживается");
-        if (reason == "") {
-            string group, addr = tag + ":_archive." + (string)ceDetail(field) + ".";
-            rc = dpGet(addr + "_type",slotType,addr + "_class",group);
-            reason = ceError(rc,getLastError());
-            if (reason == "" && (slotType == 0 || group == "")) reason = genText("Group not configured", "Группа не настроена");
-            if (reason == "") {
-                shown = dpSubStr(group,DPSUB_DP);
-                if (!useNGA()) reason = genText("Changing the archive group requires NGA", "Для записи группы требуется NGA");
-            }
-        }
+    } else if (ceArchiveField(field)) {
+        mapping layout;
+        reason = ceArchiveLayout(tag,layout);
+        if (reason == "") return ceArchiveCell(tag,field,layout);
     } else return ceNativeCell(tag,kind,field);
     mapping cell = makeMapping("text",shown,"reason",reason,"slotType",slotType,"present",true);
     if (field == "_common.._unit") {
@@ -235,14 +274,15 @@ mapping ceCell(string tag, int kind, string key) {
 }
 
 // Один и тот же отбор для дерева конфигов и таблицы исключает расхождения счётчиков.
-string ceScope(dyn_string dpts, string mask, mapping &loaded) {
+string ceScope(dyn_string dpts, string mask, mapping &loaded, string system = getSystemName()) {
+    if (!genSystemReady(system)) return genOffline(system);
     if (!dynlen(dpts)) return genText("Select at least one DPT", "Выберите хотя бы один DPT");
     mask = strrtrim(strltrim(mask));
-    if (mask == "" || strpos(mask,":") >= 0 || strpos(mask,"@") >= 0) return genText("Enter a local DP/DPE pattern without the system name or config", "Укажите маску локального DP/DPE без имени системы или конфига");
-    dyn_string types = ceTypes();
-    string system = getSystemName();
+    if (mask == "" || strpos(mask,":") >= 0 || strpos(mask,"@") >= 0) return genText("Enter a DP/DPE pattern without the system name or config", "Укажите маску DP/DPE без имени системы или конфига");
+    dyn_string types = ceTypes(system);
+    int sysId = getSystemId(system);
     for (int i = 1; i <= dynlen(dpts); i++) {
-        if (!types.contains(dpts[i])) return genText("Type not found in the local project: ", "Тип отсутствует в локальном проекте: ") + dpts[i];
+        if (!types.contains(dpts[i])) return genText("Type not found: ", "Тип не найден: ") + system + dpts[i];
         // dpNames("*") выбирает только корни DP. Для одиночной звёздочки нужны также вложенные DPE.
         dyn_string names = dpNames(system + (mask == "*" ? "*.**" : mask),dpts[i],false);
         dyn_errClass errors = getLastError();
@@ -255,7 +295,8 @@ string ceScope(dyn_string dpts, string mask, mapping &loaded) {
             unsigned dpId;
             int elId;
             if (!dpGetId(names[n],dpId,elId)) return genText("Element disappeared while reading: ", "Элемент исчез во время чтения: ") + tag;
-            loaded[tag] = makeMapping("dpt",dpts[i],"kind",kind,"dpId",dpId,"elId",elId);
+            loaded[tag] = makeMapping("dpt",dpts[i],"kind",kind,"dpId",dpId,"elId",elId,
+                                      "system",system,"sysId",sysId);
         }
     }
     return "";
@@ -299,7 +340,7 @@ string ceReadDriverTypes(string tag, dyn_string paths, mapping &connections, dyn
     offline = false;
     if (!mappingHasKey(connections,"numbers")) {
         dyn_int numbers;
-        int rc = dpGet(getSystemName() + "_Connections.Driver.ManNums",numbers);
+        int rc = dpGet(genOwner(tag) + "_Connections.Driver.ManNums",numbers);
         connections["error"] = ceError(rc,getLastError());
         connections["numbers"] = numbers;
     }
@@ -397,7 +438,9 @@ string ceLayout(string tag, dyn_string wanted, mapping &layout, mapping &connect
         dyn_dyn_anytype types;
         string local = dpSubStr(tag,DPSUB_DP_EL);
         local.replace("'","''");
-        int rc = dpQuery("SELECT " + strjoin(columns,",") + " FROM '" + local + "'",types);
+        string owner = genOwner(tag);
+        string remote = owner == getSystemName() ? "" : " REMOTE '" + owner + "'";
+        int rc = dpQuery("SELECT " + strjoin(columns,",") + " FROM '" + local + "'" + remote,types);
         string reason = ceError(rc,getLastError());
         if (reason != "") return reason;
         if (dynlen(types) != 2 || dynlen(types[2]) != dynlen(configs) + 1)
@@ -456,11 +499,14 @@ string ceLayout(string tag, dyn_string wanted, mapping &layout, mapping &connect
     return "";
 }
 
-bool ceCanEdit(string field, string tag, int kind, anytype value) {
+bool ceCanEdit(string field, string tag, int kind, mapping &layout) {
     if (field == "_original.._value") return ceScalar(kind);
     if (field == "_common.._unit") return getActiveLang() >= 0;
     if (field == "_alert_hdl.._active") return true;
-    if (ceConfig(field) == "_archive" && ceAttribute(field) == "_class") return (string)value != "" && useNGA();
+    if (ceArchiveField(field)) {
+        mapping cell = ceArchiveCell(tag,field,layout);
+        return cell["reason"] == "";
+    }
     if (ceConfig(field) == "_alert_hdl" && ceAttribute(field) == "_l_limit" && ceDetail(field) > 1) {
         mapping cell;
         return ceReadBoundary(tag,kind,ceDetail(field),cell) == "";
@@ -468,15 +514,15 @@ bool ceCanEdit(string field, string tag, int kind, anytype value) {
     return false;
 }
 
-string ceDiscoverWithStatus(dyn_string dpts, string mask, mapping &catalog, int &rows, string &notice) {
+string ceDiscoverWithStatus(dyn_string dpts, string mask, mapping &catalog, int &rows, string &notice, string prefix = getSystemName()) {
     mapping scope, found, connections;
     int incomplete = 0;
     string firstIssue;
     notice = "";
-    string reason = ceScope(dpts,mask,scope);
+    string reason = ceScope(dpts,mask,scope,prefix);
     if (reason != "") return reason;
     for (int i = 1; i <= mappinglen(scope); i++) {
-        string tag = getSystemName() + (string)mappingGetKey(scope,i);
+        string tag = prefix + (string)mappingGetKey(scope,i);
         mapping row = mappingGetValue(scope,i), layout, unavailable;
         reason = ceLayout(tag,makeDynString(),layout,connections,unavailable);
         if (reason != "") return reason;
@@ -491,10 +537,10 @@ string ceDiscoverWithStatus(dyn_string dpts, string mask, mapping &catalog, int 
             string field = mappingGetKey(layout,j);
             if (!mappingHasKey(found,field)) {
                 found[field] = makeMapping("config",ceConfig(field),"group",ceGroup(field),"label",ceLeafLabel(field),
-                    "count",0,"sample",ceDisplay(layout[field]),"editable",false);
+                    "count",0,"sample",ceArchiveField(field) ? ceArchiveText(field,layout[field]) : ceDisplay(layout[field]),"editable",false);
             }
             found[field]["count"] = (int)found[field]["count"] + 1;
-            if (!found[field]["editable"] && ceCanEdit(field,tag,row["kind"],layout[field])) found[field]["editable"] = true;
+            if (!found[field]["editable"] && ceCanEdit(field,tag,row["kind"],layout)) found[field]["editable"] = true;
         }
     }
     catalog = found;
@@ -510,7 +556,7 @@ string ceDiscover(dyn_string dpts, string mask, mapping &catalog, int &rows) {
 }
 
 // Пустое прочитанное значение и поле, которого нет у этого DPE, различаются в снимке.
-string ceRead(dyn_string dpts, string mask, dyn_string fields, mapping &snapshot) {
+string ceRead(dyn_string dpts, string mask, dyn_string fields, mapping &snapshot, string prefix = getSystemName()) {
     if (!dynlen(fields)) return genText("Select fields for the table", "Выберите поля таблицы");
     dyn_string wanted;
     for (int j = 1; j <= dynlen(fields); j++) {
@@ -520,10 +566,10 @@ string ceRead(dyn_string dpts, string mask, dyn_string fields, mapping &snapshot
         if (!wanted.contains(cfg)) wanted.append(cfg);
     }
     mapping loaded, connections;
-    string reason = ceScope(dpts,mask,loaded);
+    string reason = ceScope(dpts,mask,loaded,prefix);
     if (reason != "") return reason;
     for (int i = 1; i <= mappinglen(loaded); i++) {
-        string local = mappingGetKey(loaded,i), tag = getSystemName() + local;
+        string local = mappingGetKey(loaded,i), tag = prefix + local;
         int kind = loaded[local]["kind"];
         mapping layout, cells, unavailable;
         reason = ceLayout(tag,wanted,layout,connections,unavailable);
@@ -535,6 +581,7 @@ string ceRead(dyn_string dpts, string mask, dyn_string fields, mapping &snapshot
                 // Для драйверных свойств значение уже прочитано у их владельца.
                 if (ceDriverConfigs.contains(cfg))
                     cells[key] = makeMapping("text",ceDisplay(layout[field]),"reason",genText("Read-only", "Только для просмотра"),"slotType",0,"present",true);
+                else if (ceArchiveField(field)) cells[key] = ceArchiveCell(tag,field,layout);
                 else cells[key] = ceCell(tag,kind,field);
             } else if (mappingHasKey(unavailable,field) || mappingHasKey(unavailable,cfg)) {
                 cells[key] = mappingHasKey(unavailable,field) ? unavailable[field] : unavailable[cfg];
@@ -597,6 +644,39 @@ string ceParse(int kind, string proposed, anytype &value) {
     return "";
 }
 
+// Имя группы разрешаем на стороне выбранной системы. Ссылку на группу
+// тревог, префикс иной системы и имя отдельного DPE здесь не принимаем.
+string ceParseArchive(string prefix, string field, string proposed, anytype &value, string &expected) {
+    string attr = ceAttribute(field), input = strrtrim(strltrim(proposed));
+    if (attr == "_class") {
+        if (!genRelativeName(input) || strpos(input,".") >= 0 || !importReferenceExists(prefix + input,"_NGA_Group"))
+            return genText("Enter an existing NGA group name without a system prefix", "Укажите имя существующей группы NGA без префикса системы");
+        bool isAlert;
+        int rc = dpGet(prefix + input + ".isAlert",isAlert);
+        string why = ceError(rc,getLastError());
+        if (why != "") return why;
+        if (isAlert) return genText("Select a value archive group", "Выберите группу архива значений");
+        value = prefix + input;
+    } else if (attr == "_std_type") {
+        if (regexpIndex("^[0-9]$",input) != 0)
+            return genText("Enter a smoothing code from 0 to 9", "Введите код сглаживания от 0 до 9");
+        value = (int)input;
+    } else {
+        string why = ceParse(DPEL_FLOAT,input,value);
+        if (why != "") return why;
+        if ((float)value < 0) return genText("Enter a non-negative number", "Укажите неотрицательное число");
+        if (attr == "_std_time") {
+            float seconds = value;
+            time interval = (time)seconds;
+            if ((float)interval != seconds)
+                return genText("Cannot represent this interval in seconds", "Не удалось точно представить интервал в секундах");
+            value = interval;
+        }
+    }
+    expected = ceArchiveText(field,value);
+    return "";
+}
+
 // Предпросмотр и применение проверяют одни и те же имя, тип, старое значение и новую величину.
 // При перемещении общей границы оба конца записываются одним запросом к Event Manager.
 string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool apply, string &actual) {
@@ -607,7 +687,10 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
     if (!mappingHasKey(cells,key)) return genText("Field was not read", "Поле не было прочитано");
     mapping old = cells[key];
     if (old["reason"] != "") return old["reason"];
-    string address = getSystemName() + tag;
+    // Даже при совпадении номеров DP и DPE в двух системах запись привязана к исходному снимку.
+    string prefix = row["system"];
+    if (!genSystemReady(prefix,row["sysId"])) return genOffline(prefix);
+    string address = prefix + tag;
     unsigned dpId;
     int elId, kind = row["kind"];
     if (!dpGetId(address,dpId,elId) || dpId != row["dpId"] || elId != row["elId"] ||
@@ -616,6 +699,7 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
 
     anytype value;
     string expected, target;
+    bool archive = ceArchiveField(field);
     bool bound = mappingHasKey(old,"coupled"), active = field == "_alert_hdl.._active";
     if (field == "_original.._value" || bound || active) {
         int valueKind = active ? DPEL_BOOL : kind;
@@ -623,12 +707,9 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
         if (reason != "") return reason;
         expected = ceScalarText(valueKind,value);
         target = address + ":" + field;
-    } else if (ceConfig(field) == "_archive" && ceDetail(field) > 0 && ceAttribute(field) == "_class") {
-        string group = strrtrim(strltrim(proposed));
-        if (group == "" || strpos(group,":") >= 0 || !importReferenceExists(getSystemName() + group,"_NGA_Group"))
-            return genText("Enter the name of an existing local NGA group", "Укажите имя существующей локальной группы NGA");
-        expected = dpSubStr(getSystemName() + group,DPSUB_DP);
-        value = expected;
+    } else if (archive) {
+        string why = ceParseArchive(prefix,field,proposed,value,expected);
+        if (why != "") return why;
         target = address + ":" + field;
     } else if (field == "_common.._unit") expected = proposed;
     else return genText("Read-only", "Только для просмотра");
@@ -638,6 +719,8 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
     if (current["reason"] != "") return current["reason"];
     if (field == "_common.._unit" && current["language"] != old["language"])
         return genText("The interface language changed. Reload the table", "Язык интерфейса изменился. Прочитайте выборку заново");
+    if (archive && (!mappingHasKey(old,"archive") || current["archive"] != old["archive"]))
+        return genText("Archive settings changed. Reload the table", "Настройки архива изменились. Прочитайте таблицу заново");
     if (current["slotType"] != old["slotType"] || current["text"] != old["text"])
         return genText("The value in Para has changed. Reload the table", "После чтения значение в Para изменилось. Прочитайте выборку заново");
     if (bound) {
@@ -677,6 +760,20 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
     actual = observed["text"];
     if (observed["reason"] != "") return genText("Could not verify the write: ", "Не удалось подтвердить запись: ") + (string)observed["reason"];
     if (actual != expected) return genText("The value read back differs from the proposed value", "Прочитанное после записи значение отличается от предложенного");
+    if (archive) {
+        // Подтверждаем, что изменилась ровно одна настройка. Остальные правки
+        // той же группы теперь должны сравниваться с подтверждённым состоянием.
+        dyn_string state = old["archive"];
+        for (int i = 1; i <= dynlen(ceArchiveAttrs); i++)
+            if (ceArchiveAttrs[i] == ceAttribute(field)) state[i] = expected;
+        if (observed["archive"] != state)
+            return genText("Other archive settings changed. Reload the table", "Изменились другие параметры архива. Прочитайте таблицу заново");
+        for (int i = 1; i <= mappinglen(cells); i++) {
+            string name = mappingGetKey(cells,i), other = ceNativeKey(name);
+            if (mappingHasKey(cells[name],"archive") && ceDetail(other) == ceDetail(field))
+                snapshot[tag]["cells"][name]["archive"] = state;
+        }
+    }
     snapshot[tag]["cells"][key] = observed;
     if (bound && mappingHasKey(cells,(string)current["coupled"])) {
         string paired = current["coupled"];

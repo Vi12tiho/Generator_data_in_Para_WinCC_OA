@@ -34,8 +34,9 @@
 /***********************************************************/
 
 // В CTRL 3.18 список типов доступен и без библиотек графической панели.
-bool importTypeExists(string name) {
-    dyn_string matches = dpTypes(name);
+bool importTypeExists(string name, int sysId = getSystemId()) {
+    if (sysId < 1 || !genRelativeName(name)) return false;
+    dyn_string matches = dpTypes(name,sysId);
     return matches.contains(name);
 }
 
@@ -46,6 +47,7 @@ bool importTypeArray(int t) {
 }
 
 string readImportType(string name, mapping definition, dyn_dyn_string &elements, dyn_dyn_int &types, dyn_string &refs) {
+    if (!genRelativeName(name)) return genText("Expected an unqualified DPT name", "Укажите имя DPT без системы");
     if (!mappingHasKey(definition, DPT_ELEMENTS) || !mappingHasKey(definition, DPT_TYPES))
         return genText("Missing elements or types array", "Отсутствует массив elements или types");
     anytype names = definition[DPT_ELEMENTS], codes = definition[DPT_TYPES];
@@ -63,6 +65,7 @@ string readImportType(string name, mapping definition, dyn_dyn_string &elements,
         if (!dynlen(erow) || !dynlen(trow)) return genText("Empty tree row ", "Пустая строка дерева ") + (string)i;
         for (int j = 1; j <= dynlen(erow); j++) {
             if (getType(erow[j]) != STRING_VAR) return genText("Invalid name in row ", "Некорректное имя в строке ") + (string)i;
+            if (strpos((string)erow[j],":") >= 0) return genText("A DPT path cannot specify a system", "Путь DPT не должен содержать имя системы");
             elements[i][j] = erow[j];
         }
         for (int j = 1; j <= dynlen(trow); j++) {
@@ -89,7 +92,8 @@ string readImportType(string name, mapping definition, dyn_dyn_string &elements,
 }
 
 // Сохраняем и успешный результат, и причину отказа. Наличие старого DPT не подтверждает успешную замену.
-string importPointType(string name, mapping &definitions, mapping &selected, mapping &results, mapping &visiting) {
+string importPointType(string name, mapping &definitions, mapping &selected, mapping &results, mapping &visiting,
+                       string prefix = getSystemName()) {
     if (mappingHasKey(results, name)) return results[name];
     if (mappingHasKey(visiting, name)) return genText("Circular DPT reference to ", "Циклическая ссылка на DPT ") + name;
     visiting.insert(name, true);
@@ -103,12 +107,15 @@ string importPointType(string name, mapping &definitions, mapping &selected, map
         reason = readImportType(name, definitions[name], elements, types, refs);
     for (int i = 1; reason == "" && i <= dynlen(refs); i++) {
         string ref = refs[i];
-        if (mappingHasKey(results, ref) || mappingHasKey(selected, ref) || !importTypeExists(ref)) {
-            string failure = importPointType(ref, definitions, selected, results, visiting);
+        if (mappingHasKey(results, ref) || mappingHasKey(selected, ref) || !importTypeExists(ref,getSystemId(prefix))) {
+            string failure = importPointType(ref, definitions, selected, results, visiting, prefix);
             if (failure != "") reason = genText("Reference to ", "Ссылка на ") + ref + ": " + failure;
         }
     }
-    if (reason == "") {
+    // Удалённый тип только сверяем. dpTypeCreate и dpTypeChange всегда работают в локальной базе.
+    if (reason == "" && prefix != getSystemName()) {
+        reason = genRemoteTypeCheck(prefix,name,elements,types);
+    } else if (reason == "") {
         int rc = 0;
         string operation;
         if (importTypeExists(name)) {
@@ -140,16 +147,19 @@ string importPointType(string name, mapping &definitions, mapping &selected, map
 
 // Возвращает причину отказа отдельно для каждой DP. Обновлять можно только точку ожидаемого типа.
 string importPoint(string name, mapping values, bool create, mapping &typeResults, int systemNumber, bool preview = false) {
-    if (name == "" || strpos(name, ".") >= 0) return genText("Expected a root DP name", "Ожидалось имя корневой DP");
+    string prefix = getSystemName(systemNumber);
+    if (systemNumber < 1 || prefix == "") return genOffline(prefix);
+    string address = prefix + name;
+    if (!genRelativeName(name) || strpos(name, ".") >= 0) return genText("Expected a root DP name", "Ожидалось имя корневой DP");
     if (!mappingHasKey(values, DP_DPTYPE) || getType(values[DP_DPTYPE]) != STRING_VAR || values[DP_DPTYPE] == "")
         return genText("Missing dpType", "Не указан dpType");
     string typeName = values[DP_DPTYPE];
     if (mappingHasKey(typeResults, typeName) && typeResults[typeName] != "")
         return "DPT " + typeName + ": " + (string)typeResults[typeName];
-    if (!importTypeExists(typeName) && !(preview && mappingHasKey(typeResults, typeName)))
+    if (!importTypeExists(typeName,systemNumber) && !(preview && mappingHasKey(typeResults, typeName)))
         return "DPT " + typeName + genText(" is missing from the project", " отсутствует в проекте");
-    if (dpExists(name)) {
-        string actual = dpTypeName(name);
+    if (dpExists(address)) {
+        string actual = dpTypeName(address);
         if (actual != typeName) return genText("Expected DPT ", "Ожидался DPT ") + typeName + genText(", in the project ", ", в проекте ") + actual;
         return "";
     }
@@ -164,7 +174,7 @@ string importPoint(string name, mapping values, bool create, mapping &typeResult
     else
         rc = dpCreate(name, typeName, systemNumber);
     dyn_errClass errors = getLastError();
-    if (rc != 0 || dynlen(errors) > 0 || !dpExists(name))
+    if (rc != 0 || dynlen(errors) > 0 || !dpExists(address) || dpTypeName(address) != typeName)
         return "dpCreate " + typeName + " rc=" + (string)rc + " " + getErrorText(errors);
     return "";
 }
@@ -291,11 +301,11 @@ void deleteDpType(dyn_string dptPattern = makeDynString("*"), int systemID = get
  * \param[in]       dps: mapping of Dps with attributes for dp
  * \param[in]       _sysnum: When creating a data point on a remote system in a distributed system, this parameter must contain the system number.
  */
-void createDp(mapping dps = makeMapping(), int _sysnum = 1) {
+void createDp(mapping dps = makeMapping(), int _sysnum = getSystemId()) {
     mapping typeResults;
     for (int i = 1; i <= mappinglen(dps); i++) {
         string name = mappingGetKey(dps, i);
-        string reason = importPoint(name, dps[name], true, typeResults, _sysnum == 1 ? getSystemId() : _sysnum);
+        string reason = importPoint(name, dps[name], true, typeResults, _sysnum);
         if (reason != "")
             messagelist.addMessage(Message((string)getCurrentTime() + "|DP|" + name + "|" + reason, MessageType::error));
     }

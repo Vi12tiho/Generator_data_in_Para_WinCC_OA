@@ -26,7 +26,6 @@
 #uses &quot;generator/uploaddata.ctl&quot;
 #uses &quot;generator/panel.ctl&quot;
 #uses &quot;generator/progressbar.ctl&quot;
-#uses &quot;generator/conversion.ctl&quot;
 #uses &quot;generator/paraconfigelement.ctl&quot;
 #uses &quot;generator/styles.ctl&quot;
 #uses &quot;classes/Json.ctl&quot;
@@ -194,7 +193,7 @@ void createMappingDataPointTypeDataPointsPara() {
 
     for (uint i = 1; i &lt;= dynlen(dpara.dsdpt); i++) {
 
-        dps = dpNames(&quot;*&quot;, dpara.dsdpt[i], ignoreCase);
+        dps = dpNames(readSystem + &quot;*&quot;, dpara.dsdpt[i], ignoreCase);
 
         if (dps.count() != 0) {
 
@@ -206,6 +205,7 @@ void createMappingDataPointTypeDataPointsPara() {
         }
 
         cpara.mdptdp[dpara.dsdpt[i]] = dps;
+        dynAppend(dpara.dsdp,dps);
     }
 
     cpara.mdpdpt = m;
@@ -274,6 +274,67 @@ const int MODE_IMPORT = 0, MODE_EXPORT = 1, MODE_SERVICE = 2;
 int mainPage;
 bool showLog, updatingLists, mainReady, reviewOpen;
 string sourceName, appliedMask;
+
+// У загрузки и выгрузки разные системы. Смена назначения не сбрасывает уже открытый JSON.
+string readSystem, writeSystem;
+int readSystemId, writeSystemId;
+
+string currentSystemPrefix() {
+    return mainPage == MODE_IMPORT ? writeSystem : readSystem;
+}
+
+string systemLabel(string prefix) {
+    return substr(prefix,0,strlen(prefix)-1);
+}
+
+bool requireSystem(string prefix, int sysId) {
+    if (genSystemReady(prefix,sysId)) return true;
+    addLogEntry(genOffline(prefix));
+    showMainDetail(true);
+    return false;
+}
+
+void updateSystemButton() {
+    string prefix = currentSystemPrefix();
+    string caption = mainPage == MODE_IMPORT ? genText(&quot;Write to&quot;, &quot;Запись в&quot;) :
+                     (mainPage == MODE_EXPORT ? genText(&quot;Read from&quot;, &quot;Чтение из&quot;) : genText(&quot;System&quot;, &quot;Система&quot;));
+    SystemBtn.text(caption + &quot; · &quot; + systemLabel(prefix) + &quot;  ▾&quot;);
+    SystemBtn.toolTipText(caption + &quot; &quot; + systemLabel(prefix) + &quot; (#&quot; + (string)getSystemId(prefix) + &quot;)&quot;);
+    SystemBtn.enabled(!reviewOpen &amp;&amp; !updatingLists);
+}
+
+// Повторный выбор текущего источника перечитывает список после восстановления связи.
+void selectGeneratorSystem(string prefix, int sysId) {
+    if (reviewOpen || updatingLists || !requireSystem(prefix,sysId)) return;
+    ActivateDelBtns.checked = false;
+    if (mainPage == MODE_IMPORT) {
+        writeSystem = prefix;
+        writeSystemId = sysId;
+    } else {
+        readSystem = prefix;
+        readSystemId = sysId;
+        refreshParaLists();
+    }
+    showMainPage(mainPage);
+}
+
+void chooseGeneratorSystem() {
+    if (!mainReady || reviewOpen || updatingLists) return;
+    dyn_string systems = genSystems(), menu;
+    dyn_int ids;
+    for (int i = 1; i &lt;= dynlen(systems); i++) {
+        string prefix = systems[i];
+        ids.append(getSystemId(prefix));
+        string label = systemLabel(prefix) + &quot;  (#&quot; + (string)ids[i] + &quot;)&quot;;
+        if (prefix == getSystemName()) label += genText(&quot; · local&quot;, &quot; · местная&quot;);
+        if (prefix == currentSystemPrefix()) label = &quot;✓  &quot; + label;
+        menu.append(&quot;PUSH_BUTTON,&quot; + label + &quot;,&quot; + (string)i + &quot;,1&quot;);
+    }
+    int answer;
+    popupMenu(menu,answer);
+    if (answer &gt; 0 &amp;&amp; answer &lt;= dynlen(systems)) selectGeneratorSystem(systems[answer],ids[answer]);
+}
+
 
 // В списке показываем путь от корня проекта. Для чтения сохраняем исходный системный путь.
 mapping jsonPaths;
@@ -391,8 +452,8 @@ void updateMainSummary() {
         int dpCount = picked ? picked : dynlen(DpParaSelList.items());
         DelDpBtn.text((picked ? genText(&quot;Delete selected DPs&quot;, &quot;Удалить выбранные DP&quot;) : genText(&quot;Delete all listed DPs&quot;, &quot;Удалить все DP из списка&quot;)) + &quot; (&quot; + (string)dpCount + &quot;)&quot;);
         DelDptBtn.text((allTypes ? genText(&quot;Delete all listed DPTs&quot;, &quot;Удалить все DPT из списка&quot;) : genText(&quot;Delete selected DPTs&quot;, &quot;Удалить выбранные DPT&quot;)) + &quot; (&quot; + (string)dynlen(types) + &quot;)&quot;);
-        DelDpBtn.enabled(ActivateDelBtns.checked &amp;&amp; dpCount &gt; 0);
-        DelDptBtn.enabled(ActivateDelBtns.checked &amp;&amp; dynlen(types) &gt; 0);
+        DelDpBtn.enabled(readSystem == getSystemName() &amp;&amp; ActivateDelBtns.checked &amp;&amp; dpCount &gt; 0);
+        DelDptBtn.enabled(readSystem == getSystemName() &amp;&amp; ActivateDelBtns.checked &amp;&amp; dynlen(types) &gt; 0);
     }
 }
 
@@ -424,15 +485,16 @@ void rebuildPointList(bool fromFile) {
 
 void refreshParaLists() {
     updatingLists = true;
-    dpara.dsdp = getDp();
-    dpara.dsdpt = getDpType();
-    dynSort(dpara.dsdp);
+    ActivateDelBtns.checked = false;
+    dpara.dsdp = makeDynString();
+    dpara.dsdpt = genSystemReady(readSystem,readSystemId) ? getDpType(makeDynString(&quot;*&quot;),readSystemId) : makeDynString();
     dynSort(dpara.dsdpt);
     dpara.dsseldpt = makeDynString();
     dpara.dsseldp = makeDynString();
     dpara.filteredDp = makeDynString();
     cpara.mdptdp = makeMapping();
     createMappingDataPointTypeDataPointsPara();
+    dynSort(dpara.dsdp);
     clearSelList(SELECTION_LIST_PARA_DPT);
     clearSelList(SELECTION_LIST_PARA_DP);
     fillSelList(SELECTION_LIST_PARA_DPT,dpara.dsdpt);
@@ -458,6 +520,7 @@ void showMainDetail(bool logView) {
 void showMainPage(int page) {
     mainPage = page;
     bool fromFile = page == MODE_IMPORT, exporting = page == MODE_EXPORT, service = page == MODE_SERVICE;
+    updateSystemButton();
     markSection(&quot;ImportPageBtn&quot;,fromFile);
     markSection(&quot;ExportPageBtn&quot;,exporting);
     markSection(&quot;ServicePageBtn&quot;,service);
@@ -494,6 +557,7 @@ void showMainPage(int page) {
     // После выхода из обслуживания удаление снова заблокировано.
     ActivateDelBtns.checked = false;
     ActivateDelBtns.visible(service);
+    ActivateDelBtns.enabled(service &amp;&amp; readSystem == getSystemName());
     DelDpBtn.visible(service);
     DelDptBtn.visible(service);
     UnlockLabel.visible(service);
@@ -503,6 +567,10 @@ void showMainPage(int page) {
     MainHint.text(service ? genText(&quot;With no selection, all items in the corresponding list will be deleted.&quot;, &quot;Без выделения удаляются все элементы соответствующего списка.&quot;) :
         (fromFile ? genText(&quot;Select one or more DPTs. The filter narrows the list. Select the points to import.&quot;, &quot;Можно выбрать несколько DPT. Маска фильтрует список. Для загрузки отдельных DP отметьте их.&quot;) :
         genText(&quot;With no selection, all types and points are included. Full export ignores the selection and category filters.&quot;, &quot;Без выделения берутся все DPT и DP. Полная выгрузка игнорирует выбор и состав конфигов.&quot;)));
+    if (service &amp;&amp; readSystem != getSystemName())
+        MainHint.text(genText(&quot;Deletion is local only. Select the local system to use maintenance.&quot;, &quot;Удаление доступно только в местной системе. Выберите её для обслуживания.&quot;));
+    if (fromFile &amp;&amp; writeSystem != getSystemName())
+        MainHint.text(genText(&quot;Remote import supports DPT checks, DP creation, values and general properties.&quot;, &quot;Удалённая загрузка поддерживает сверку DPT, создание DP, значения и общие свойства.&quot;));
     showMainDetail(false);
 }
 ]]></script>
@@ -520,6 +588,10 @@ void showMainPage(int page) {
     dyn_string paths;
     getValue(SELECTION_LIST_FILES_IN_PROJ_PATH,&quot;items&quot;,paths);
     displayJsonPaths(paths);
+    readSystem = getSystemName();
+    writeSystem = readSystem;
+    readSystemId = getSystemId();
+    writeSystemId = readSystemId;
     refreshParaLists();
     mainReady = true;
     showMainPage(MODE_IMPORT);
@@ -623,6 +695,41 @@ void showMainPage(int page) {
 ]]></script>
    </events>
   </shape>
+  <shape Name="SystemBtn" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">330</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">736 12</prop>
+    <prop name="Location">736 12</prop>
+    <prop name="Size">248 36</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">True</prop>
+    <prop name="TabOrder">45</prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Font">
+     <prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+    </prop>
+    <prop name="BorderStyle">Styled</prop>
+    <prop name="Text">
+     <prop name="ru_RU.utf8">Система ▾</prop>
+     <prop name="en_US.utf8">System ▾</prop>
+     <prop name="de_AT.utf8">System ▾</prop>
+    </prop>
+    <prop name="minimumSize">198 35</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">290 35</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked"><![CDATA[main(mapping event)
+{
+    chooseGeneratorSystem();
+}]]></script>
+   </events>
+  </shape>
   <shape Name="OpenConfigEditorBtn" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">302</prop>
@@ -654,7 +761,11 @@ void showMainPage(int page) {
    <events>
     <script name="Clicked"><![CDATA[main(mapping event)
 {
-    ChildPanelOnCentral("InfoTabs/configEditor.xml", genText("Config editor", "Редактор конфигов"), makeDynString());
+    string prefix = currentSystemPrefix();
+    int sysId = mainPage == MODE_IMPORT ? writeSystemId : readSystemId;
+    if (!requireSystem(prefix,sysId)) return;
+    ChildPanelOnCentral("InfoTabs/configEditor.xml",genText("Config editor", "Редактор конфигов") + " — " + systemLabel(prefix),
+                        makeDynString("$genSystem:" + prefix,"$genSystemId:" + (string)sysId));
 }]]></script>
    </events>
   </shape>
@@ -2004,13 +2115,17 @@ void showMainPage(int page) {
 {
     if (!this.enabled) return;
     reviewOpen = true;
+    SystemBtn.enabled(false);
     this.enabled(false);
     try { reviewAndLoad(); }
-    finally { reviewOpen = false; this.enabled(true); updateMainSummary(); }
+    finally { reviewOpen = false; this.enabled(true); updateSystemButton(); updateMainSummary(); }
 }
 
 void reviewAndLoad() {
     // Снимок выбора общий для сравнения и записи, даже если файл на диске изменится.
+    string prefix = writeSystem;
+    int sysId = writeSystemId;
+    if (!requireSystem(prefix,sysId)) return;
     mapping definitions = dfile.mdpt, points = dfile.mdp;
     mapping selected = createMappingOfSelectedDataPointTypesFromFileList();
     dyn_string pointsToLoad = selectedPoints(true);
@@ -2020,18 +2135,21 @@ void reviewAndLoad() {
     bool loadTypes = CheckBoxLoadConfig.state(0), loadPoints = CheckBoxLoadConfig.state(1);
     bool strict = StopOnImportError.state(0), namedDpid = NamedDpid.state(0);
     mapping unread, handled;
-    dyn_dyn_string rows = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread);
+    dyn_dyn_string rows = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread,prefix,sysId);
     string policy = strict ? genText(&quot;Stop on first error. &quot;, &quot;До первой ошибки. &quot;) : genText(&quot;Continue on error. &quot;, &quot;С пропуском ошибок. &quot;);
     string notice = policy;
     while (true) {
-        if (!showParaImportReview(rows,points,false,notice)) return;
+        if (!showParaImportReview(rows,points,false,notice,prefix)) return;
+        if (prefix != writeSystem || sysId != writeSystemId || !requireSystem(prefix,sysId)) return;
         // При изменении значений, типов или конфигов снова показываем актуальные данные.
-        dyn_dyn_string fresh = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread);
+        dyn_dyn_string fresh = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread,prefix,sysId);
         if (fresh == rows) break;
         rows = fresh;
         notice = genText(&quot;Data in Para has changed. &quot;, &quot;Данные в Para изменились. &quot;) + policy;
     }
 
+    if (!requireSystem(prefix,sysId)) return;
+    addLogEntry(genText(&quot;Import to &quot;, &quot;Загрузка в &quot;) + systemLabel(prefix));
     isalldata = false;
     mapping chosenPoints, elements;
     collectImportPoints(points, pointsToLoad, chosenPoints, elements);
@@ -2042,18 +2160,19 @@ void reviewAndLoad() {
     startThreadInProgressBars(pLoadBars, pLoadBarMain, loadBox, false, loadCircle);
     mapping changes = changedImportPoints(points,rows);
     dyn_string issues = importParaSelectionRecorded(definitions,selected,changes,pointsToLoad,loadTypes,loadPoints,
-                                                    configs,strict,namedDpid,handled,unread);
+                                                    configs,strict,namedDpid,handled,unread,true,prefix,sysId);
     stopThreadInProgressBars(pLoadBars, pLoadBarMain, loadBox, false, loadCircle);
-    if (loadTypes || loadPoints) refreshParaLists();
+    if ((loadTypes || loadPoints) &amp;&amp; prefix == readSystem) refreshParaLists();
     if (!CheckBoxMessage.state(2))
         for (int i = 1; i &lt;= dynlen(issues); i++) addLogEntry(issues[i]);
-    dyn_dyn_string observed = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread);
+    dyn_dyn_string observed = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread,prefix,sysId);
     dyn_dyn_string result = importReviewResults(rows,handled,issues,observed);
-    showParaImportReview(result,points,true,strict &amp;&amp; dynlen(issues) ? genText(&quot;Import stopped at the first error&quot;, &quot;Загрузка остановлена при первой ошибке&quot;) : &quot;&quot;);
+    showParaImportReview(result,points,true,strict &amp;&amp; dynlen(issues) ? genText(&quot;Import stopped at the first error&quot;, &quot;Загрузка остановлена при первой ошибке&quot;) : &quot;&quot;,prefix);
 }
 
-bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool result, string notice) {
+bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool result, string notice, string prefix) {
     string title = result ? genText(&quot;Import results&quot;, &quot;Результат загрузки в Para&quot;) : genText(&quot;Import preview&quot;, &quot;Предпросмотр загрузки в Para&quot;);
+    title += &quot; — &quot; + systemLabel(prefix);
     mapping pointTypes, elementTypes;
     for (int i = 1; i &lt;= dynlen(rows); i++) {
         string tag = rows[i][2];
@@ -2069,7 +2188,7 @@ bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool re
             }
         }
     }
-    string data = jsonEncode(makeMapping(&quot;rows&quot;,rows,&quot;pointTypes&quot;,pointTypes,&quot;elementTypes&quot;,elementTypes,&quot;result&quot;,result,&quot;notice&quot;,notice),true);
+    string data = jsonEncode(makeMapping(&quot;system&quot;,prefix,&quot;rows&quot;,rows,&quot;pointTypes&quot;,pointTypes,&quot;elementTypes&quot;,elementTypes,&quot;result&quot;,result,&quot;notice&quot;,notice),true);
     dyn_anytype answer;
     int rc = childPanel(makeDynAnytype(myModuleName(),&quot;InfoTabs/importPreview.xml&quot;,myPanelName(),title,
                        35,45,1.0,false,makeDynString(&quot;$review:&quot; + data),true),answer);
@@ -2108,6 +2227,7 @@ bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool re
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event)
 {
     /**/
+    if (updatingLists || !requireSystem(readSystem,readSystemId)) return;
     if (dynlen(dpara.dsdpt) == 0) {
 
         messagelist.addMessage(Message((string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;UploadDataFromParaBtn&quot; + &quot;|&quot; + genText(&quot;No data point types found in Para&quot;, &quot;Нет ни одного DpType в Para&quot;), MessageType::error));
@@ -2123,12 +2243,13 @@ bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool re
         setBit(configs, i, CheckBoxUploadConfig.state(i + 2));
 
     writeSelectedParaJson(dpts, dps, CheckBoxUploadConfig.state(0), CheckBoxUploadConfig.state(1), configs,
-                          PortableExport.state(0), NamedDpid.state(0) &amp;&amp; getBit(configs, 0));
+                          PortableExport.state(0), NamedDpid.state(0) &amp;&amp; getBit(configs, 0),readSystem,readSystemId);
 }
 
 void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, bool includePoints, bit32 configs,
-                           bool portable, bool namedDpid) synchronized (paraExportLock)
+                           bool portable, bool namedDpid, string prefix, int sysId) synchronized (paraExportLock)
 {
+    if (!requireSystem(prefix,sysId)) return;
     dyn_string dsfilenames;
     uint       err;
     string     filepath, filename, fileformat, projPath;
@@ -2146,7 +2267,7 @@ void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, b
         filepath = projPath + &quot;data/&quot;;
     }
 
-    dpara.mdpe  = createMappingOfDataPointElementsFromSelectedDataPointsFromParaList(dps);
+    dpara.mdpe  = createMappingOfDataPointElementsFromSelectedDataPointsFromParaList(dps,prefix);
 
     resetProgressBars(pUploadBars, pUploadBarMain, uploadBox);
     setMaxValueToProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, dynlen(dps), mappinglen(dpara.mdpe), dynlen(dpts));
@@ -2154,7 +2275,7 @@ void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, b
     initProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata);
     startThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
 
-    dpara.mdata = buildParaExport(dpts, dps, dpara.mdpe, includeTypes, includePoints, configs, portable, namedDpid);
+    dpara.mdata = buildParaExport(dpts, dps, dpara.mdpe, includeTypes, includePoints, configs, portable, namedDpid,prefix);
     if (includePoints) filename += &quot;_dp_common&quot;;
     stopThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
 
@@ -2171,12 +2292,13 @@ void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, b
     if (portable) filename += &quot;_portable&quot;;
     filepath += filename + fileformat;
 
+    if (!requireSystem(prefix,sysId) || !mappinglen(dpara.mdata)) return;
     datatojson.setFilePath(filepath);
 
     datatojson.setData(dpara.mdata);
 
     err = datatojson.write();
-    addLogEntry((err == 0 ? genText(&quot;JSON saved — &quot;, &quot;JSON сохранён — &quot;) : genText(&quot;Could not write JSON — &quot;, &quot;Ошибка записи JSON — &quot;)) + filepath);
+    addLogEntry(systemLabel(prefix) + &quot; · &quot; + (err == 0 ? genText(&quot;JSON saved — &quot;, &quot;JSON сохранён — &quot;) : genText(&quot;Could not write JSON — &quot;, &quot;Ошибка записи JSON — &quot;)) + filepath);
     showMainDetail(true);
 }
 ]]></script>
@@ -2211,11 +2333,13 @@ void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, b
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event)
 {
-    writeFullParaJson(dpara.dsdpt, dpara.dsdp, PortableExport.state(0), NamedDpid.state(0));
+    if (updatingLists || !requireSystem(readSystem,readSystemId)) return;
+    writeFullParaJson(dpara.dsdpt, dpara.dsdp, PortableExport.state(0), NamedDpid.state(0),readSystem,readSystemId);
 }
 
-void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool namedDpid) synchronized (paraExportLock)
+void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool namedDpid, string prefix, int sysId) synchronized (paraExportLock)
 {
+    if (!requireSystem(prefix,sysId)) return;
     /*Выгрузка всех данных с Para кроме внутренних точек*/
     uint       err;
     string     filepath, filename, fileformat, projPath;
@@ -2239,7 +2363,7 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
 
     if (fileformat == FILE_FORMAT_JSON) {
 
-      dpara.mdpe  = createMappingOfDataPointElementsFromSelectedDataPointsFromParaList(dps);
+      dpara.mdpe  = createMappingOfDataPointElementsFromSelectedDataPointsFromParaList(dps,prefix);
 
       resetProgressBars(pUploadBars, pUploadBarMain, uploadBox);
       setMaxValueToProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, dynlen(dps), mappinglen(dpara.mdpe), dynlen(dpts));
@@ -2247,18 +2371,19 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
       initProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata);
       startThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
 
-      dpara.mdata = buildParaExport(dpts, dps, dpara.mdpe, true, true, (bit32)31, portable, namedDpid);
+      dpara.mdata = buildParaExport(dpts, dps, dpara.mdpe, true, true, (bit32)31, portable, namedDpid,prefix);
       stopThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
 
       /*Добавить расчет размера файла который получится при заливке в него всех полученных данных*/
       /*checkDataSize();*/
 
+      if (!requireSystem(prefix,sysId) || !mappinglen(dpara.mdata)) return;
       datatojson.setFilePath(filepath);
 
       datatojson.setData(dpara.mdata);
 
       err = datatojson.write();
-      addLogEntry((err == 0 ? genText(&quot;JSON saved — &quot;, &quot;JSON сохранён — &quot;) : genText(&quot;Could not write JSON — &quot;, &quot;Ошибка записи JSON — &quot;)) + filepath);
+      addLogEntry(systemLabel(prefix) + &quot; · &quot; + (err == 0 ? genText(&quot;JSON saved — &quot;, &quot;JSON сохранён — &quot;) : genText(&quot;Could not write JSON — &quot;, &quot;Ошибка записи JSON — &quot;)) + filepath);
       showMainDetail(true);
     }
 
@@ -2406,7 +2531,7 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event)
 {
-    if (mainPage != MODE_SERVICE || !ActivateDelBtns.checked || !this.enabled) return;
+    if (mainPage != MODE_SERVICE || readSystem != getSystemName() || updatingLists || !ActivateDelBtns.checked || !this.enabled) return;
     dyn_string names = dynlen(dpara.dsseldp) ? dpara.dsseldp : DpParaSelList.items();
     ActivateDelBtns.checked = false;
     if (!dynlen(names)) return;
@@ -2449,7 +2574,7 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event)
 {
-    if (mainPage != MODE_SERVICE || !ActivateDelBtns.checked || !this.enabled) return;
+    if (mainPage != MODE_SERVICE || readSystem != getSystemName() || updatingLists || !ActivateDelBtns.checked || !this.enabled) return;
     dyn_string names = dynlen(dpara.dsseldpt) ? dpara.dsseldpt : DptParaSelList.items();
     ActivateDelBtns.checked = false;
     if (!dynlen(names)) return;
@@ -2846,7 +2971,8 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop idx="1" name="shapeSerial">311</prop>
     <prop idx="2" name="shapeSerial">312</prop>
     <prop idx="3" name="shapeSerial">327</prop>
-    <prop idx="4" name="shapeSerial">302</prop>
+    <prop idx="4" name="shapeSerial">330</prop>
+    <prop idx="5" name="shapeSerial">302</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>

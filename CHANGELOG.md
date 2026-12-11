@@ -2,6 +2,20 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-10 — Archive groups in the config editor
+
+**Before** — remote archive settings were read-only. The editor displayed smoothing intervals as dates.
+
+**After** — you can change the assigned NGA group, smoothing mode, tolerance and interval in seconds. The editor updates existing fields in place and reports changes made since the table was loaded.
+
+## 2026-12-10 — WinCC OA system selection
+
+**Before** — JSON export and import always used the local system.
+
+**After** — **Read from** and **Write to** let you choose connected systems independently. The preview and result show the destination. The panel blocks writes if the connection drops. Both selections default to the local system.
+
+Remote import can verify DPTs, create DPs of existing types and write values and general properties. To import type definitions, addresses, alarms or archives from JSON, run the panel on the destination system.
+
 ## 2026-12-10 — English interface
 
 **Before** — some labels, messages and results stayed in Russian when English was selected in WinCC OA.

@@ -264,7 +264,7 @@ void nextResultItem() {
     ReviewTree.rootIsDecorated = true;
     ReviewTree.treeStepSize = 16;
     if (dynlen(rows)) {
-        string system = getSystemName();
+        string system = mappingHasKey(doc,&quot;system&quot;) ? (string)doc[&quot;system&quot;] : getSystemName();
         if (substr(system,strlen(system)-1) == &quot;:&quot;) system = substr(system,0,strlen(system)-1);
         systemNode = treeNode(&quot;&quot;,&quot;system&quot;,system,system,&quot;system&quot;);
     }

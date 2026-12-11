@@ -168,8 +168,8 @@ void importIssue(string objectName, string reason, dyn_string &issues) {
 }
 
 bool writeImportCommon(string tag, mapping &attrs, int kind, bool root, bool strict,
-                       mapping &handled, mapping &blocked, dyn_string &issues, bool report) {
-    string address = root ? tag + "." : tag;
+                       mapping &handled, mapping &blocked, dyn_string &issues, bool report, string prefix = "") {
+    string address = prefix + tag + (root ? "." : "");
     string group = (root ? "DP " : "DPE ") + tag + " / _common.";
     dyn_string keys = importCommonKeys(kind,root);
     bool ok = true;
@@ -263,9 +263,9 @@ string missingDpidTarget(string name) {
     return genText("DPID target «", "Цель DPID «") + name + genText("» not found by exact name", "» не найдена по точному имени");
 }
 
-string resolveDpidName(string name, string &target, mapping skippedPoints = makeMapping()) {
+string resolveDpidName(string name, string &target, mapping skippedPoints = makeMapping(), string prefix = getSystemName()) {
     int sep = strpos(name, ":");
-    string systemName = sep < 0 ? getSystemName() : substr(name, 0, sep + 1);
+    string systemName = sep < 0 ? prefix : substr(name, 0, sep + 1);
     string path = sep < 0 ? name : substr(name, sep + 1);
     if (systemName == ":" || path == "" || strpos(path, ":") >= 0)
         return genText("Expected a DP or DPE name, received «", "Ожидается имя DP или DPE, получено «") + name + "»";
@@ -274,7 +274,7 @@ string resolveDpidName(string name, string &target, mapping skippedPoints = make
     unsigned number;
     if (sys < 1 || !dpGetId(target, number, element) || dpGetName(number, element, sys) != target)
         return missingDpidTarget(name);
-    if (mappinglen(skippedPoints) && systemName == getSystemName()) {
+    if (mappinglen(skippedPoints) && systemName == prefix) {
         string dp = substr(dpGetName(number, 0, sys), strlen(systemName));
         if (mappingHasKey(skippedPoints, dp)) return genText("Target DP «", "Целевая DP «") + dp + genText("» was skipped during import", "» пропущена при загрузке");
     }
@@ -322,7 +322,7 @@ string prepareOriginalInt64(anytype raw, int elementType, anytype &value) {
 
 // Предпросмотр и запись одинаково трактуют числа, время, байты и ссылки.
 string prepareOriginalValue(mapping attrs, int elementType, bool namedDpid, mapping &skippedPoints,
-                            anytype &value, bool &writeValue) {
+                            anytype &value, bool &writeValue, string prefix = getSystemName()) {
     writeValue = false;
     string key = ORIG_VALUE;
     if (mappingHasKey(attrs, "_value")) {
@@ -373,7 +373,7 @@ string prepareOriginalValue(mapping attrs, int elementType, bool namedDpid, mapp
             if ((string)raw == "0" ||
                 (getType(raw) == STRING_VAR && ((string)raw == "" || !namedDpid))) return "";
             string target;
-            string reason = getType(raw) == STRING_VAR ? resolveDpidName((string)raw, target, skippedPoints) : genText("Expected a DPID target name", "Ожидается текстовое имя цели DPID");
+            string reason = getType(raw) == STRING_VAR ? resolveDpidName((string)raw, target, skippedPoints, prefix) : genText("Expected a DPID target name", "Ожидается текстовое имя цели DPID");
             if (reason != "") return reason + genText(". Local link preserved", ". Местная ссылка сохранена");
             value = target;
             break;
@@ -428,7 +428,7 @@ bool setOriginalConfig(mapping dpes, int numConfig = -1, bool namedDpid = false,
 
         anytype value;
         bool writeValue;
-        string reason = prepareOriginalValue(attributes, elementType, namedDpid, skippedPoints, value, writeValue);
+        string reason = prepareOriginalValue(attributes, elementType, namedDpid, skippedPoints, value, writeValue, genOwner(dpe));
         if (reason != "") {
             messagelist.addMessage(Message((string)getCurrentTime() + "|_original|" + dpe + "|" + reason, MessageType::warning));
             ok = false;
@@ -924,7 +924,7 @@ void setAlertClassConfig(mapping dpes, int numConfig = -1) {
 /*
  * \brief           Дополняет переданные DPE выбранными конфигурациями из Para перед выгрузкой в JSON.
  */
-void getConfig(mapping &dpes, bit32 configs, bool portable = false, bool namedDpid = false) {
+void getConfig(mapping &dpes, bit32 configs, bool portable = false, bool namedDpid = false, string prefix = "") {
 
     uint _original     = getBit(configs, 0);
     uint _common       = getBit(configs, 1);
@@ -938,32 +938,32 @@ void getConfig(mapping &dpes, bit32 configs, bool portable = false, bool namedDp
 
         smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _original";
         messagelist.addMessage(Message(smsg, MessageType::info));
-        getOriginalConfig(dpes, 2, portable, namedDpid);
+        getOriginalConfig(dpes, 2, portable, namedDpid, prefix);
     }
     if (_common != 0) {
 
         smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _common";
         messagelist.addMessage(Message(smsg, MessageType::info));
-        getCommonConfig(dpes, 3);
+        getCommonConfig(dpes, 3, prefix);
     }
     if (_address != 0) {
 
         smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _address";
         messagelist.addMessage(Message(smsg, MessageType::info));
-        getDistribConfig(dpes, 4);
-        getAddressConfig(dpes, 4);
+        getDistribConfig(dpes, 4, prefix);
+        getAddressConfig(dpes, 4, prefix);
     }
     if (_alert_hdl != 0) {
 
         smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _alert_hdl";
         messagelist.addMessage(Message(smsg, MessageType::info));
-        getAlertHdlConfig(dpes, 5);
+        getAlertHdlConfig(dpes, 5, prefix);
     }
     if (_archive != 0) {
 
         smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _archive";
         messagelist.addMessage(Message(smsg, MessageType::info));
-        getArchiveConfig(dpes, 6);
+        getArchiveConfig(dpes, 6, prefix);
     }
     if (_smooth != 0) {
 
@@ -984,7 +984,7 @@ void getConfig(mapping &dpes, bit32 configs, bool portable = false, bool namedDp
  * \param[in]       @
  * \param[in]       @
  */
-void getDpCommonConfig(mapping &dp, int numConfig = -1) {
+void getDpCommonConfig(mapping &dp, int numConfig = -1, string prefix = "") {
 
     mapping  attributes, values;
     string   alias, desc, dpName;
@@ -997,7 +997,8 @@ void getDpCommonConfig(mapping &dp, int numConfig = -1) {
         if (isFunctionDefined("onProgressBars"))
             onProgressBars(pUploadBars, pUploadBarMain, 1);
 
-        dpName = mappingGetKey(dp, i);
+        string localName = mappingGetKey(dp, i);
+        dpName = prefix + localName;
         values = mappingGetValue(dp, i);
 
         /*def value*/
@@ -1010,12 +1011,12 @@ void getDpCommonConfig(mapping &dp, int numConfig = -1) {
               alias = dpGetAlias(dpName + ".");
               desc  = dpGetDescription(dpName + ".");
 
-              if (desc.contains(getSystemName()))
+              if (desc.contains(genOwner(dpName)))
                   desc = "";
 
               attributes.insert(COMMON_ALIAS,       alias);
               attributes.insert(COMMON_DESCRIPTION, (string)desc);
-              dp[dpName].insert(CONFIG_COMMON_NAME,  attributes);
+              dp[localName].insert(CONFIG_COMMON_NAME,  attributes);
               attributes.clear();
         }
         values.clear();
@@ -1027,7 +1028,7 @@ void getDpCommonConfig(mapping &dp, int numConfig = -1) {
  * \param[in]       @
  * \param[in]       @
  */
-void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false, bool namedDpid = false) {
+void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false, bool namedDpid = false, string prefix = "") {
 
     mapping  attributes, configs;
     string   dpe;
@@ -1038,7 +1039,8 @@ void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false,
         if (isFunctionDefined("onProgressBars"))
             onProgressBars(pUploadBars, pUploadBarMain, numConfig);
 
-        dpe         = mappingGetKey(dpes, j);
+        string localTag = mappingGetKey(dpes, j);
+        dpe = prefix + localTag;
         configs     = mappingGetValue(dpes, j);
         elementType = configs[DPE_ELEMENTTYPE];
 
@@ -1053,17 +1055,17 @@ void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false,
                 int rc = dpGet(dpe + ":_original.._value", value);
                 dyn_errClass errors = getLastError();
                 if (importConfigIoOk(genText("DPID export", "Выгрузка DPID"), dpe, rc, errors) && value != "") {
-                    string reason = resolveDpidName(value, target);
+                    string reason = resolveDpidName(value, target, makeMapping(), genOwner(dpe));
                     if (reason != "")
                         messagelist.addMessage(Message((string)getCurrentTime() + genText("|DPID export|", "|Выгрузка DPID|") + dpe + "|" + reason, MessageType::warning));
                     else {
                         // Местную цель ищем в проекте назначения. Явное имя другой системы сохраняем целиком.
-                        string systemName = getSystemName();
+                        string systemName = genOwner(dpe);
                         original[ORIG_VALUE] = strpos(target, systemName) == 0 ? substr(target, strlen(systemName)) : target;
                     }
                 }
             } else if (!portable) original[ORIG_VALUE] = 0;
-            dpes[dpe][CONFIG_ORIGINAL_NAME] = original;
+            dpes[localTag][CONFIG_ORIGINAL_NAME] = original;
             continue;
         }
 
@@ -1077,7 +1079,7 @@ void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false,
                 int rc = dpGet(dpe + ":_original.._value", bytes);
                 dyn_errClass errors = getLastError();
                 if (importConfigIoOk(genText("BLOB export", "Выгрузка BLOB"), dpe, rc, errors))
-                    dpes[dpe][CONFIG_ORIGINAL_NAME] = makeMapping(ORIG_VALUE, "0x" + (string)bytes);
+                    dpes[localTag][CONFIG_ORIGINAL_NAME] = makeMapping(ORIG_VALUE, "0x" + (string)bytes);
                 continue;
             }
             if (dpGet(dpe + ":_original.._value", value) != 0)
@@ -1123,7 +1125,7 @@ void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false,
                 break;
             }
 
-            dpes[dpe].insert(CONFIG_ORIGINAL_NAME, attributes);
+            dpes[localTag].insert(CONFIG_ORIGINAL_NAME, attributes);
             attributes.clear();
         }
 
@@ -1136,7 +1138,7 @@ void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false,
  * \param[in]       @
  * \param[in]       @
  */
-void getCommonConfig(mapping &dpes, int numConfig = -1){
+void getCommonConfig(mapping &dpes, int numConfig = -1, string prefix = ""){
 
       mapping     attributes, configs;
       langString  unit, format;
@@ -1148,7 +1150,8 @@ void getCommonConfig(mapping &dpes, int numConfig = -1){
           if (isFunctionDefined("onProgressBars"))
               onProgressBars(pUploadBars, pUploadBarMain, numConfig);
 
-          dpe         = mappingGetKey(dpes, j);
+          string localTag = mappingGetKey(dpes, j);
+          dpe = prefix + localTag;
           configs     = mappingGetValue(dpes, j);
           elementType = configs[DPE_ELEMENTTYPE];
 
@@ -1163,7 +1166,7 @@ void getCommonConfig(mapping &dpes, int numConfig = -1){
               alias = dpGetAlias(dpe);
               desc  = dpGetDescription(dpe);
 
-              if (desc.contains(getSystemName()))
+              if (desc.contains(genOwner(dpe)))
                   desc = "";
 
               if (elementType == DPEL_UINT ||
@@ -1181,7 +1184,7 @@ void getCommonConfig(mapping &dpes, int numConfig = -1){
               attributes.insert(COMMON_FORMAT,      (string)format);
               attributes.insert(COMMON_UNIT,        (string)unit);
 
-              dpes[dpe].insert(CONFIG_COMMON_NAME,  attributes);
+              dpes[localTag].insert(CONFIG_COMMON_NAME,  attributes);
               attributes.clear();
           }
           configs.clear();
@@ -1193,7 +1196,7 @@ void getCommonConfig(mapping &dpes, int numConfig = -1){
  * \param[in]       @
  * \param[in]       @
  */
-void getDistribConfig(mapping &dpes, int numConfig = -1) {
+void getDistribConfig(mapping &dpes, int numConfig = -1, string prefix = "") {
 
       dyn_string  dsConfigs;
       mapping     attributes, configs;
@@ -1205,7 +1208,8 @@ void getDistribConfig(mapping &dpes, int numConfig = -1) {
           if (isFunctionDefined("onProgressBars"))
               onProgressBars(pUploadBars, pUploadBarMain, numConfig);
 
-          dpe           = mappingGetKey(dpes, j);
+          string localTag = mappingGetKey(dpes, j);
+          dpe = prefix + localTag;
           configs       = mappingGetValue(dpes, j);
           dsConfigs     = dpGetAllConfigs(dpe);
           distribType   = 0;
@@ -1226,7 +1230,7 @@ void getDistribConfig(mapping &dpes, int numConfig = -1) {
               dpGet(dpe + ":" + CONFIG_DISTRIB_NAME + ".." + DISTRIB_DRIVER, distribDriver);
 
               attributes.insert(DISTRIB_DRIVER, distribDriver);
-              dpes[dpe].insert(CONFIG_DISTRIB_NAME, attributes);
+              dpes[localTag].insert(CONFIG_DISTRIB_NAME, attributes);
               attributes.clear();
           }
 
@@ -1239,7 +1243,7 @@ void getDistribConfig(mapping &dpes, int numConfig = -1) {
  * \param[in]       @
  * \param[in]       @
  */
-void getAddressConfig(mapping &dpes, int numConfig = -1) {
+void getAddressConfig(mapping &dpes, int numConfig = -1, string prefix = "") {
 
       dyn_string  dsConfigs;
       mapping     attributes, configs;
@@ -1248,12 +1252,21 @@ void getAddressConfig(mapping &dpes, int numConfig = -1) {
       string      addressDriverIdent, addressReference, addressPollGroup, addressConnection, dpe;
       bool        addressInternal, addressLowLevel, addressActive;//
 
+      // Не посылаем отдельный запрос к отсутствующему драйверу для каждой удалённой точки.
+      dyn_int connected;
+      mapping warned;
+      bool remote = prefix != "" && prefix != getSystemName();
+      if (remote) {
+          int rc = dpGet(prefix + "_Connections.Driver.ManNums",connected);
+          if (!importConfigIoOk("dpGet",prefix + "_Connections.Driver.ManNums",rc,getLastError())) return;
+      }
       for (int j = 1; j <= mappinglen(dpes); j++) {
 
           if (isFunctionDefined("onProgressBars"))
               onProgressBars(pUploadBars, pUploadBarMain, numConfig);
 
-          dpe           = mappingGetKey(dpes, j);
+          string localTag = mappingGetKey(dpes, j);
+          dpe = prefix + localTag;
           configs       = mappingGetValue(dpes, j);
           dsConfigs     = dpGetAllConfigs(dpe);
           addressType   = 0;
@@ -1261,6 +1274,16 @@ void getAddressConfig(mapping &dpes, int numConfig = -1) {
           if (!dsConfigs.contains(CONFIG_ADDRESS_NAME))
               continue;
 
+          if (remote) {
+              int driver = mappingHasKey(configs,CONFIG_DISTRIB_NAME) ? (int)configs[CONFIG_DISTRIB_NAME][DISTRIB_DRIVER] : 1;
+              if (!connected.contains(driver)) {
+                  if (!mappingHasKey(warned,driver))
+                      messagelist.addMessage(Message((string)getCurrentTime() + "|_address|" + prefix +
+                          genText("|Skipped addresses for offline driver #", "|Пропущены адреса отключённого драйвера №") + (string)driver, MessageType::warning));
+                  warned[driver] = true;
+                  continue;
+              }
+          }
           addressType = readImportConfigType(dpe + ":" + CONFIG_ADDRESS_NAME + ".." + ADDRESS_TYPE);
           if (addressType <= DPCONFIG_NONE)
               continue;
@@ -1308,7 +1331,7 @@ void getAddressConfig(mapping &dpes, int numConfig = -1) {
               attributes.insert(ADDRESS_LOWLEVEL,    (int)addressLowLevel);
               attributes.insert(ADDRESS_ACTIVE,      (int)addressActive);
 
-              dpes[dpe].insert(CONFIG_ADDRESS_NAME, attributes);
+              dpes[localTag].insert(CONFIG_ADDRESS_NAME, attributes);
               attributes.clear();
           }
 
@@ -1321,7 +1344,7 @@ void getAddressConfig(mapping &dpes, int numConfig = -1) {
  * \param[in]       @
  * \param[in]       @
  */
-void getArchiveConfig(mapping &dpes, int numConfig = -1) {
+void getArchiveConfig(mapping &dpes, int numConfig = -1, string prefix = "") {
 
     dyn_dyn_anytype ddaAttrArray;
     dyn_string      dsConfigs;
@@ -1337,7 +1360,8 @@ void getArchiveConfig(mapping &dpes, int numConfig = -1) {
         if (isFunctionDefined("onProgressBars"))
             onProgressBars(pUploadBars, pUploadBarMain, numConfig);
 
-        dpe           = mappingGetKey(dpes, j);
+        string localTag = mappingGetKey(dpes, j);
+        dpe = prefix + localTag;
         configs       = mappingGetValue(dpes, j);
         dsConfigs     = dpGetAllConfigs(dpe);
         elementType   = configs[DPE_ELEMENTTYPE];
@@ -1426,7 +1450,7 @@ void getArchiveConfig(mapping &dpes, int numConfig = -1) {
                     attributes.insert("." + (string)i + "." + ARCHIVE_ROUND_VAL,    archiveRoundVal);*/
                 }
 
-                dpes[dpe].insert(CONFIG_ARCHIVE_NAME, attributes);
+                dpes[localTag].insert(CONFIG_ARCHIVE_NAME, attributes);
                 attributes.clear();
             }
 
@@ -1440,7 +1464,7 @@ void getArchiveConfig(mapping &dpes, int numConfig = -1) {
  * \param[in]       @
  * \param[in]       @
  */
-void getAlertHdlConfig(mapping &dpes, int numConfig = -1) {
+void getAlertHdlConfig(mapping &dpes, int numConfig = -1, string prefix = "") {
 
     dyn_string      alerthdlPanelParam, dsConfigs;
     mapping         attributes, configs;
@@ -1454,7 +1478,8 @@ void getAlertHdlConfig(mapping &dpes, int numConfig = -1) {
         if (isFunctionDefined("onProgressBars"))
             onProgressBars(pUploadBars, pUploadBarMain, numConfig);
 
-        dpe           = mappingGetKey(dpes, j);
+        string localTag = mappingGetKey(dpes, j);
+        dpe = prefix + localTag;
         configs       = mappingGetValue(dpes, j);
         dsConfigs     = dpGetAllConfigs(dpe);
         elementType   = configs[DPE_ELEMENTTYPE];
@@ -1496,7 +1521,7 @@ void getAlertHdlConfig(mapping &dpes, int numConfig = -1) {
                     getAlerthdlGroupDataType(dpe, attributes, alerthdlMinPrio, alerthdlHelp, alerthdlPanel, alerthdlPanelParam, alerthdlActive);
             }
 
-            dpes[dpe].insert(CONFIG_ALERT_HDL_NAME, attributes);
+            dpes[localTag].insert(CONFIG_ALERT_HDL_NAME, attributes);
             attributes.clear();
         }
 

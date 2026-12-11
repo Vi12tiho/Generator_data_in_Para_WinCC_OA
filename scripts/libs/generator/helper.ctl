@@ -1,4 +1,5 @@
 #uses "generator/locale.ctl"
+#uses "generator/systems.ctl"
 #uses "generator/consts.ctl"
 #uses "classes/Log.ctl"
 

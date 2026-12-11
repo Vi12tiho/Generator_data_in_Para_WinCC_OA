@@ -58,23 +58,6 @@ string reviewConfig(mapping texts) {
 }
 
 // Пустые ячейки слева в дереве DPT повторяют путь из предыдущей строки.
-mapping reviewTypePaths(dyn_dyn_string elements, dyn_dyn_int types) {
-    mapping paths;
-    dyn_string levels;
-    for (int i = 1; i <= dynlen(types); i++) {
-        int depth = dynlen(types[i]);
-        while (dynlen(levels) > depth) dynRemove(levels, dynlen(levels));
-        for (int j = 1; j <= depth; j++)
-            if (elements[i][j] != "") levels[j] = elements[i][j];
-        string path = ".";
-        for (int j = 2; j <= depth; j++) path += (j == 2 ? "" : ".") + levels[j];
-        string kind = (string)types[i][depth];
-        if (types[i][depth] == DPEL_TYPEREF) kind += " → " + elements[i][depth+1];
-        paths[path] = kind;
-    }
-    return paths;
-}
-
 string reviewTypeLabel(string kind) {
     int ref = strpos(kind," → ");
     if (ref >= 0) return genText("Reference to DPT ", "Ссылка на DPT ") + substr(kind,ref+strlen(" → "));
@@ -86,10 +69,10 @@ string reviewTypeLabel(string kind) {
 }
 
 // При создании DP проверяем путь по будущему дереву, в том числе внутри ссылочного DPT.
-string reviewElementKind(string typeName, string path, mapping &schemas) {
+string reviewElementKind(string typeName, string path, mapping &schemas, string prefix = getSystemName()) {
     if (!mappingHasKey(schemas,typeName)) {
         dyn_dyn_string names; dyn_dyn_int types;
-        int rc = dpTypeGet(typeName,names,types,false);
+        int rc = genReadType(prefix,typeName,names,types);
         dyn_errClass errors = getLastError();
         if (rc != 0 || dynlen(errors)) return "";
         eraseDataFromEndInDynDyn(names,"");
@@ -102,13 +85,13 @@ string reviewElementKind(string typeName, string path, mapping &schemas) {
         string base = mappingGetKey(paths,i), kind = paths[base];
         int ref = strpos(kind," → ");
         if (ref >= 0 && base != "." && strpos(path,base + ".") == 0)
-            return reviewElementKind(substr(kind,ref+strlen(" → ")),substr(path,strlen(base)),schemas);
+            return reviewElementKind(substr(kind,ref+strlen(" → ")),substr(path,strlen(base)),schemas,prefix);
     }
     return "";
 }
 
 string reviewType(string name, mapping &definitions, mapping &selected, mapping &states, mapping &visiting,
-                  mapping &schemas, dyn_dyn_string &rows) {
+                  mapping &schemas, dyn_dyn_string &rows, string prefix = getSystemName()) {
     if (mappingHasKey(states, name)) return states[name];
     if (mappingHasKey(visiting, name)) return genText("Circular DPT reference to ", "Циклическая ссылка на DPT ") + name;
     visiting[name] = true;
@@ -121,13 +104,16 @@ string reviewType(string name, mapping &definitions, mapping &selected, mapping 
     else reason = readImportType(name, definitions[name], elems, types, refs);
     for (int i = 1; reason == "" && i <= dynlen(refs); i++) {
         string ref = refs[i];
-        if (mappingHasKey(selected, ref) || !importTypeExists(ref) || mappingHasKey(states, ref)) {
-            string problem = reviewType(ref, definitions, selected, states, visiting, schemas, rows);
+        if (mappingHasKey(selected, ref) || !importTypeExists(ref,getSystemId(prefix)) || mappingHasKey(states, ref)) {
+            string problem = reviewType(ref, definitions, selected, states, visiting, schemas, rows, prefix);
             if (problem != "") reason = genText("Reference to ", "Ссылка на ") + ref + ": " + problem;
         }
     }
-    bool exists = importTypeExists(name);
-    if (reason == "" && exists) {
+    bool exists = importTypeExists(name,getSystemId(prefix));
+    if (reason == "" && prefix != getSystemName()) {
+        reason = genRemoteTypeCheck(prefix,name,elems,types);
+        if (reason == "") { oldElems = elems; oldTypes = types; }
+    } else if (reason == "" && exists) {
         int rc = dpTypeGet(name, oldElems, oldTypes, false);
         dyn_errClass errors = getLastError();
         if (rc != 0 || dynlen(errors)) reason = genText("Could not read DPT ", "Не удалось прочитать DPT ") + name;
@@ -170,9 +156,9 @@ string reviewType(string name, mapping &definitions, mapping &selected, mapping 
 }
 
 void reviewCommon(string tag, mapping attrs, int kind, bool root, bool exists, string group,
-                  dyn_dyn_string &rows, mapping &unread, mapping &requestedAliases) {
+                  dyn_dyn_string &rows, mapping &unread, mapping &requestedAliases, string prefix = getSystemName()) {
     dyn_string keys = importCommonKeys(kind,root);
-    string address = root ? tag + "." : tag;
+    string address = prefix + tag + (root ? "." : "");
     for (int i = 1; i <= dynlen(keys); i++) {
         string key = keys[i], next = importCommonValue(attrs,key);
         if (next == "") continue;
@@ -210,19 +196,20 @@ void reviewCommon(string tag, mapping attrs, int kind, bool root, bool exists, s
 }
 
 void reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exists, bool namedDpid, mapping &scheduled,
-                    mapping &skipped, mapping &schemas, string group, dyn_dyn_string &rows, mapping &unread) {
+                    mapping &skipped, mapping &schemas, string group, dyn_dyn_string &rows, mapping &unread,
+                    string prefix = getSystemName()) {
     anytype next, previous;
     bool writeValue;
-    string reason = prepareOriginalValue(attrs, kind, namedDpid, skipped, next, writeValue);
+    string reason = prepareOriginalValue(attrs, kind, namedDpid, skipped, next, writeValue, prefix);
     // Цель DPID может появиться позже в этом же импорте, после создания всех DP.
     if (kind == DPEL_DPID && namedDpid && reason != "") {
         string raw = mappingHasKey(attrs, ORIG_VALUE) ? (string)attrs[ORIG_VALUE] : (string)attrs["_value"];
-        string local = strpos(raw,getSystemName()) == 0 ? substr(raw,strlen(getSystemName())) : raw;
+        string local = strpos(raw,prefix) == 0 ? substr(raw,strlen(prefix)) : raw;
         int cut = strpos(local,".");
         string dp = cut < 0 ? local : substr(local,0,cut);
         if (strpos(reason, missingDpidTarget(raw)) == 0 && strpos(local,":") < 0 && mappingHasKey(scheduled,dp) &&
-            (cut < 0 || reviewElementKind(scheduled[dp],substr(local,cut),schemas) != "")) {
-            reason = ""; next = getSystemName() + local; writeValue = true;
+            (cut < 0 || reviewElementKind(scheduled[dp],substr(local,cut),schemas,prefix) != "")) {
+            reason = ""; next = prefix + local; writeValue = true;
         }
     }
     string before = genText("No element", "Нет элемента");
@@ -231,7 +218,7 @@ void reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exi
     if (exists && (priorKind == DPEL_STRUCT || priorKind == DPEL_TYPEREF)) {
         before = genText("No value on this node", "Нет собственного значения");
     } else if (exists) {
-        string attr = dpe + ":_original.._value";
+        string attr = prefix + dpe + ":_original.._value";
         int rc;
         if (priorKind == DPEL_BLOB) { blob bytes; rc = dpGet(attr,bytes); previous = bytes; }
         else if (priorKind == DPEL_DPID) { string ref; rc = dpGet(attr,ref); previous = ref; }
@@ -259,8 +246,9 @@ void reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exi
 }
 
 void reviewComplex(string dpe, int kind, string section, mapping attrs, bool exists, bool removal,
-                   string group, dyn_dyn_string &rows, mapping &unread) {
-    int current = exists ? readImportConfigType(dpe + ":" + section + ".._type") : DPCONFIG_NONE;
+                   string group, dyn_dyn_string &rows, mapping &unread, string prefix = getSystemName()) {
+    string address = prefix + dpe;
+    int current = exists ? readImportConfigType(address + ":" + section + ".._type") : DPCONFIG_NONE;
     if (current < 0) {
         unread[group] = genText("Could not read the type of ", "Не удалось прочитать тип ") + section;
         reviewRow(rows,"Ошибка",dpe,section,genText("Not read", "Не прочитано"),unread[group],group);
@@ -274,17 +262,17 @@ void reviewComplex(string dpe, int kind, string section, mapping attrs, bool exi
         return;
     }
     if (present) {
-        mapping elem = makeMapping(dpe, makeMapping(DPE_ELEMENTTYPE,kind));
+        mapping elem = makeMapping(address, makeMapping(DPE_ELEMENTTYPE,kind));
         if (section == CONFIG_ADDRESS_NAME) getAddressConfig(elem);
         else if (section == CONFIG_DISTRIB_NAME) getDistribConfig(elem);
         else if (section == CONFIG_ALERT_HDL_NAME) getAlertHdlConfig(elem);
         else getArchiveConfig(elem);
-        if (!mappingHasKey(elem[dpe],section)) {
+        if (!mappingHasKey(elem[address],section)) {
             unread[group] = genText("Could not read attributes of ", "Не удалось прочитать атрибуты ") + section;
             reviewRow(rows,"Ошибка",dpe,section,before,unread[group],group);
             return;
         }
-        oldText = reviewConfigValues(section,elem[dpe][section]);
+        oldText = reviewConfigValues(section,elem[address][section]);
         before = reviewConfig(oldText);
     }
     newText = reviewConfigValues(section,attrs);
@@ -296,27 +284,32 @@ void reviewComplex(string dpe, int kind, string section, mapping attrs, bool exi
 }
 
 dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &points, dyn_string names,
-                                 bool loadTypes, bool loadPoints, bit32 mask, bool namedDpid, mapping &unread) {
+                                 bool loadTypes, bool loadPoints, bit32 mask, bool namedDpid, mapping &unread,
+                                 string prefix = getSystemName(), int expectedId = 0) {
     dyn_dyn_string rows;
     mapping states, visiting, schemas, scheduled, skipped, catalogs, requestedAliases;
     dyn_string ready;
     unread.clear();
+    if (!genSystemReady(prefix,expectedId)) {
+        reviewRow(rows,"Ошибка","Para",genText("Target system","Система назначения"),"—",genOffline(prefix),"Para");
+        return rows;
+    }
     if (loadTypes) {
         if (!mappinglen(selected))
             reviewRow(rows,"Ошибка","DPT",genText("Type selection", "Выбор типов"),"—",genText("The selection contains no type definitions", "В выбранных данных нет определений типов"),genText("DPT import", "Загрузка DPT"));
         for (int i = 1; i <= mappinglen(selected); i++)
-            reviewType(mappingGetKey(selected,i),defs,selected,states,visiting,schemas,rows);
+            reviewType(mappingGetKey(selected,i),defs,selected,states,visiting,schemas,rows,prefix);
     }
     if (!loadPoints && mask == 0) return rows;
     if (!dynlen(names)) reviewRow(rows,"Ошибка","DP",genText("Point selection", "Выбор точек"),"—",genText("The selection contains no points", "В выбранных данных нет точек"),genText("DP import", "Загрузка DP"));
     for (int i = 1; i <= dynlen(names); i++) {
         string name = names[i], group = "DP " + name, reason;
-        bool exists = dpExists(name);
+        bool exists = genRelativeName(name) && dpExists(prefix + name);
         if (!mappingHasKey(points,name) || getType(points[name]) != MAPPING_VAR) reason = genText("Missing DP object in JSON", "Нет объекта DP в JSON");
-        else reason = importPoint(name,points[name],loadPoints,states,getSystemId(),true);
+        else reason = importPoint(name,points[name],loadPoints,states,getSystemId(prefix),true);
         if (reason != "") {
             skipped[name] = true;
-            reviewRow(rows,"Ошибка",name,"DP",exists ? dpTypeName(name) : genText("Missing", "Отсутствует"),reason,group);
+            reviewRow(rows,"Ошибка",name,"DP",exists ? dpTypeName(prefix + name) : genText("Missing", "Отсутствует"),reason,group);
             continue;
         }
         ready.append(name);
@@ -330,7 +323,7 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
             if (mappingHasKey(point,CONFIG_COMMON_NAME)) {
                 group += " / _common";
                 if (getType(point[CONFIG_COMMON_NAME]) == MAPPING_VAR)
-                    reviewCommon(name,point[CONFIG_COMMON_NAME],0,true,exists,group,rows,unread,requestedAliases);
+                    reviewCommon(name,point[CONFIG_COMMON_NAME],0,true,exists,group,rows,unread,requestedAliases,prefix);
                 else reviewRow(rows,"Ошибка",name,"_common","—",genText("Expected a JSON object", "Ожидается объект JSON"),group);
             }
         }
@@ -341,24 +334,24 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
         for (int j = 1; j <= mappinglen(point); j++) {
             string dpe = mappingGetKey(point,j);
             if (dpe == DP_DPTYPE || dpe == DP_NUMBER || dpe == CONFIG_COMMON_NAME) continue;
-            if ((dpe != name && strpos(dpe,name + ".") != 0) || getType(point[dpe]) != MAPPING_VAR) {
+            if (!genRelativeName(dpe) || (dpe != name && strpos(dpe,name + ".") != 0) || getType(point[dpe]) != MAPPING_VAR) {
                 reviewRow(rows,"Ошибка",dpe,"DPE","—",genText("Invalid data point element ", "Некорректная запись элемента DP ") + name,"DPE " + dpe);
                 continue;
             }
             mapping values = point[dpe];
-            bool exists = dpExists(dpe);
+            bool exists = dpExists(prefix + dpe);
             string path = substr(dpe,strlen(name));
             if (path == "") path = ".";
             string typ = point[DP_DPTYPE];
             bool pending = mappingHasKey(scheduled,name);
             bool checkSchema = pending || mappingHasKey(states,typ);
-            string futureKind = checkSchema ? reviewElementKind(typ,path,schemas) : "";
-            if (checkSchema && futureKind != "" && (!exists || (string)dpElementType(dpe) != futureKind)) pending = true;
+            string futureKind = checkSchema ? reviewElementKind(typ,path,schemas,prefix) : "";
+            if (checkSchema && futureKind != "" && (!exists || (string)dpElementType(prefix + dpe) != futureKind)) pending = true;
             for (int k = 1; k <= dynlen(sections); k++) {
                 string section = sections[k], group = "DPE " + dpe + " / " + section;
                 if (!getBit(mask,k-1) || (!mappingHasKey(values,section) && (k != 3 || !mappingHasKey(values,CONFIG_DISTRIB_NAME)))) continue;
                 mapping attrs, distrib;
-                string reason = prepareImportSection(dpe,values,section,k-1,catalogs,attrs,distrib,pending);
+                string reason = prepareImportSection(prefix + dpe,values,section,k-1,catalogs,attrs,distrib,pending);
                 if (checkSchema && (mappinglen(attrs) || mappinglen(distrib)) && futureKind == "")
                     reason = genText("The imported DPT does not contain this element", "После загрузки DPT в нём нет такого элемента");
                 else if (pending && futureKind != "" && strpos(futureKind," → ") < 0 &&
@@ -368,14 +361,14 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
                 if (!mappinglen(attrs) && !mappinglen(distrib)) continue;
                 int kind = values[DPE_ELEMENTTYPE];
                 int previousCount = dynlen(rows);
-                int priorKind = pending && exists ? dpElementType(dpe) : kind;
-                if (k == 1) reviewOriginal(dpe,attrs,kind,priorKind,exists,namedDpid,scheduled,skipped,schemas,group,rows,unread);
-                else if (k == 2) reviewCommon(dpe,attrs,kind,false,exists,group,rows,unread,requestedAliases);
+                int priorKind = pending && exists ? dpElementType(prefix + dpe) : kind;
+                if (k == 1) reviewOriginal(dpe,attrs,kind,priorKind,exists,namedDpid,scheduled,skipped,schemas,group,rows,unread,prefix);
+                else if (k == 2) reviewCommon(dpe,attrs,kind,false,exists,group,rows,unread,requestedAliases,prefix);
                 else {
                     bool removal = isConfigRemoval(attrs);
-                    reviewComplex(dpe,priorKind,section,attrs,exists,removal,group,rows,unread);
+                    reviewComplex(dpe,priorKind,section,attrs,exists,removal,group,rows,unread,prefix);
                     if (k == 3) {
-                        reviewComplex(dpe,priorKind,CONFIG_DISTRIB_NAME,distrib,exists,removal,group,rows,unread);
+                        reviewComplex(dpe,priorKind,CONFIG_DISTRIB_NAME,distrib,exists,removal,group,rows,unread,prefix);
                         int n = dynlen(rows);
                         if (!removal && rows[n-1][1] != "Ошибка" && rows[n][1] != "Ошибка" && rows[n-1][1] != rows[n][1]) {
                             if (rows[n-1][1] == "Совпадает") rows[n-1][1] = "Пересоздать конфиг";
