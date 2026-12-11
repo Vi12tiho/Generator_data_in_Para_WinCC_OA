@@ -24,6 +24,7 @@
 #uses &quot;generator/helper.ctl&quot;
 #uses &quot;generator/preview.ctl&quot;
 #uses &quot;generator/jsonPages.ctl&quot;
+#uses &quot;generator/batchImport.ctl&quot;
 #uses &quot;generator/distOperations.ctl&quot;
 #uses &quot;generator/uploaddata.ctl&quot;
 #uses &quot;generator/panel.ctl&quot;
@@ -280,7 +281,7 @@ dyn_string sourcePages;
 dyn_int pageSizes;
 string pagesPath;
 int sourcePart;
-bool pageReading, cancelPageRead;
+bool pageReading, cancelPageRead, batchRunning, batchStop;
 
 string pageLabel(int part) {
     return genText(&quot;Part &quot;, &quot;Часть &quot;) + (string)part + &quot;/&quot; + (string)dynlen(sourcePages);
@@ -586,8 +587,9 @@ void fillParaSummary(dyn_string types) {
 }
 
 void updateMainSummary() {
-    if (!mainReady || updatingLists) return;
+    if (!mainReady || updatingLists || batchRunning) return;
     bool fromFile = mainPage == MODE_IMPORT;
+    AllPartsBtn.visible(fromFile &amp;&amp; dynlen(sourcePages) &gt; 1 &amp;&amp; !pageReading);
     dyn_string types = fromFile ? dfile.dsseldpt : dpara.dsseldpt;
     dyn_string points = selectedPoints(fromFile);
     int picked = fromFile ? dynlen(dfile.dsseldp) : dynlen(dpara.dsseldp);
@@ -611,7 +613,7 @@ void updateMainSummary() {
                + genText(&quot;. Select the points to import or clear the filter and press Enter.&quot;, &quot;. Отметьте нужные DP или очистите маску и нажмите Enter.&quot;);
     }
     if (fromFile &amp;&amp; dynlen(sourcePages)&gt;1 &amp;&amp; !pageReading)
-        status = pageLabel(sourcePart) + genText(&quot; · Only this part will be imported. &quot;, &quot; · Загружается только эта часть. &quot;) + status;
+        status = pageLabel(sourcePart) + genText(&quot; · Current selection. &quot;, &quot; · Текущая выборка. &quot;) + status;
     MainScope.text(status);
     if (fromFile &amp;&amp; sourceName != &quot;&quot; &amp;&amp; !reviewOpen) LoadDataToParaBtn.enabled(appliedMask == &quot;&quot; || picked &gt; 0);
     if (mainPage == MODE_SERVICE) {
@@ -731,6 +733,141 @@ bool chooseSourcePart(string path) {
     if (selected == dynlen(sourcePages)+1) return false;
     if (selected &gt; 0 &amp;&amp; selected != sourcePart) switchSourcePart(selected);
     return true;
+}
+
+// Все части открытого JSON. Выбор на экране сохраняем до конца операции.
+void setBatchBusy(bool busy) {
+    batchRunning = busy;
+    reviewOpen = busy;
+    dyn_string controls = makeDynString(&quot;ImportPageBtn&quot;,&quot;ExportPageBtn&quot;,&quot;ServicePageBtn&quot;,&quot;SystemBtn&quot;,&quot;OpenConfigEditorBtn&quot;,
+        &quot;UpdateCataloglsBtn&quot;,&quot;DptFileSelList&quot;,&quot;DpFileSelList&quot;,&quot;MaskTextField&quot;,&quot;CheckBoxLoadConfig&quot;,
+        &quot;StopOnImportError&quot;,&quot;NamedDpid&quot;,&quot;LoadDataToParaBtn&quot;,&quot;AllPartsBtn&quot;,TAB_FILE);
+    for (int i = 1; i &lt;= dynlen(controls); i++) setValue(controls[i],&quot;enabled&quot;,!busy);
+    if (busy) {
+        batchStop = false;
+        ReadDataFromFileBtn.text(genText(&quot;Stop&quot;, &quot;Остановить&quot;));
+        resetProgressBars(pLoadBars,pLoadBarMain,loadBox);
+        ProgressBarLoad.minimum = 0;
+        ProgressBarLoad.maximum = dynlen(sourcePages);
+        ProgressBarLoad.progress = 0;
+        ProgressBarLoad.visible(true);
+    } else {
+        ReadDataFromFileBtn.text(pageLabel(sourcePart) + genText(&quot; · Select…&quot;,&quot; · Выбрать…&quot;));
+        ReadDataFromFileBtn.enabled(true);
+        updateSystemButton();
+        updateMainSummary();
+    }
+}
+
+bool showBatchReport(mapping &amp;parts, mapping &amp;counts, mapping &amp;options, bool result, string message) {
+    string prefix = options[&quot;prefix&quot;];
+    string title = result ? genText(&quot;All parts · Import results&quot;, &quot;Все части · Результат загрузки&quot;) :
+                            genText(&quot;All parts · Import preview&quot;, &quot;Все части · Предпросмотр&quot;);
+    string data = jsonEncode(makeMapping(&quot;batch&quot;,true,&quot;parts&quot;,parts,&quot;counts&quot;,counts,&quot;result&quot;,result,
+                             &quot;strict&quot;,options[&quot;strict&quot;],&quot;scope&quot;,options[&quot;scope&quot;],&quot;notice&quot;,message,
+                             &quot;total&quot;,dynlen(sourcePages)),true);
+    dyn_anytype answer;
+    int rc = childPanel(makeDynAnytype(myModuleName(),&quot;InfoTabs/importPreview.xml&quot;,myPanelName(),
+                        title + &quot; — &quot; + systemLabel(prefix),35,45,1.0,false,makeDynString(&quot;$review:&quot; + data),true),answer);
+    return rc == 0 &amp;&amp; dynlen(answer) == 1 &amp;&amp; (string)answer[1] == &quot;apply&quot;;
+}
+
+void runBatchImport() {
+    if (reviewOpen || pageReading || mainPage != MODE_IMPORT || dynlen(sourcePages) &lt; 2) return;
+    if (dynlen(dfile.dsseldp) || appliedMask != &quot;&quot; || MaskTextField.text() != &quot;&quot;) {
+        MainScope.text(genText(&quot;Clear the DP selection and mask first. Selected DPTs apply to all parts.&quot;,
+                               &quot;Снимите выделение DP и очистите маску. Выбор DPT действует на все части.&quot;));
+        return;
+    }
+    string prefix = writeSystem;
+    int sysId = writeSystemId;
+    if (!requireSystem(prefix,sysId)) return;
+    bool strict = StopOnImportError.state(0);
+    bit32 mask;
+    dyn_string sections = makeDynString(&quot;DPT&quot;,&quot;DP&quot;,&quot;_original&quot;,&quot;_common&quot;,&quot;_address&quot;,&quot;_alert_hdl&quot;,&quot;_archive&quot;), enabledSections;
+    for (int i = 0; i &lt; 7; i++) {
+        if (!CheckBoxLoadConfig.state(i)) continue;
+        enabledSections.append(sections[i+1]);
+        if (i &gt;= 2) setBit(mask,i-2,true);
+    }
+    if (!dynlen(enabledSections)) {
+        MainScope.text(genText(&quot;Select import categories&quot;, &quot;Отметьте, что загрузить&quot;));
+        return;
+    }
+    mapping filter;
+    for (int i = 1; i &lt;= dynlen(dfile.dsseldpt); i++) filter[dfile.dsseldpt[i]] = true;
+    string scope = sourceName + &quot; · &quot; + (mappinglen(filter) ? strjoin(dfile.dsseldpt,&quot;, &quot;) : genText(&quot;All DPTs&quot;,&quot;Все DPT&quot;)) +
+                   &quot; · &quot; + strjoin(enabledSections,&quot;, &quot;);
+    if (NamedDpid.state(0) &amp;&amp; getBit(mask,0)) scope += genText(&quot; · DPID by name&quot;,&quot; · DPID по имени&quot;);
+    mapping options = makeMapping(&quot;prefix&quot;,prefix,&quot;id&quot;,sysId,&quot;strict&quot;,strict,&quot;types&quot;,CheckBoxLoadConfig.state(0),
+                                   &quot;points&quot;,CheckBoxLoadConfig.state(1),&quot;mask&quot;,mask,&quot;named&quot;,NamedDpid.state(0),
+                                   &quot;filter&quot;,filter,&quot;scope&quot;,scope);
+    mapping defs = dfile.mdpt, selected = createMappingOfSelectedDataPointTypesFromFileList();
+    mapping plan, results, counts = batchCounts(), actual = batchCounts(), typeResults;
+    int total = dynlen(sourcePages);
+    bool confirmed = false;
+    string message;
+    setBatchBusy(true);
+    try {
+        // До единственного подтверждения ничего не записываем, включая DPT.
+        for (int pass = 1; pass &lt;= 2; pass++) {
+            bool write = pass == 2;
+            ProgressBarLoad.progress = 0;
+            for (int i = 1; i &lt;= total; i++) {
+                string key = (string)i;
+                if (batchStop) { message = genText(&quot;Stopped by user&quot;, &quot;Остановлено пользователем&quot;); break; }
+                if (prefix != writeSystem || sysId != writeSystemId || !genSystemReady(prefix,sysId)) {
+                    message = pageLabel(i) + &quot; · &quot; + genOffline(prefix);
+                    break;
+                }
+                MainScope.text((write ? genText(&quot;Importing&quot;, &quot;Загрузка&quot;) : genText(&quot;Checking&quot;, &quot;Проверка&quot;)) +
+                               &quot; · &quot; + pageLabel(i) + &quot; · &quot; + systemLabel(prefix) + &quot; · &quot; + sourceName);
+                mapping info;
+                dyn_string issues;
+                string expected = write ? (string)plan[key][&quot;signature&quot;] : &quot;&quot;;
+                string reason = batchPart(sourcePages[i],i,options,defs,selected,expected,info,issues,typeResults,batchStop);
+                if (reason != &quot;&quot;) {
+                    message = pageLabel(i) + &quot; · &quot; + reason;
+                    break;
+                }
+                if (write) {
+                    results[key] = info;
+                    batchAdd(actual,info);
+                    addLogEntry(pageLabel(i) + genText(&quot; · Written &quot;, &quot; · Записано &quot;) + (string)info[&quot;writes&quot;] +
+                                genText(&quot; · Errors &quot;, &quot; · Ошибок &quot;) + (string)info[&quot;errors&quot;]);
+                    for (int j = 1; j &lt;= dynlen(issues); j++) addLogEntry(pageLabel(i) + &quot; · &quot; + issues[j]);
+                    if (strict &amp;&amp; (dynlen(issues) || (int)info[&quot;errors&quot;] &gt; 0)) {
+                        message = pageLabel(i) + genText(&quot; · Stopped on error&quot;, &quot; · Прервано при ошибке&quot;);
+                        break;
+                    }
+                } else {
+                    plan[key] = info;
+                    batchAdd(counts,info);
+                }
+                ProgressBarLoad.progress = i;
+                delay(0,1);
+            }
+            if (message != &quot;&quot; || write) break;
+            if (batchStop) { message = genText(&quot;Stopped before writing&quot;, &quot;Остановлено до записи&quot;); break; }
+            if (!showBatchReport(plan,counts,options,false,&quot;&quot;) || (int)counts[&quot;writes&quot;] &lt; 1 ||
+                (strict &amp;&amp; (int)counts[&quot;errors&quot;] &gt; 0)) break;
+            confirmed = true;
+            isalldata = false;
+            addLogEntry(genText(&quot;Import all parts · &quot;, &quot;Загрузка всех частей · &quot;) + systemLabel(prefix) + &quot; · &quot; + scope);
+        }
+    } catch {
+        message = genText(&quot;Import interrupted. Check the current part in Para.&quot;,
+                          &quot;Загрузка прервана. Проверьте текущую часть в Para.&quot;);
+    } finally {
+        setBatchBusy(false);
+    }
+    // Не выходим из try через return. В CTRL 3.18 это оставляло кнопки выключенными.
+    if (!confirmed &amp;&amp; message == &quot;&quot;) return;
+    if (confirmed &amp;&amp; (options[&quot;types&quot;] || options[&quot;points&quot;]) &amp;&amp; prefix == readSystem) refreshParaLists();
+    if (message == &quot;&quot;) message = (int)actual[&quot;errors&quot;] ? genText(&quot;Completed with errors&quot;,&quot;Завершено с ошибками&quot;) :
+                                                        genText(&quot;Import complete&quot;,&quot;Загрузка завершена&quot;);
+    addLogEntry(message);
+    showBatchReport(results,actual,options,true,message);
 }
 
 void showMainPage(int page) {
@@ -1067,6 +1204,38 @@ void showMainPage(int page) {
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
   </shape>
+  <shape Name="AllPartsBtn" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">331</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">14 395</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="TabOrder">51</prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+    </prop>
+    <prop name="Location">14 395</prop>
+    <prop name="Size">346 34</prop>
+    <prop name="BorderStyle">Styled</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Предпросмотр всех частей…</prop><prop name="en_US.utf8">Preview all parts…</prop><prop name="de_AT.utf8">Preview all parts…</prop></prop>
+    <prop name="minimumSize">150 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) {
+    if (this.enabled) runBatchImport();
+}
+]]></script>
+   </events>
+  </shape>
   <shape Name="ReadDataFromFileBtn" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">256</prop>
@@ -1100,6 +1269,12 @@ void showMainPage(int page) {
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event)
 {
+    if (batchRunning) {
+        batchStop = true;
+        this.enabled(false);
+        MainScope.text(genText(&quot;Stopping after this part…&quot;,&quot;Остановка после текущей части…&quot;));
+        return;
+    }
     if (pageReading) { cancelPageRead = true; return; }
     if (reviewOpen) return;
     shape jsonFilesList, tree;
@@ -3175,6 +3350,7 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
    <properties>
     <prop idx="0" name="shapeSerial">325</prop>
     <prop idx="1" name="groupSerial">4</prop>
+    <prop idx="2" name="shapeSerial">331</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">VBox</prop>
    </properties>

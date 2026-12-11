@@ -162,6 +162,8 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
     }
     int sysId = getSystemId(prefix);
     mapping typeResults, visiting, catalogs, skippedPoints;
+    // При загрузке всех частей учитываем отказы создания DPT из первой части.
+    if (!loadTypes && mappingHasKey(unread,"_batchTypes")) typeResults = unread["_batchTypes"];
     if (loadTypes) {
         if (!mappinglen(selected)) {
             importIssue(genText("DPT import", "Загрузка DPT"), genText("The selection contains no type definitions", "В выбранных данных нет определений типов"), issues);

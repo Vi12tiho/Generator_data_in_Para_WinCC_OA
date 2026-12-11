@@ -225,6 +225,73 @@ void showTotals() {
     }
 }
 
+// В режиме всех частей показываем компактную сводку, не строя дерево на весь файл.
+void showBatchOverview(mapping &amp;doc) {
+    showingResult = doc[&quot;result&quot;];
+    mapping counts = doc[&quot;counts&quot;], parts = doc[&quot;parts&quot;];
+    int n = doc[&quot;total&quot;], writes = counts[&quot;writes&quot;], errors = counts[&quot;errors&quot;];
+    bool blocked = (bool)doc[&quot;strict&quot;] &amp;&amp; errors &gt; 0;
+    string policy = doc[&quot;strict&quot;] ? genText(&quot;Stop on first error&quot;,&quot;До первой ошибки&quot;) :
+                                    genText(&quot;Continue on error&quot;,&quot;С пропуском ошибок&quot;);
+    Summary.text = (showingResult ? (string)doc[&quot;notice&quot;] : policy) + &quot; · &quot; + (string)doc[&quot;scope&quot;];
+    Legend.text = genText(&quot;Parts &quot;,&quot;Части &quot;) + (string)mappinglen(parts) + &quot;/&quot; + (string)n +
+                  &quot;     DP &quot; + (string)counts[&quot;dp&quot;] + (showingResult ? genText(&quot;     Written &quot;,&quot;     Записано &quot;) : genText(&quot;     To write &quot;,&quot;     К записи &quot;)) +
+                  (string)writes + genText(&quot;     Of which removals &quot;,&quot;     Из них удалений &quot;) + (string)counts[&quot;removed&quot;] +
+                  genText(&quot;     Errors &quot;,&quot;     Ошибок &quot;) + (string)errors + genText(&quot;     Skipped &quot;,&quot;     Пропущено &quot;) + (string)counts[&quot;skipped&quot;] +
+                  genText(&quot;     Matched &quot;,&quot;     Совпало &quot;) + (string)counts[&quot;same&quot;];
+    ReviewTree.addColumn(genText(&quot;Part / examples&quot;,&quot;Часть / примеры&quot;));
+    ReviewTree.addColumn(showingResult ? genText(&quot;Written&quot;,&quot;Записано&quot;) : genText(&quot;To write&quot;,&quot;К записи&quot;));
+    ReviewTree.addColumn(genText(&quot;Removals / errors&quot;,&quot;Удаления / ошибки&quot;));
+    ReviewTree.addColumn(genText(&quot;Matched / skipped&quot;,&quot;Совпало / пропущено&quot;));
+    for (int j = 0; j &lt; 4; j++) ReviewTree.setColumnWidthMode(j,TREE_WIDTH_STRETCH);
+    ReviewTree.rootIsDecorated = true;
+    for (int i = 1; i &lt;= n; i++) {
+        string key = (string)i, title = genText(&quot;Part &quot;,&quot;Часть &quot;) + key;
+        if (!mappingHasKey(parts,key)) {
+            string id = treeNode(&quot;&quot;,&quot;part&quot;,key,title,&quot;struct&quot;);
+            ReviewTree.setText(id,1,genText(&quot;Not processed&quot;,&quot;Не обработана&quot;));
+            continue;
+        }
+        mapping part = parts[key];
+        string id = treeNode(&quot;&quot;,&quot;part&quot;,key,title + &quot; · &quot; + (string)part[&quot;dp&quot;] + &quot; DP&quot;,&quot;struct&quot;);
+        ReviewTree.setText(id,1,(string)part[&quot;writes&quot;]);
+        ReviewTree.setText(id,2,(string)part[&quot;removed&quot;] + &quot; / &quot; + (string)part[&quot;errors&quot;]);
+        ReviewTree.setText(id,3,(string)part[&quot;same&quot;] + &quot; / &quot; + (string)part[&quot;skipped&quot;]);
+        if ((int)part[&quot;errors&quot;]) paintStatus(id,&quot;!&quot;);
+        else if ((int)part[&quot;removed&quot;]) paintStatus(id,&quot;-&quot;);
+        else if ((int)part[&quot;writes&quot;]) paintStatus(id,&quot;~&quot;);
+        dyn_dyn_string samples = part[&quot;examples&quot;];
+        for (int k = 1; k &lt;= dynlen(samples); k++) {
+            dyn_string row = samples[k];
+            string child = treeNode(id,&quot;example&quot;,(string)k,row[2] + &quot;  &quot; + row[3],&quot;configattr&quot;);
+            putValues(child,statusLabel(row[1],&quot;&quot;),row[1],row[2],row[3],row[4],row[5],title,false);
+            // В строках примеров под счётчиками показываем значения с явными подписями.
+            ReviewTree.setText(child,2,genText(&quot;Before · &quot;,&quot;Было · &quot;) + row[4]);
+            string label = row[1] == &quot;!&quot; ? genText(&quot;Reason · &quot;,&quot;Причина · &quot;) :
+                           (showingResult ? genText(&quot;Result · &quot;,&quot;Итог · &quot;) : genText(&quot;After · &quot;,&quot;Станет · &quot;));
+            ReviewTree.setText(child,3,label + row[5]);
+            if (row[1] == &quot;!&quot;) errorsInTree.append(child);
+        }
+    }
+    Footer.visible(true);
+    if (showingResult) {
+        Footer.text = mappinglen(parts) &lt; n ? genText(&quot;Earlier writes remain in Para.&quot;, &quot;Сделанные записи остаются в Para.&quot;) : policy;
+        Cancel.text = genText(&quot;Close&quot;,&quot;Закрыть&quot;);
+        Apply.visible(errors &gt; 0);
+        Apply.enabled(errors &gt; 0);
+        Apply.text = genText(&quot;Next error&quot;,&quot;К ошибке&quot;);
+    } else {
+        Footer.text = blocked ? genText(&quot;Strict mode. Resolve errors first.&quot;,&quot;Строгий режим. Исправьте ошибки.&quot;) :
+                      (writes ? genText(&quot;One confirmation for all parts.&quot;,&quot;Одно подтверждение для всех частей.&quot;) :
+                                genText(&quot;No changes to write.&quot;,&quot;Нет изменений для записи.&quot;));
+        Apply.text = genText(&quot;Apply all&quot;,&quot;Применить всё&quot;);
+        Apply.enabled(writes &gt; 0 &amp;&amp; !blocked);
+    }
+    ReviewDetail.text = genText(&quot;Expand a part for examples. Select a field to compare its values.&quot;,
+                                &quot;Раскройте часть для примеров. Выберите поле для сравнения значений.&quot;);
+    if (dynlen(errorsInTree)) nextResultItem();
+}
+
 void finishReview(string answer) {
     panelOff(makeDynAnytype(myModuleName(),myPanelName(),makeDynAnytype(answer)));
 }
@@ -245,6 +312,7 @@ void nextResultItem() {
 ]]></script>
   <script name="Initialize" isEscaped="1"><![CDATA[main() {
     mapping doc = jsonDecode(getDollarValue(&quot;$review&quot;));
+    if (mappingHasKey(doc,&quot;batch&quot;)) { showBatchOverview(doc); return; }
     if (!mappingHasKey(doc,&quot;rows&quot;)) return;
     dyn_dyn_string rows = doc[&quot;rows&quot;];
     mapping types = doc[&quot;pointTypes&quot;];

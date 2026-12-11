@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-11 — Import all JSON parts
+
+**Before** — each part required a separate selection, preview and confirmation.
+
+**After** — **Preview all parts** shows a combined summary. **Apply all** imports the parts in sequence with a progress bar, a stop button and a per-part report. In strict mode a preview error in any part blocks the entire run.
+
 ## 2026-12-11 — Importing large JSON files and checking changes before writing
 
 **Before** — the panel decoded the entire file in memory. A truncated file could raise an exception. Strict mode could write some changes even when the preview already showed an error.

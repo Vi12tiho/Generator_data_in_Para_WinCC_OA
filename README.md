@@ -114,7 +114,16 @@ Local imports skip matching alerts and archives, including trailing empty transl
 3. Choose the points, review the changes and click **Apply**. With no selection, the checked categories cover all DPs in the current part and all DPTs. Repeat for each part you need. Each write requires separate confirmation. Switching parts clears the selection and mask.
 4. If you edit the source JSON, choose **Read the file again** in the part menu. Until then, the panel uses the snapshot in memory.
 
-Strict mode checks the selected data in each part independently. If the panel cannot find a boundary because an individual DP is too large, it reports the problem. Try exporting that point with fewer configs.
+For manual imports, strict mode applies to the selected part. If the panel cannot find a boundary because an individual DP is too large, it reports the problem. Try exporting that point with fewer configs.
+
+### Importing all parts with one confirmation
+
+1. Open the file, choose the destination and check the categories. Select one or more DPTs to limit the entire run, or leave the type selection empty for all types. Clear individual DP selections and the mask, then press **Enter**.
+2. Click **Preview all parts…** below the file list. Checking starts at the first part regardless of the current view. The summary shows operations and removals for each part. Expand a row for examples. To inspect a complete tree, close the summary and preview that part separately.
+3. Click **Apply all**. In strict mode a preview error even in the last part blocks the entire run. Continue-on-error mode processes valid entries. The panel checks each part against Para again before writing. If the plan has changed, the run stops. Preview the file again.
+4. The progress bar tracks the check and then the write by part. **Stop** replaces the part selector during the run. A write already in progress finishes its part. The next part will not start. The report shows writes, matches, skips, errors and unprocessed parts. Earlier writes remain in Para.
+
+Parts follow the order in the file. For DPID transfer by name the target must be available when its part is processed. If necessary, create the DPs first and import values in a second pass.
 
 ## Export from Para
 
