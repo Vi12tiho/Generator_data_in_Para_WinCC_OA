@@ -248,6 +248,28 @@ void reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exi
 void reviewComplex(string dpe, int kind, string section, mapping attrs, bool exists, bool removal,
                    string group, dyn_dyn_string &rows, mapping &unread, string prefix = getSystemName()) {
     string address = prefix + dpe;
+    if (prefix != getSystemName() && (section == CONFIG_ALERT_HDL_NAME || section == CONFIG_ARCHIVE_NAME)) {
+        mapping previous, next, changes;
+        string reason = distPlan(address,kind,section,attrs,exists,previous,next,changes);
+        string missing = genText("Missing", "Отсутствует");
+        mapping oldFields = reviewConfigValues(section,previous), newFields = reviewConfigValues(section,next);
+        string oldValue = mappinglen(previous) ? reviewConfig(oldFields) : missing;
+        if (reason != "") {
+            unread[group] = reason;
+            reviewRow(rows,"Ошибка",dpe,section,mappinglen(previous) ? oldValue : "—",reason,group);
+            return;
+        }
+        // Помимо ошибок чтения передаём снимок для защиты от изменения во время длинной загрузки.
+        if (mappinglen(changes)) {
+            if (!mappingHasKey(unread,"_distBefore")) unread["_distBefore"] = makeMapping();
+            unread["_distBefore"][group] = previous;
+        }
+        string action = !mappinglen(changes) ? "Совпадает" :
+                         (removal ? "Удалить конфиг" : (mappinglen(previous) ? "Изменить" : "Создать"));
+        reviewRow(rows,action,dpe,section,oldValue,removal ? missing : reviewConfig(newFields),group);
+        rows[dynlen(rows)][7] = jsonEncode(makeMapping("before",oldFields,"after",newFields,"dist",true),true);
+        return;
+    }
     int current = exists ? readImportConfigType(address + ":" + section + ".._type") : DPCONFIG_NONE;
     if (current < 0) {
         unread[group] = genText("Could not read the type of ", "Не удалось прочитать тип ") + section;
@@ -453,7 +475,9 @@ dyn_dyn_string importReviewResults(dyn_dyn_string rows, mapping &handled, dyn_st
         bool verifyField = row[3] == "_original.value" || strpos(row[3],"_common.") == 0;
         if (visited && reason == "" && change && verifyField && (!readBack || now != row[5]))
             reason = readBack ? genText("The value in Para differs from the expected value after writing", "После записи значение в Para отличается от ожидаемого") : genText("Could not read back the value from Para", "Не удалось прочитать значение в Para после записи");
-        if (visited && reason != "" && !(change && readBack && now == row[5])) {
+        mapping meta;
+        if (dynlen(row) > 6) meta = jsonDecode(row[7]);
+        if (visited && reason != "" && (mappingHasKey(meta,"dist") || !(change && readBack && now == row[5]))) {
             row[1] = "Ошибка"; row[5] = reason + (readBack ? genText("\nIn Para: ", "\nВ Para: ") + now : ""); reported[group] = true;
         } else if (!visited || !change) {
             row[1] = "Пропущено"; row[5] = readBack ? now : genText("Not written", "Без записи");
@@ -461,8 +485,6 @@ dyn_dyn_string importReviewResults(dyn_dyn_string rows, mapping &handled, dyn_st
             row[1] = "Применено";
             if (readBack) row[5] = now;
         }
-        mapping meta;
-        if (dynlen(row) > 6) meta = jsonDecode(row[7]);
         if (mappingHasKey(meta,"before")) {
             if (mappingHasKey(actualAttrs,group) && mappingHasKey(actualAttrs[group],row[3])) {
                 meta["after"] = actualAttrs[group][row[3]];

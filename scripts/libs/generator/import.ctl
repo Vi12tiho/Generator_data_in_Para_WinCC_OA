@@ -1,6 +1,7 @@
 #uses "generator/locale.ctl"
 #uses "generator/parapoints.ctl"
 #uses "generator/paraconfigelement.ctl"
+#uses "generator/remoteImport.ctl"
 
 // Принимаем частичную выгрузку с одним разделом. Списки заполняем только после проверки всего заголовка.
 string readParaJsonDocument(anytype document, mapping &types, mapping &points, string &versionWarning) {
@@ -49,16 +50,17 @@ string prepareImportSection(string dpe, mapping &values, string section, int bit
     if (!importElementTypeMatches(dpe,(string)values[DPE_ELEMENTTYPE],actual,section))
         return genText("dpElementType in JSON ", "dpElementType в JSON ") + (string)values[DPE_ELEMENTTYPE] + genText(", in the project ", ", в проекте ") + (string)actual;
 
-    // Для замены конфига нужен сброс _type. Через Dist он может завершиться
-    // отказом уже после снятия _active. Блокируем до любых изменений.
-    // Списки драйверов PMON и режим архива useNGA() также относятся к местному проекту.
-    if (bit >= 2 && genOwner(dpe) != getSystemName())
-        return genLocalOnly(section);
+    // Список драйверов PMON относится только к местной системе.
+    bool remote = genOwner(dpe) != getSystemName();
+    if (remote && bit == 2) return genLocalOnly(section);
 
     // Маркер удаления не требует существования драйвера, группы архива или класса аларма из старого JSON.
     if (mappingHasKey(attrs, "$remove") || mappingHasKey(distrib, "$remove")) {
         if (bit < 2 || !isConfigRemoval(attrs)) return genText("Invalid $remove command", "Некорректная команда $remove");
         if (bit == 2 && !isConfigRemoval(distrib)) return genText("Removal requires $remove in both _address and _distrib", "Для удаления нужны $remove в _address и _distrib");
+    } else if (remote && bit >= 3) {
+        // Классы и группы проверяет distPlan на стороне выбранной системы.
+        return "";
     } else if (bit == 2) {
         if (mappinglen(attrs) == 0 || mappinglen(distrib) == 0) return genText("An address requires both _address and _distrib", "Для адреса нужны оба раздела _address и _distrib");
         if (!mappingHasKey(catalogs, "drivers")) catalogs["drivers"] = createMappingOfDriversManager();
@@ -109,10 +111,14 @@ string prepareImportSection(string dpe, mapping &values, string section, int bit
 }
 
 string applyImportSection(string dpe, mapping &values, string section, int bit, mapping &catalogs,
-                          bool namedDpid = false, mapping skippedPoints = makeMapping()) {
+                          bool namedDpid = false, mapping skippedPoints = makeMapping(), int sysId = 0, mapping reviewed = makeMapping()) {
     mapping attrs, distrib;
     string reason = prepareImportSection(dpe, values, section, bit, catalogs, attrs, distrib);
     if (reason != "" || (!mappinglen(attrs) && !mappinglen(distrib))) return reason;
+    if (bit >= 3 && genOwner(dpe) != getSystemName()) {
+        if (isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars,pLoadBarMain,bit+2);
+        return applyRemoteConfig(dpe,values[DPE_ELEMENTTYPE],section,attrs,sysId,reviewed);
+    }
     mapping params = makeMapping(dpe, values);
     params[dpe][section] = attrs;
     int start = messagelist.messageCount();
@@ -180,6 +186,10 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
     }
     for (int i = 1; i <= dynlen(names); i++) {
         string name = names[i];
+        if (prefix != getSystemName() && !genSystemReady(prefix,sysId)) {
+            importIssue("Para",genOffline(prefix),issues);
+            return issues;
+        }
         string reason;
         if (!mappingHasKey(points, name) || getType(points[name]) != MAPPING_VAR) reason = genText("Missing DP object in JSON", "Нет объекта DP в JSON");
         else reason = importPoint(name, points[name], loadPoints, typeResults, sysId);
@@ -241,7 +251,12 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
                         }
                         continue;
                     }
-                } else reason = applyImportSection(prefix + dpe,values,sections[k],k-1,catalogs,namedDpid,skippedPoints);
+                } else {
+                    mapping reviewed;
+                    if (mappingHasKey(unread,"_distBefore") && mappingHasKey(unread["_distBefore"],group))
+                        reviewed["before"] = unread["_distBefore"][group];
+                    reason = applyImportSection(prefix + dpe,values,sections[k],k-1,catalogs,namedDpid,skippedPoints,sysId,reviewed);
+                }
                 if (report) handled[group] = reason;
                 if (reason != "") {
                     importIssue("DPE " + dpe + " / " + sections[k], reason, issues);

@@ -28,7 +28,15 @@ Open the system menu next to **Config editor**. It lists the local system and sy
 
 For example, to copy `NPS1_NA1.Speed` from `ParaLab` to `ParaPeer`, export the value from `ParaLab` with **Portable export (no dpNo)** enabled. Open the file, choose **Write to · ParaPeer**, check **Values · _original** and preview the import. If the point needs to be created, also check **Data points · DP**. Its type must already exist on `ParaPeer`.
 
-Remote import can verify DPTs, create DPs and write `_original` and `_common` with the current user's permissions. Exporting or verifying a remote DPT requires at least one instance of that type. To create or change a DPT or import addresses, alarms or archives from JSON, open the panel on the destination system. You can still edit individual attributes of existing alarms, such as the active flag, in the config editor.
+### Importing JSON over Dist
+
+In **Import to Para**, use **Write to** to select the destination. **Verify DPTs** checks a type against an existing DP. Create or change types and import addresses locally. Switching back to the local system restores the previous address selection.
+
+In addition to creating DPs and writing `_original` and `_common`, you can select **Alarms · _alert_hdl** and **Archives · _archive**. The panel creates missing configs and updates existing fields in place. For example, to move a shared limit from 55 to 61, set both `".2._u_limit": 61` and `".3._l_limit": 61` in `_alert_hdl`. To change the smoothing interval of group 2, set `".2._std_time": 9.25` in `_archive`. Other settings remain unchanged.
+
+- **Alarms.** Binary alarms and continuous numeric ranges are supported. Alarm classes must exist at the destination. Enabled handlers and pending alarms block edits and removal. Check the alarm state first and disable the handler separately in Para or the editor if needed. Change the number of ranges of an existing alarm locally.
+- **Archives.** Use an NGA value group on the destination system. You can add a second group while keeping the first one. Missing groups and references to another system block the config write.
+- **Removal.** To delete a config, set its entire section to `{"$remove": true}` and check the removal in the preview. Omitted sections and groups stay in place. If the selected fields have changed since the comparison, review the import again.
 
 ## Import scope and confirmation
 
@@ -71,7 +79,7 @@ Edit writable cells and click **Preview changes**. Confirm with **Apply**. If a 
 - **Alarms.** To move the boundary between ranges 2 and 3, choose `_alert_hdl → Range 3 → Lower limit`. The editor updates the upper limit of range 2 as well. This requires continuous ranges without hysteresis, disabled alert handling and no outstanding or unacknowledged alarms. The editor never disables alert handling automatically.
 - **Archives.** Under `_archive → Group 2`, select the fields you need and click **Show in table**. Enter an existing NGA value group name on the selected system without a system prefix. Set the smoothing code (0–9), a non-negative tolerance or an interval in seconds, e.g. `9.25`. The tooltip explains the codes. The smoothing mode determines which settings apply.
 
-The editor changes only the selected fields of an existing config. If another user changes that group's settings, reload the table before writing. Remote JSON import of `_archive` and `_alert_hdl` remains unavailable.
+The editor changes only the selected fields of an existing config. If another user changes that group's settings, reload the table before writing.
 
 ## Delete points or types
 

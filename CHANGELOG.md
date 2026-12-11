@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-11 — Alarm and archive imports over Dist
+
+**Before** — selecting another system blocked JSON imports of `_alert_hdl` and `_archive`.
+
+**After** — the panel creates missing configs and updates the supplied fields in place. Removal requires `$remove`. Enabled handlers and pending alarms block alarm edits and removal. Remote DPTs are checked only, and address selection is disabled.
+
 ## 2026-12-10 — Archive groups in the config editor
 
 **Before** — remote archive settings were read-only. The editor displayed smoothing intervals as dates.

@@ -278,6 +278,7 @@ string sourceName, appliedMask;
 // У загрузки и выгрузки разные системы. Смена назначения не сбрасывает уже открытый JSON.
 string readSystem, writeSystem;
 int readSystemId, writeSystemId;
+bool localAddressSelected;
 
 string currentSystemPrefix() {
     return mainPage == MODE_IMPORT ? writeSystem : readSystem;
@@ -308,6 +309,13 @@ void selectGeneratorSystem(string prefix, int sysId) {
     if (reviewOpen || updatingLists || !requireSystem(prefix,sysId)) return;
     ActivateDelBtns.checked = false;
     if (mainPage == MODE_IMPORT) {
+        // Адреса привязаны к местным драйверам. Сохраняем выбор до возврата в свою систему.
+        bool local = prefix == getSystemName();
+        if (writeSystem == getSystemName()) localAddressSelected = CheckBoxLoadConfig.state(4);
+        CheckBoxLoadConfig.itemEnabled(4,local);
+        CheckBoxLoadConfig.state(4,local &amp;&amp; localAddressSelected);
+        CheckBoxLoadConfig.text(0,local ? genText(&quot;Data point types · DPT&quot;,&quot;Типы точек · DPT&quot;) :
+                                           genText(&quot;Verify DPTs&quot;,&quot;Проверить DPT&quot;));
         writeSystem = prefix;
         writeSystemId = sysId;
     } else {
@@ -570,7 +578,7 @@ void showMainPage(int page) {
     if (service &amp;&amp; readSystem != getSystemName())
         MainHint.text(genText(&quot;Deletion is local only. Select the local system to use maintenance.&quot;, &quot;Удаление доступно только в местной системе. Выберите её для обслуживания.&quot;));
     if (fromFile &amp;&amp; writeSystem != getSystemName())
-        MainHint.text(genText(&quot;Remote import supports DPT checks, DP creation, values and general properties.&quot;, &quot;Удалённая загрузка поддерживает сверку DPT, создание DP, значения и общие свойства.&quot;));
+        MainHint.text(genText(&quot;Dist checks DPTs and imports DPs, values, properties, alarms and NGA archives. Addresses are local only.&quot;, &quot;Dist проверяет DPT и загружает DP, значения, свойства, алармы и архивы NGA. Адреса доступны локально.&quot;));
     showMainDetail(false);
 }
 ]]></script>
@@ -2131,7 +2139,7 @@ void reviewAndLoad() {
     dyn_string pointsToLoad = selectedPoints(true);
     bit32 configs;
     for (int i = 0; i &lt; 5; i++)
-        setBit(configs, i, CheckBoxLoadConfig.state(i + 2));
+        setBit(configs, i, CheckBoxLoadConfig.state(i + 2) &amp;&amp; (i != 2 || prefix == getSystemName()));
     bool loadTypes = CheckBoxLoadConfig.state(0), loadPoints = CheckBoxLoadConfig.state(1);
     bool strict = StopOnImportError.state(0), namedDpid = NamedDpid.state(0);
     mapping unread, handled;
