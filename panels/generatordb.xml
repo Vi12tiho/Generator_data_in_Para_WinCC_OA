@@ -23,6 +23,7 @@
 #uses &quot;generator/consts.ctl&quot;
 #uses &quot;generator/helper.ctl&quot;
 #uses &quot;generator/preview.ctl&quot;
+#uses &quot;generator/distOperations.ctl&quot;
 #uses &quot;generator/uploaddata.ctl&quot;
 #uses &quot;generator/panel.ctl&quot;
 #uses &quot;generator/progressbar.ctl&quot;
@@ -278,7 +279,6 @@ string sourceName, appliedMask;
 // У загрузки и выгрузки разные системы. Смена назначения не сбрасывает уже открытый JSON.
 string readSystem, writeSystem;
 int readSystemId, writeSystemId;
-bool localAddressSelected;
 
 string currentSystemPrefix() {
     return mainPage == MODE_IMPORT ? writeSystem : readSystem;
@@ -309,11 +309,7 @@ void selectGeneratorSystem(string prefix, int sysId) {
     if (reviewOpen || updatingLists || !requireSystem(prefix,sysId)) return;
     ActivateDelBtns.checked = false;
     if (mainPage == MODE_IMPORT) {
-        // Адреса привязаны к местным драйверам. Сохраняем выбор до возврата в свою систему.
         bool local = prefix == getSystemName();
-        if (writeSystem == getSystemName()) localAddressSelected = CheckBoxLoadConfig.state(4);
-        CheckBoxLoadConfig.itemEnabled(4,local);
-        CheckBoxLoadConfig.state(4,local &amp;&amp; localAddressSelected);
         CheckBoxLoadConfig.text(0,local ? genText(&quot;Data point types · DPT&quot;,&quot;Типы точек · DPT&quot;) :
                                            genText(&quot;Verify DPTs&quot;,&quot;Проверить DPT&quot;));
         writeSystem = prefix;
@@ -324,6 +320,126 @@ void selectGeneratorSystem(string prefix, int sysId) {
         refreshParaLists();
     }
     showMainPage(mainPage);
+}
+
+bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool result, string notice, string prefix, string button = &quot;&quot;) {
+    string title = result ? genText(&quot;Import results&quot;, &quot;Результат загрузки в Para&quot;) : genText(&quot;Import preview&quot;, &quot;Предпросмотр загрузки в Para&quot;);
+    if (button != &quot;&quot;) title = button;
+    title += &quot; — &quot; + systemLabel(prefix);
+    mapping pointTypes, elementTypes;
+    for (int i = 1; i &lt;= dynlen(rows); i++) {
+        string tag = rows[i][2];
+        int dot = strpos(tag,&quot;.&quot;);
+        string dp = dot &lt; 0 ? tag : substr(tag,0,dot);
+        if (mappingHasKey(points,dp) &amp;&amp; getType(points[dp]) == MAPPING_VAR &amp;&amp; mappingHasKey(points[dp],DP_DPTYPE)) {
+            pointTypes[dp] = (string)points[dp][DP_DPTYPE];
+            if (mappingHasKey(points[dp],tag) &amp;&amp; getType(points[dp][tag]) == MAPPING_VAR &amp;&amp; mappingHasKey(points[dp][tag],DPE_ELEMENTTYPE)) {
+                anytype kind = points[dp][tag][DPE_ELEMENTTYPE];
+                if (getType(kind) == INT_VAR || getType(kind) == UINT_VAR || getType(kind) == LONG_VAR || getType(kind) == ULONG_VAR ||
+                    (getType(kind) == STRING_VAR &amp;&amp; regexpIndex(&quot;^[0-9]{1,3}$&quot;,(string)kind) == 0))
+                    elementTypes[tag] = (int)kind;
+            }
+        }
+    }
+    string data = jsonEncode(makeMapping(&quot;system&quot;,prefix,&quot;rows&quot;,rows,&quot;pointTypes&quot;,pointTypes,&quot;elementTypes&quot;,elementTypes,&quot;result&quot;,result,&quot;notice&quot;,notice,&quot;button&quot;,button),true);
+    dyn_anytype answer;
+    int rc = childPanel(makeDynAnytype(myModuleName(),&quot;InfoTabs/importPreview.xml&quot;,myPanelName(),title,
+                       35,45,1.0,false,makeDynString(&quot;$review:&quot; + data),true),answer);
+    return rc == 0 &amp;&amp; dynlen(answer) == 1 &amp;&amp; (string)answer[1] == &quot;apply&quot;;
+}
+
+// Выбор системы уже задаёт получателя. Служебные действия не меняют
+// направление обмена и требуют отдельного подтверждения в дереве.
+void distNotice(string msg) {
+    addLogEntry(msg);
+    showMainDetail(true);
+}
+
+void openDptTransfer(int task) {
+    string prefix = currentSystemPrefix();
+    int sysId = mainPage == MODE_IMPORT ? writeSystemId : readSystemId;
+    if (!requireSystem(prefix,sysId)) return;
+    string raw, err, answer;
+    int source;
+    dyn_dyn_string rows;
+    mapping points, job;
+    if (task == 1 || task == 2) {
+        bool drop = task == 2;
+        if (prefix == getSystemName() || (drop ? mainPage != MODE_SERVICE : mainPage != MODE_IMPORT)) return;
+        dyn_string names = drop ? DptParaSelList.selectedItems() : DptFileSelList.selectedItems();
+        err = genDptOutgoing(prefix,sysId,names,dfile.mdpt,drop,raw,rows);
+        if (err != &quot;&quot;) { distNotice(err); return; }
+        string notice = genText(&quot;The receiver may apply this request immediately on &quot;,
+                                &quot;После отправки запрос может выполниться автоматически в системе &quot;)+prefix;
+        if (!showParaImportReview(rows,points,false,notice,prefix,genText(&quot;Send request&quot;,&quot;Отправить запрос&quot;))) return;
+        err = genDptSubmit(prefix,sysId,raw);
+        if (err != &quot;&quot;) { distNotice(err); return; }
+        // Быстрый ответ показываем сразу. Ответ на предыдущий пакет не подставляем.
+        delay(0,150);
+        string pending;
+        if (genSystemReady(prefix,sysId) &amp;&amp; genReadInbox(prefix,pending,source,answer)==&quot;&quot; &amp;&amp;
+            pending==&quot;&quot; &amp;&amp; strpos(answer,genDptReceipt(raw,getSystemId()))==0)
+            distNotice(prefix+&quot;  &quot;+genDptStatus(answer));
+        else distNotice(genText(&quot;Request sent. Check DPT request status on &quot;,&quot;Запрос передан. Проверьте «Статус запроса DPT» для &quot;)+prefix);
+        return;
+    }
+    if (task == 3) {
+        err = genReadInbox(prefix,raw,source,answer);
+        if (err != &quot;&quot;) { distNotice(err); return; }
+        if (raw != &quot;&quot;) distNotice(genText(&quot;DPT request pending from system #&quot;,&quot;Ожидает обработки запрос DPT из системы №&quot;)+(string)source);
+        else distNotice(answer != &quot;&quot; ? genText(&quot;Last reply — &quot;,&quot;Последний ответ — &quot;)+genDptStatus(answer) : genText(&quot;No DPT requests&quot;,&quot;Нет запросов DPT&quot;));
+        return;
+    }
+    if (prefix != getSystemName() || mainPage != MODE_SERVICE) return;
+    if (task == 4) {
+        if (genInboxCheck(prefix)==&quot;&quot;) { distNotice(genText(&quot;DPT reception is ready&quot;,&quot;Приём запросов DPT уже настроен&quot;)); return; }
+        reviewRow(rows,&quot;Создать&quot;,GEN_INBOX,&quot;DPT&quot;,&quot;—&quot;,genText(&quot;Local request type and DP&quot;,&quot;Местный тип и DP для запросов&quot;),&quot;DPT &quot;+GEN_INBOX);
+        if (!showParaImportReview(rows,points,false,genText(&quot;Manual reception without the CTRL receiver. &quot;,&quot;Ручной приём без фонового CTRL-скрипта. &quot;),prefix,genText(&quot;Set up&quot;,&quot;Подготовить&quot;))) return;
+        err = genEnableInbox();
+        distNotice(err != &quot;&quot; ? err : genText(&quot;DPT reception is ready&quot;,&quot;Приём запросов DPT настроен&quot;));
+    } else if (task == 5) {
+        err = genDptIncoming(raw,job,rows);
+        if (err != &quot;&quot;) { distNotice(err); return; }
+        string notice = genText(&quot;Request from &quot;,&quot;Запрос из &quot;)+(string)job[&quot;source&quot;]+&quot; → &quot;+prefix+&quot;   &quot;+(string)job[&quot;sent&quot;]+&quot;   &quot;;
+        if (!showParaImportReview(rows,points,false,notice,prefix,genText(&quot;Approve&quot;,&quot;Подтвердить&quot;))) return;
+        string report;
+        err = genDptApply(raw,rows,report);
+        refreshParaLists();
+        distNotice(err != &quot;&quot; &amp;&amp; strpos(report,err) &lt; 0 ? err : report);
+    } else if (task == 6) {
+        err = genReadInbox(prefix,raw,source,answer);
+        if (err != &quot;&quot; || raw==&quot;&quot;) { distNotice(err!=&quot;&quot; ? err : genText(&quot;No pending request&quot;,&quot;Нет входящего запроса&quot;)); return; }
+        reviewRow(rows,&quot;Изменить&quot;,GEN_INBOX,&quot;DPT&quot;,&quot;#&quot;+(string)source,genText(&quot;Decline request&quot;,&quot;Отклонить запрос&quot;),&quot;DPT &quot;+GEN_INBOX);
+        if (!showParaImportReview(rows,points,false,genText(&quot;No type will be changed. &quot;,&quot;Структура типов сохранится. &quot;),prefix,genText(&quot;Decline&quot;,&quot;Отклонить&quot;))) return;
+        string declined = genText(&quot;Request declined&quot;,&quot;Запрос отклонён&quot;);
+        err = genDptReply(raw,declined);
+        distNotice(err==&quot;&quot; ? declined : err);
+    }
+}
+
+void runDptTransfer(int task) {
+    if (!mainReady || reviewOpen || updatingLists) return;
+    reviewOpen = true;
+    ActivateDelBtns.checked = false;
+    try { openDptTransfer(task); }
+    finally { reviewOpen = false; updateSystemButton(); updateMainSummary(); }
+}
+
+void confirmRemoteDelete() {
+    string prefix = readSystem;
+    int sysId = readSystemId;
+    dyn_string names = DpParaSelList.selectedItems();
+    dyn_dyn_string rows;
+    mapping points;
+    string err = reviewRemoteDelete(prefix,sysId,names,rows,points);
+    if (err != &quot;&quot;) { distNotice(err); return; }
+    string notice = genText(&quot;Permanent DP removal on &quot;,&quot;Безвозвратное удаление DP из &quot;)+prefix+&quot;  (&quot;+(string)dynlen(names)+&quot;)   &quot;;
+    if (!showParaImportReview(rows,points,false,notice,prefix,genText(&quot;Delete DPs&quot;,&quot;Удалить DP&quot;))) return;
+    if (readSystem != prefix || readSystemId != sysId || names != DpParaSelList.selectedItems()) return;
+    int deleted;
+    err = deleteReviewedDps(prefix,sysId,names,rows,deleted);
+    refreshParaLists();
+    distNotice(prefix+genText(&quot; Deleted DPs — &quot;,&quot; Удалено DP — &quot;)+(string)deleted+&quot; / &quot;+(string)dynlen(names)+&quot;  &quot;+err);
 }
 
 void chooseGeneratorSystem() {
@@ -338,8 +454,19 @@ void chooseGeneratorSystem() {
         if (prefix == currentSystemPrefix()) label = &quot;✓  &quot; + label;
         menu.append(&quot;PUSH_BUTTON,&quot; + label + &quot;,&quot; + (string)i + &quot;,1&quot;);
     }
+    int n = dynlen(systems);
+    if (currentSystemPrefix()!=getSystemName()) {
+        if (mainPage==MODE_IMPORT)
+            menu.append(&quot;PUSH_BUTTON,&quot;+genText(&quot;Send selected DPTs…&quot;,&quot;Передать выбранные DPT…&quot;)+&quot;,&quot;+(string)(n+1)+&quot;,1&quot;);
+        menu.append(&quot;PUSH_BUTTON,&quot;+genText(&quot;DPT request status&quot;,&quot;Статус запроса DPT&quot;)+&quot;,&quot;+(string)(n+3)+&quot;,1&quot;);
+    } else if (mainPage==MODE_SERVICE) {
+        menu.append(&quot;PUSH_BUTTON,&quot;+genText(&quot;Set up DPT reception…&quot;,&quot;Подготовить приём DPT…&quot;)+&quot;,&quot;+(string)(n+4)+&quot;,1&quot;);
+        menu.append(&quot;PUSH_BUTTON,&quot;+genText(&quot;Review incoming DPTs…&quot;,&quot;Входящий запрос DPT…&quot;)+&quot;,&quot;+(string)(n+5)+&quot;,1&quot;);
+        menu.append(&quot;PUSH_BUTTON,&quot;+genText(&quot;Decline DPT request…&quot;,&quot;Отклонить запрос DPT…&quot;)+&quot;,&quot;+(string)(n+6)+&quot;,1&quot;);
+    }
     int answer;
     popupMenu(menu,answer);
+    if (answer &gt; n) { runDptTransfer(answer-n); return; }
     if (answer &gt; 0 &amp;&amp; answer &lt;= dynlen(systems)) selectGeneratorSystem(systems[answer],ids[answer]);
 }
 
@@ -457,6 +584,14 @@ void updateMainSummary() {
     MainScope.text(status);
     if (fromFile &amp;&amp; sourceName != &quot;&quot; &amp;&amp; !reviewOpen) LoadDataToParaBtn.enabled(appliedMask == &quot;&quot; || picked &gt; 0);
     if (mainPage == MODE_SERVICE) {
+        if (readSystem != getSystemName()) {
+            int chosen = dynlen(dpara.dsseldpt);
+            DelDpBtn.text(genText(&quot;Delete selected DPs&quot;,&quot;Удалить выбранные DP&quot;)+&quot; (&quot;+(string)picked+&quot;)&quot;);
+            DelDptBtn.text(genText(&quot;Request DPT removal&quot;,&quot;Запрос удаления DPT&quot;)+&quot; (&quot;+(string)chosen+&quot;)&quot;);
+            DelDpBtn.enabled(!reviewOpen &amp;&amp; ActivateDelBtns.checked &amp;&amp; picked&gt;0);
+            DelDptBtn.enabled(!reviewOpen &amp;&amp; ActivateDelBtns.checked &amp;&amp; chosen&gt;0);
+            return;
+        }
         int dpCount = picked ? picked : dynlen(DpParaSelList.items());
         DelDpBtn.text((picked ? genText(&quot;Delete selected DPs&quot;, &quot;Удалить выбранные DP&quot;) : genText(&quot;Delete all listed DPs&quot;, &quot;Удалить все DP из списка&quot;)) + &quot; (&quot; + (string)dpCount + &quot;)&quot;);
         DelDptBtn.text((allTypes ? genText(&quot;Delete all listed DPTs&quot;, &quot;Удалить все DPT из списка&quot;) : genText(&quot;Delete selected DPTs&quot;, &quot;Удалить выбранные DPT&quot;)) + &quot; (&quot; + (string)dynlen(types) + &quot;)&quot;);
@@ -565,20 +700,20 @@ void showMainPage(int page) {
     // После выхода из обслуживания удаление снова заблокировано.
     ActivateDelBtns.checked = false;
     ActivateDelBtns.visible(service);
-    ActivateDelBtns.enabled(service &amp;&amp; readSystem == getSystemName());
+    ActivateDelBtns.enabled(service);
     DelDpBtn.visible(service);
     DelDptBtn.visible(service);
     UnlockLabel.visible(service);
     ServiceNote.visible(service);
     ServiceWarning.visible(service);
     OptionsTitle.text(service ? genText(&quot;Delete from Para&quot;, &quot;Удаление из Para&quot;) : (fromFile ? genText(&quot;Import options&quot;, &quot;Что загрузить&quot;) : genText(&quot;Export options&quot;, &quot;Что выгрузить&quot;)));
-    MainHint.text(service ? genText(&quot;With no selection, all items in the corresponding list will be deleted.&quot;, &quot;Без выделения удаляются все элементы соответствующего списка.&quot;) :
+    MainHint.text(service ? genText(&quot;No selection deletes the entire list. Use System to review incoming DPT requests.&quot;, &quot;Без выделения удаляется весь список. Входящие запросы DPT — в меню «Система».&quot;) :
         (fromFile ? genText(&quot;Select one or more DPTs. The filter narrows the list. Select the points to import.&quot;, &quot;Можно выбрать несколько DPT. Маска фильтрует список. Для загрузки отдельных DP отметьте их.&quot;) :
         genText(&quot;With no selection, all types and points are included. Full export ignores the selection and category filters.&quot;, &quot;Без выделения берутся все DPT и DP. Полная выгрузка игнорирует выбор и состав конфигов.&quot;)));
     if (service &amp;&amp; readSystem != getSystemName())
-        MainHint.text(genText(&quot;Deletion is local only. Select the local system to use maintenance.&quot;, &quot;Удаление доступно только в местной системе. Выберите её для обслуживания.&quot;));
+        MainHint.text(genText(&quot;Select DPs to delete. Empty DPTs are removed by request.&quot;, &quot;Удаляются только отмеченные DP. Для пустых DPT отправляется запрос на удаление.&quot;));
     if (fromFile &amp;&amp; writeSystem != getSystemName())
-        MainHint.text(genText(&quot;Dist checks DPTs and imports DPs, values, properties, alarms and NGA archives. Addresses are local only.&quot;, &quot;Dist проверяет DPT и загружает DP, значения, свойства, алармы и архивы NGA. Адреса доступны локально.&quot;));
+        MainHint.text(genText(&quot;To create or extend types, select DPTs and use Write to → Send selected DPTs.&quot;, &quot;Для создания или расширения типов отметьте DPT и откройте «Запись в» → «Передать выбранные DPT».&quot;));
     showMainDetail(false);
 }
 ]]></script>
@@ -2139,7 +2274,7 @@ void reviewAndLoad() {
     dyn_string pointsToLoad = selectedPoints(true);
     bit32 configs;
     for (int i = 0; i &lt; 5; i++)
-        setBit(configs, i, CheckBoxLoadConfig.state(i + 2) &amp;&amp; (i != 2 || prefix == getSystemName()));
+        setBit(configs, i, CheckBoxLoadConfig.state(i + 2));
     bool loadTypes = CheckBoxLoadConfig.state(0), loadPoints = CheckBoxLoadConfig.state(1);
     bool strict = StopOnImportError.state(0), namedDpid = NamedDpid.state(0);
     mapping unread, handled;
@@ -2178,30 +2313,6 @@ void reviewAndLoad() {
     showParaImportReview(result,points,true,strict &amp;&amp; dynlen(issues) ? genText(&quot;Import stopped at the first error&quot;, &quot;Загрузка остановлена при первой ошибке&quot;) : &quot;&quot;,prefix);
 }
 
-bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool result, string notice, string prefix) {
-    string title = result ? genText(&quot;Import results&quot;, &quot;Результат загрузки в Para&quot;) : genText(&quot;Import preview&quot;, &quot;Предпросмотр загрузки в Para&quot;);
-    title += &quot; — &quot; + systemLabel(prefix);
-    mapping pointTypes, elementTypes;
-    for (int i = 1; i &lt;= dynlen(rows); i++) {
-        string tag = rows[i][2];
-        int dot = strpos(tag,&quot;.&quot;);
-        string dp = dot &lt; 0 ? tag : substr(tag,0,dot);
-        if (mappingHasKey(points,dp) &amp;&amp; getType(points[dp]) == MAPPING_VAR &amp;&amp; mappingHasKey(points[dp],DP_DPTYPE)) {
-            pointTypes[dp] = (string)points[dp][DP_DPTYPE];
-            if (mappingHasKey(points[dp],tag) &amp;&amp; getType(points[dp][tag]) == MAPPING_VAR &amp;&amp; mappingHasKey(points[dp][tag],DPE_ELEMENTTYPE)) {
-                anytype kind = points[dp][tag][DPE_ELEMENTTYPE];
-                if (getType(kind) == INT_VAR || getType(kind) == UINT_VAR || getType(kind) == LONG_VAR || getType(kind) == ULONG_VAR ||
-                    (getType(kind) == STRING_VAR &amp;&amp; regexpIndex(&quot;^[0-9]{1,3}$&quot;,(string)kind) == 0))
-                    elementTypes[tag] = (int)kind;
-            }
-        }
-    }
-    string data = jsonEncode(makeMapping(&quot;system&quot;,prefix,&quot;rows&quot;,rows,&quot;pointTypes&quot;,pointTypes,&quot;elementTypes&quot;,elementTypes,&quot;result&quot;,result,&quot;notice&quot;,notice),true);
-    dyn_anytype answer;
-    int rc = childPanel(makeDynAnytype(myModuleName(),&quot;InfoTabs/importPreview.xml&quot;,myPanelName(),title,
-                       35,45,1.0,false,makeDynString(&quot;$review:&quot; + data),true),answer);
-    return rc == 0 &amp;&amp; dynlen(answer) == 1 &amp;&amp; (string)answer[1] == &quot;apply&quot;;
-}
 ]]></script>
    </events>
   </shape>
@@ -2517,9 +2628,9 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop name="BackColor">_Button</prop>
     <prop name="TabOrder">48</prop>
     <prop name="ToolTipText">
-     <prop name="en_US.utf8">Configure the required drivers and polling groups before importing addresses.</prop>
-     <prop name="ru_RU.utf8">Перед заливкой адресов необходимо убедиться, что используемый драйвер (драйверы) сконфигурирован, также объявлены и настроены группы опроса!</prop>
-     <prop name="de_AT.utf8">Configure the required drivers and polling groups before importing addresses.</prop>
+     <prop name="en_US.utf8">Over Dist, review and confirm the selected DPs before removal.</prop>
+     <prop name="ru_RU.utf8">Через Dist можно удалить только явно выбранные DP после проверки списка.</prop>
+     <prop name="de_AT.utf8">Over Dist, review and confirm the selected DPs before removal.</prop>
     </prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
@@ -2539,7 +2650,14 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event)
 {
-    if (mainPage != MODE_SERVICE || readSystem != getSystemName() || updatingLists || !ActivateDelBtns.checked || !this.enabled) return;
+    if (mainPage != MODE_SERVICE || reviewOpen || updatingLists || !ActivateDelBtns.checked || !this.enabled) return;
+    if (readSystem != getSystemName()) {
+        ActivateDelBtns.checked = false;
+        reviewOpen = true;
+        try { confirmRemoteDelete(); }
+        finally { reviewOpen = false; updateMainSummary(); }
+        return;
+    }
     dyn_string names = dynlen(dpara.dsseldp) ? dpara.dsseldp : DpParaSelList.items();
     ActivateDelBtns.checked = false;
     if (!dynlen(names)) return;
@@ -2560,9 +2678,9 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop name="BackColor">_Button</prop>
     <prop name="TabOrder">49</prop>
     <prop name="ToolTipText">
-     <prop name="en_US.utf8">Configure the required drivers and polling groups before importing addresses.</prop>
-     <prop name="ru_RU.utf8">Перед заливкой адресов необходимо убедиться, что используемый драйвер (драйверы) сконфигурирован, также объявлены и настроены группы опроса!</prop>
-     <prop name="de_AT.utf8">Configure the required drivers and polling groups before importing addresses.</prop>
+     <prop name="en_US.utf8">The receiver may delete the selected empty DPTs automatically.</prop>
+     <prop name="ru_RU.utf8">Получатель может автоматически удалить выбранные пустые DPT.</prop>
+     <prop name="de_AT.utf8">The receiver may delete the selected empty DPTs automatically.</prop>
     </prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
@@ -2582,7 +2700,8 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event)
 {
-    if (mainPage != MODE_SERVICE || readSystem != getSystemName() || updatingLists || !ActivateDelBtns.checked || !this.enabled) return;
+    if (mainPage != MODE_SERVICE || reviewOpen || updatingLists || !ActivateDelBtns.checked || !this.enabled) return;
+    if (readSystem != getSystemName()) { runDptTransfer(2); return; }
     dyn_string names = dynlen(dpara.dsseldpt) ? dpara.dsseldpt : DptParaSelList.items();
     ActivateDelBtns.checked = false;
     if (!dynlen(names)) return;

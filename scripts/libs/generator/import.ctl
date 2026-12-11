@@ -2,6 +2,7 @@
 #uses "generator/parapoints.ctl"
 #uses "generator/paraconfigelement.ctl"
 #uses "generator/remoteImport.ctl"
+#uses "generator/remoteAddress.ctl"
 
 // Принимаем частичную выгрузку с одним разделом. Списки заполняем только после проверки всего заголовка.
 string readParaJsonDocument(anytype document, mapping &types, mapping &points, string &versionWarning) {
@@ -52,13 +53,13 @@ string prepareImportSection(string dpe, mapping &values, string section, int bit
 
     // Список драйверов PMON относится только к местной системе.
     bool remote = genOwner(dpe) != getSystemName();
-    if (remote && bit == 2) return genLocalOnly(section);
 
     // Маркер удаления не требует существования драйвера, группы архива или класса аларма из старого JSON.
     if (mappingHasKey(attrs, "$remove") || mappingHasKey(distrib, "$remove")) {
         if (bit < 2 || !isConfigRemoval(attrs)) return genText("Invalid $remove command", "Некорректная команда $remove");
         if (bit == 2 && !isConfigRemoval(distrib)) return genText("Removal requires $remove in both _address and _distrib", "Для удаления нужны $remove в _address и _distrib");
-    } else if (remote && bit >= 3) {
+    } else if (remote && bit >= 2) {
+        if (bit == 2 && (!mappinglen(attrs) || !mappinglen(distrib))) return distInvalid("_address / _distrib");
         // Классы и группы проверяет distPlan на стороне выбранной системы.
         return "";
     } else if (bit == 2) {
@@ -115,8 +116,9 @@ string applyImportSection(string dpe, mapping &values, string section, int bit, 
     mapping attrs, distrib;
     string reason = prepareImportSection(dpe, values, section, bit, catalogs, attrs, distrib);
     if (reason != "" || (!mappinglen(attrs) && !mappinglen(distrib))) return reason;
-    if (bit >= 3 && genOwner(dpe) != getSystemName()) {
+    if (bit >= 2 && genOwner(dpe) != getSystemName()) {
         if (isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars,pLoadBarMain,bit+2);
+        if (bit == 2) return applyDistAddress(dpe,attrs,distrib,sysId,reviewed);
         return applyRemoteConfig(dpe,values[DPE_ELEMENTTYPE],section,attrs,sysId,reviewed);
     }
     mapping params = makeMapping(dpe, values);

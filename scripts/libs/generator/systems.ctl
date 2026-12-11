@@ -133,14 +133,21 @@ mapping reviewTypePaths(dyn_dyn_string elements, dyn_dyn_int types) {
 string genRemoteTypeCheck(string prefix, string name, dyn_dyn_string &elements, dyn_dyn_int &types) {
     dyn_dyn_string actualNames;
     dyn_dyn_int actualTypes;
-    if (genReadType(prefix,name,actualNames,actualTypes) != 0)
-        return genLocalOnly(genText("Cannot verify remote DPT ", "Нельзя проверить удалённый DPT ") + name);
+    if (genReadType(prefix,name,actualNames,actualTypes) != 0) {
+        dyn_string names = dpTypes(name,getSystemId(prefix),true);
+        if (!names.contains(name))
+            return name + genText(" is missing. Select it and use Write to → Send selected DPTs",
+                                  " отсутствует. Отметьте тип и выберите «Запись в» → «Передать выбранные DPT»");
+        return name + genText(" — verification requires an existing DP. Create the first DP separately with Verify DPTs unchecked",
+                              " — для сверки нужна DP. Первую точку создайте отдельно без флажка «Проверить DPT»");
+    }
     mapping expected = reviewTypePaths(elements,types), actual = reviewTypePaths(actualNames,actualTypes);
     bool same = mappinglen(expected) == mappinglen(actual);
     for (int i = 1; same && i <= mappinglen(expected); i++) {
         string path = mappingGetKey(expected,i);
         same = mappingHasKey(actual,path) && expected[path] == actual[path];
     }
-    if (!same) return genLocalOnly(genText("DPT structure differs: ", "Структура DPT отличается: ") + name);
+    if (!same) return name + genText(" — different structure. To add DPEs, use Write to → Send selected DPTs",
+                                     " — структура отличается. Для добавления DPE выберите «Запись в» → «Передать выбранные DPT»");
     return "";
 }

@@ -103,7 +103,7 @@ string rowStatus(string action, string planned) {
     if (action == &quot;Совпадает&quot; || (action == &quot;Пропущено&quot; &amp;&amp; planned == &quot;Совпадает&quot;)) return &quot;=&quot;;
     if (action == &quot;Пропустить&quot; || action == &quot;Пропущено&quot;) return &quot;skip&quot;;
     if (planned == &quot;Создать&quot;) return &quot;+&quot;;
-    if (planned == &quot;Удалить конфиг&quot; || planned == &quot;Удалить элемент DPT&quot;) return &quot;-&quot;;
+    if (planned == &quot;Удалить DP&quot; || planned == &quot;Удалить DPT&quot; || planned == &quot;Удалить конфиг&quot; || planned == &quot;Удалить элемент DPT&quot;) return &quot;-&quot;;
     return &quot;~&quot;;
 }
 
@@ -297,6 +297,9 @@ void nextResultItem() {
         Apply.visible(errors || writes);
         Apply.enabled(true);
         nextResultItem();
+    } else if (mappingHasKey(doc,&quot;button&quot;) &amp;&amp; doc[&quot;button&quot;] != &quot;&quot;) {
+        Apply.text = doc[&quot;button&quot;];
+        Apply.enabled(!errors &amp;&amp; dynlen(rows)&gt;0);
     } else Apply.enabled(writes &gt; 0);
     if (!showingResult &amp;&amp; !writes &amp;&amp; errors) nextResultItem();
 }

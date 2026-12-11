@@ -2,6 +2,18 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-11 — Background DPT reception over Dist
+
+**Before** — each request required opening the destination panel and approving the changes.
+
+**After** — `paraDptReceiver.ctl` automatically creates types and adds DPEs for allowed source systems. The sender sees the result in the panel. Deleting unused types requires explicitly enabling `extend-drop`.
+
+## 2026-12-11 — Addresses, DP deletion and DPT requests over Dist
+
+**Before** — users could only verify remote DPTs. Address imports and deletion of remote DPs and DPTs were unavailable.
+
+**After** — the panel checks the destination driver and imports the address with its driver assignment. Maintenance can delete explicitly selected DPs. Creating a type, adding DPEs or deleting an unused DPT requires approval on the destination system.
+
 ## 2026-12-11 — Alarm and archive imports over Dist
 
 **Before** — selecting another system blocked JSON imports of `_alert_hdl` and `_archive`.

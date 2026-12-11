@@ -245,6 +245,33 @@ void reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exi
     }
 }
 
+// Адрес и назначение драйвера показываем двумя строками одной операции.
+void reviewDistAddress(string tag, string prefix, bool exists, mapping attrs, mapping distrib,
+                       string group, dyn_dyn_string &rows, mapping &unread) {
+    mapping before, after;
+    string reason = distAddressPlan(prefix+tag,exists,attrs,distrib,before,after);
+    if (reason != "") {
+        unread[group] = reason;
+        reviewRow(rows,"Ошибка",tag,CONFIG_ADDRESS_NAME,"—",reason,group);
+        return;
+    }
+    if (!distPairEqual(before,after)) {
+        if (!mappingHasKey(unread,"_distBefore")) unread["_distBefore"] = makeMapping();
+        unread["_distBefore"][group] = before;
+    }
+    dyn_string names = makeDynString(CONFIG_DISTRIB_NAME,CONFIG_ADDRESS_NAME);
+    string missing = genText("Missing","Отсутствует");
+    for (int i=1; i<=2; i++) {
+        string section = names[i];
+        mapping oldFields = reviewConfigValues(section,before[section]), newFields = reviewConfigValues(section,after[section]);
+        string action = distAddressEqual(oldFields,newFields) ? "Совпадает" : (!mappinglen(oldFields) ? "Создать" :
+                        (mappinglen(newFields) ? "Изменить" : "Удалить конфиг"));
+        reviewRow(rows,action,tag,section,mappinglen(oldFields) ? reviewConfig(oldFields) : missing,
+                  mappinglen(newFields) ? reviewConfig(newFields) : missing,group);
+        rows[dynlen(rows)][7] = jsonEncode(makeMapping("before",oldFields,"after",newFields,"dist",true),true);
+    }
+}
+
 void reviewComplex(string dpe, int kind, string section, mapping attrs, bool exists, bool removal,
                    string group, dyn_dyn_string &rows, mapping &unread, string prefix = getSystemName()) {
     string address = prefix + dpe;
@@ -386,6 +413,7 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
                 int priorKind = pending && exists ? dpElementType(prefix + dpe) : kind;
                 if (k == 1) reviewOriginal(dpe,attrs,kind,priorKind,exists,namedDpid,scheduled,skipped,schemas,group,rows,unread,prefix);
                 else if (k == 2) reviewCommon(dpe,attrs,kind,false,exists,group,rows,unread,requestedAliases,prefix);
+                else if (k == 3 && prefix != getSystemName()) reviewDistAddress(dpe,prefix,exists,attrs,distrib,group,rows,unread);
                 else {
                     bool removal = isConfigRemoval(attrs);
                     reviewComplex(dpe,priorKind,section,attrs,exists,removal,group,rows,unread,prefix);
