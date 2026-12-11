@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-11 — Faster JSON opening and comparison with Para
+
+**Before** — the panel read large JSON files line by line and fetched each `_original` value from Para separately.
+
+**After** — the panel reads files in blocks. During preview, the pre-write check and readback, it fetches INT, FLOAT, BOOL and STRING values in groups of up to 64. If a group read fails, the panel retries each address and identifies the field that failed.
+
 ## 2026-12-11 — Import all JSON parts
 
 **Before** — each part required a separate selection, preview and confirmation.

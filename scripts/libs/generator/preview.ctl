@@ -225,9 +225,46 @@ void reviewCommon(string tag, mapping attrs, int kind, bool root, bool exists, s
     }
 }
 
-void reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exists, bool namedDpid, mapping &scheduled,
+const int REVIEW_ORIGINAL_BATCH_SIZE = 64;
+
+// Читаем простые значения одной системы пачкой. Индексы сохраняют порядок строк
+// предпросмотра. Если общий запрос не удался, выясняем результат каждого чтения.
+void flushReviewOriginals(dyn_string &addresses, dyn_int &indices, dyn_dyn_string &rows, mapping &unread) {
+    int count = dynlen(addresses);
+    if (!count) return;
+    dyn_anytype values;
+    int rc = dpGet(addresses,values);
+    dyn_errClass errors = getLastError();
+    bool complete = rc == 0 && !dynlen(errors) && dynlen(values) == count;
+    for (int i = 1; i <= count; i++) {
+        int row = indices[i];
+        anytype previous;
+        if (complete) previous = values[i];
+        if (!complete || getType(previous) == ANYTYPE_VAR) {
+            rc = dpGet(addresses[i],previous);
+            errors = getLastError();
+            if (rc != 0 || dynlen(errors)) {
+                string reason = genText("Could not read ", "Не удалось прочитать ") + addresses[i] + " " + getErrorText(errors);
+                rows[row][1] = "Ошибка";
+                rows[row][4] = genText("Not read", "Не прочитано");
+                rows[row][5] = reason;
+                unread[rows[row][6]] = reason;
+                continue;
+            }
+        }
+        string before = reviewValue(previous);
+        rows[row][4] = before;
+        if (before == rows[row][5]) rows[row][1] = "Совпадает";
+    }
+    addresses.clear();
+    indices.clear();
+}
+
+// При одиночном вызове строка сразу готова. Для общего предпросмотра true означает,
+// что значение «Было» в добавленной строке нужно дочитать общим запросом.
+bool reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exists, bool namedDpid, mapping &scheduled,
                     mapping &skipped, mapping &schemas, string group, dyn_dyn_string &rows, mapping &unread,
-                    string prefix = getSystemName()) {
+                    string prefix = getSystemName(), bool batch = false) {
     anytype next, previous;
     bool writeValue;
     string reason = prepareOriginalValue(attrs, kind, namedDpid, skipped, next, writeValue, prefix);
@@ -241,6 +278,11 @@ void reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exi
             (cut < 0 || reviewElementKind(scheduled[dp],substr(local,cut),schemas,prefix) != "")) {
             reason = ""; next = prefix + local; writeValue = true;
         }
+    }
+    if (batch && exists && kind == priorKind && reason == "" && writeValue &&
+        (kind == DPEL_INT || kind == DPEL_FLOAT || kind == DPEL_BOOL || kind == DPEL_STRING)) {
+        reviewRow(rows,"Изменить",dpe,"_original.value","",reviewValue(next),group);
+        return true;
     }
     string before = genText("No element", "Нет элемента");
     bool skipValue = reason == "" && !writeValue;
@@ -273,6 +315,7 @@ void reviewOriginal(string dpe, mapping attrs, int kind, int priorKind, bool exi
         string after = reviewValue(next);
         reviewRow(rows, !exists ? "Создать" : (before == after ? "Совпадает" : "Изменить"),dpe,"_original.value",before,after,group);
     }
+    return false;
 }
 
 // Адрес и назначение драйвера показываем двумя строками одной операции.
@@ -436,7 +479,11 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
         }
     }
     dyn_string sections = makeDynString(CONFIG_ORIGINAL_NAME,CONFIG_COMMON_NAME,CONFIG_ADDRESS_NAME,CONFIG_ALERT_HDL_NAME,CONFIG_ARCHIVE_NAME);
-    for (int i = 1; mask != 0 && i <= dynlen(ready); i++) {
+    dyn_string addresses;
+    dyn_int indices, enabled;
+    for (int k = 1; k <= dynlen(sections); k++)
+        if (getBit(mask,k-1)) enabled.append(k);
+    for (int i = 1; dynlen(enabled) && i <= dynlen(ready); i++) {
         string name = ready[i]; mapping point = points[name];
         for (int j = 1; j <= mappinglen(point); j++) {
             string dpe = mappingGetKey(point,j);
@@ -446,17 +493,25 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
                 continue;
             }
             mapping values = point[dpe];
-            bool exists = dpExists(prefix + dpe);
-            string path = substr(dpe,strlen(name));
-            if (path == "") path = ".";
-            string typ = point[DP_DPTYPE];
-            bool pending = mappingHasKey(scheduled,name);
-            bool checkSchema = pending || mappingHasKey(states,typ);
-            string futureKind = checkSchema ? reviewElementKind(typ,path,schemas,prefix) : "";
-            if (checkSchema && futureKind != "" && (!exists || (string)dpElementType(prefix + dpe) != futureKind)) pending = true;
-            for (int k = 1; k <= dynlen(sections); k++) {
-                string section = sections[k], group = "DPE " + dpe + " / " + section;
-                if (!getBit(mask,k-1) || (!mappingHasKey(values,section) && (k != 3 || !mappingHasKey(values,CONFIG_DISTRIB_NAME)))) continue;
+            bool inspected = false, exists, pending, checkSchema;
+            string futureKind;
+            for (int nSection = 1; nSection <= dynlen(enabled); nSection++) {
+                int k = enabled[nSection];
+                string section = sections[k];
+                if (!mappingHasKey(values,section) && (k != 3 || !mappingHasKey(values,CONFIG_DISTRIB_NAME))) continue;
+                string group = "DPE " + dpe + " / " + section;
+                if (!inspected) {
+                    exists = dpExists(prefix + dpe);
+                    string typ = point[DP_DPTYPE];
+                    pending = mappingHasKey(scheduled,name);
+                    checkSchema = pending || mappingHasKey(states,typ);
+                    if (checkSchema) {
+                        string path = substr(dpe,strlen(name));
+                        futureKind = reviewElementKind(typ,path == "" ? "." : path,schemas,prefix);
+                        if (futureKind != "" && (!exists || (string)dpElementType(prefix + dpe) != futureKind)) pending = true;
+                    }
+                    inspected = true;
+                }
                 mapping attrs, distrib;
                 string reason = prepareImportSection(prefix + dpe,values,section,k-1,catalogs,attrs,distrib,pending);
                 if (checkSchema && (mappinglen(attrs) || mappinglen(distrib)) && futureKind == "")
@@ -469,8 +524,13 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
                 int kind = values[DPE_ELEMENTTYPE];
                 int previousCount = dynlen(rows);
                 int priorKind = pending && exists ? dpElementType(prefix + dpe) : kind;
-                if (k == 1) reviewOriginal(dpe,attrs,kind,priorKind,exists,namedDpid,scheduled,skipped,schemas,group,rows,unread,prefix);
-                else if (k == 2) reviewCommon(dpe,attrs,kind,false,exists,group,rows,unread,requestedAliases,prefix);
+                if (k == 1) {
+                    if (reviewOriginal(dpe,attrs,kind,priorKind,exists,namedDpid,scheduled,skipped,schemas,group,rows,unread,prefix,true)) {
+                        addresses.append(prefix + dpe + ":_original.._value");
+                        indices.append(dynlen(rows));
+                        if (dynlen(addresses) >= REVIEW_ORIGINAL_BATCH_SIZE) flushReviewOriginals(addresses,indices,rows,unread);
+                    }
+                } else if (k == 2) reviewCommon(dpe,attrs,kind,false,exists,group,rows,unread,requestedAliases,prefix);
                 else if (k == 3 && prefix != getSystemName()) reviewDistAddress(dpe,prefix,exists,attrs,distrib,group,rows,unread);
                 else {
                     bool removal = isConfigRemoval(attrs);
@@ -491,6 +551,7 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
             }
         }
     }
+    flushReviewOriginals(addresses,indices,rows,unread);
     return rows;
 }
 
