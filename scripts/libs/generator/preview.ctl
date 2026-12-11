@@ -7,6 +7,13 @@ void reviewRow(dyn_dyn_string &rows, string action, string tag, string field, st
     rows.append(makeDynString(action, tag, field, before, after, group));
 }
 
+// Коды действий хранятся одинаково в обеих локалях.
+bool reviewHasErrors(dyn_dyn_string &rows) {
+    for (int i = 1; i <= dynlen(rows); i++)
+        if (rows[i][1] == "Ошибка") return true;
+    return false;
+}
+
 string reviewValue(anytype value) {
     if (getType(value) == TIME_VAR) return formatTimeUTC("ISO", (time)value);
     if (getType(value) == BLOB_VAR) return "0x" + (string)value;
@@ -46,6 +53,29 @@ mapping reviewConfigValues(string section, mapping attrs) {
         else texts[key] = reviewValue(value);
     }
     return texts;
+}
+
+// Excel может опустить системные значения по умолчанию. Сравниваем только
+// известные эквиваленты. Произвольные отсутствующие поля остаются различиями.
+mapping reviewComparableFields(string section, mapping &fields) {
+    mapping result;
+    for (int i = 1; i <= mappinglen(fields); i++) {
+        string key = mappingGetKey(fields,i);
+        string value = fields[key];
+        if (section == CONFIG_ARCHIVE_NAME && value == "0" &&
+            regexpIndex("^[.][1-9][0-9]*[.]_std_(type|time|tol)$",key) == 0) continue;
+        if (section == CONFIG_ALERT_HDL_NAME) {
+            if ((key == "_min_prio" && value == "0") || (key == "_panel" && value == "\"\"")) continue;
+            if (key == "_help" || regexpIndex("^([.][1-9][0-9]*[.])?_(went_)?text[01]?$",key) == 0) {
+                // Убираем только добавленные в конце пустые языки. Позиции переводов значимы.
+                while (strlen(value) > 4 && substr(value,strlen(value)-4) == ",\"\"]")
+                    value = substr(value,0,strlen(value)-4) + "]";
+            }
+            if ((key == "_panel_param" || key == "_help") && (value == "[\"\"]" || value == "[]")) continue;
+        }
+        result[key] = value;
+    }
+    return result;
 }
 
 // Упорядочиваем атрибуты для чтения и повторной сверки независимо от порядка ключей JSON.
@@ -307,6 +337,14 @@ void reviewComplex(string dpe, int kind, string section, mapping attrs, bool exi
     string before = present ? genText("Configured, type ", "Настроен, тип ") + (string)current : genText("Missing", "Отсутствует");
     mapping oldText, newText;
     if (removal) {
+        if (present && section == CONFIG_ALERT_HDL_NAME) {
+            string reason = importAlarmChangeBlock(address);
+            if (reason != "") {
+                unread[group] = reason;
+                reviewRow(rows,"Ошибка",dpe,section,before,reason,group);
+                return;
+            }
+        }
         reviewRow(rows,present ? "Удалить конфиг" : "Совпадает",dpe,section,before,genText("Missing", "Отсутствует"),group);
         return;
     }
@@ -326,7 +364,27 @@ void reviewComplex(string dpe, int kind, string section, mapping attrs, bool exi
     }
     newText = reviewConfigValues(section,attrs);
     string after = reviewConfig(newText);
-    reviewRow(rows,present && before == after ? "Совпадает" : (present ? "Пересоздать конфиг" : "Создать"),
+    bool same = present && before == after;
+    if (present && !same && (section == CONFIG_ALERT_HDL_NAME || section == CONFIG_ARCHIVE_NAME)) {
+        mapping oldFields = reviewComparableFields(section,oldText);
+        mapping newFields = reviewComparableFields(section,newText);
+        same = mappinglen(oldFields) == mappinglen(newFields);
+        for (int i = 1; same && i <= mappinglen(oldFields); i++) {
+            string key = mappingGetKey(oldFields,i);
+            same = mappingHasKey(newFields,key) && oldFields[key] == newFields[key];
+        }
+        // При совпадении запись не планируется. Показываем действительные значения Para.
+        if (same) { after = before; newText = oldText; }
+    }
+    if (!same && present && section == CONFIG_ALERT_HDL_NAME) {
+        string reason = importAlarmChangeBlock(address);
+        if (reason != "") {
+            unread[group] = reason;
+            reviewRow(rows,"Ошибка",dpe,section,before,reason,group);
+            return;
+        }
+    }
+    reviewRow(rows,same ? "Совпадает" : (present ? "Пересоздать конфиг" : "Создать"),
               dpe,section,before,after,group);
     // Атрибуты передаются независимо. Переводы строк внутри значения не разделяют поля.
     rows[dynlen(rows)][7] = jsonEncode(makeMapping("before",oldText,"after",newText),true);

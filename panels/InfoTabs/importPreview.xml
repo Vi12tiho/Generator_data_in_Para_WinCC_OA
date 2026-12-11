@@ -279,15 +279,18 @@ void nextResultItem() {
     int writes = countOf(counts,&quot;+&quot;) + countOf(counts,&quot;~&quot;) + countOf(counts,&quot;-&quot;);
     int noWrite = countOf(counts,&quot;skip&quot;) + countOf(counts,&quot;=&quot;);
     int errors = countOf(counts,&quot;!&quot;);
+    bool blocked = !showingResult &amp;&amp; errors &gt; 0 &amp;&amp; mappingHasKey(doc,&quot;strict&quot;) &amp;&amp; (bool)doc[&quot;strict&quot;];
     string summary = doc[&quot;notice&quot;];
     if (showingResult) {
         if (summary == &quot;&quot;) summary = errors ? genText(&quot;Import completed with errors&quot;, &quot;Загрузка завершена с ошибками&quot;) : genText(&quot;Import complete&quot;, &quot;Загрузка завершена&quot;);
         Footer.text = summary + genText(&quot;\nWritten: &quot;, &quot;\nЗаписано: &quot;) + (string)writes + genText(&quot;. Errors: &quot;, &quot;. Ошибок: &quot;) + (string)errors + &quot;.&quot;;
         summary += &quot;. &quot;;
+    } else if (blocked) {
+        Footer.text = genText(&quot;Strict mode. Resolve preview errors before applying.&quot;, &quot;Строгий режим. Исправьте ошибки до записи.&quot;);
     } else if (!writes) {
         Footer.text = errors ? genText(&quot;No changes to write. Errors: &quot;, &quot;Нет изменений для записи. Ошибок: &quot;) + (string)errors + &quot;.&quot; : genText(&quot;No changes to write.&quot;, &quot;Нет изменений для записи.&quot;);
     }
-    Footer.visible(showingResult || !writes);
+    Footer.visible(showingResult || blocked || !writes);
     Summary.text = summary + (showingResult ? genText(&quot;Skipped and unchanged (· and =): &quot;, &quot;Пропуски и совпадения (· и =): &quot;) : genText(&quot;Skipped or unchanged (· and =): &quot;, &quot;Без записи (· и =): &quot;)) +
                    (string)noWrite + genText(&quot;.    Each count shows how many operations of that kind are in the branch.&quot;, &quot;.    Число у знака — количество таких операций в ветке.&quot;);
     Legend.text = countLegend(counts,true);
@@ -300,8 +303,8 @@ void nextResultItem() {
     } else if (mappingHasKey(doc,&quot;button&quot;) &amp;&amp; doc[&quot;button&quot;] != &quot;&quot;) {
         Apply.text = doc[&quot;button&quot;];
         Apply.enabled(!errors &amp;&amp; dynlen(rows)&gt;0);
-    } else Apply.enabled(writes &gt; 0);
-    if (!showingResult &amp;&amp; !writes &amp;&amp; errors) nextResultItem();
+    } else Apply.enabled(writes &gt; 0 &amp;&amp; !blocked);
+    if (!showingResult &amp;&amp; (blocked || !writes) &amp;&amp; errors) nextResultItem();
 }
 ]]></script>
  </events>

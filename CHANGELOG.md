@@ -2,6 +2,16 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-11 — Importing large JSON files and checking changes before writing
+
+**Before** — the panel decoded the entire file in memory. A truncated file could raise an exception. Strict mode could write some changes even when the preview already showed an error.
+
+**After** — the panel checks the entire file and lets you choose a part containing complete DPs. Read errors block the import. In strict mode, preview errors disable **Apply**.
+
+**Before** — repeated local imports could recreate matching alerts and archives. A failed removal due to pending alerts only surfaced during the write.
+
+**After** — the panel skips matching configs. The preview explains why pending events prevent replacing or removing an alert config.
+
 ## 2026-12-11 — Background DPT reception over Dist
 
 **Before** — each request required opening the destination panel and approving the changes.

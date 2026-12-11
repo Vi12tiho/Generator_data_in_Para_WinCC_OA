@@ -235,6 +235,19 @@ bool writeImportConfigAttribute(string attribute, anytype value) {
     return importConfigIoOk("dpSetWait", attribute, rc, errors);
 }
 
+// Event может отклонить снятие конфига с незавершёнными событиями.
+// Узнаём это до выключения _active. События автоматически не квитируем.
+string importAlarmChangeBlock(string dpe) {
+    dyn_atime events;
+    int rc = dpGet(dpe + ":_alert_hdl.._alerts",events);
+    dyn_errClass errors = getLastError();
+    if (rc != 0 || dynlen(errors))
+        return genText("Could not check pending alerts for ", "Не удалось проверить события аларма для ") + dpe;
+    if (!dynlen(events)) return "";
+    return genText("Pending alerts prevent replacing or removing this config. Check the alert screen.",
+                   "Есть незавершённые события. Замена и удаление конфига заблокированы. Проверьте журнал тревог.");
+}
+
 bool clearImportConfig(string dpe, string configName, string activeAttribute = "") {
     string prefix = dpe + ":" + configName + "..";
     string typeAttribute = prefix + "_type";
@@ -244,6 +257,13 @@ bool clearImportConfig(string dpe, string configName, string activeAttribute = "
     if (previousType == DPCONFIG_NONE)
         return true;
 
+    if (configName == CONFIG_ALERT_HDL_NAME) {
+        string reason = importAlarmChangeBlock(dpe);
+        if (reason != "") {
+            messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + dpe + "|" + reason, MessageType::error));
+            return false;
+        }
+    }
     bool wasActive = false;
     if (activeAttribute != "") {
         string attribute = prefix + activeAttribute;

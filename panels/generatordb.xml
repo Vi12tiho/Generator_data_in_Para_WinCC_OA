@@ -23,6 +23,7 @@
 #uses &quot;generator/consts.ctl&quot;
 #uses &quot;generator/helper.ctl&quot;
 #uses &quot;generator/preview.ctl&quot;
+#uses &quot;generator/jsonPages.ctl&quot;
 #uses &quot;generator/distOperations.ctl&quot;
 #uses &quot;generator/uploaddata.ctl&quot;
 #uses &quot;generator/panel.ctl&quot;
@@ -275,6 +276,34 @@ const int MODE_IMPORT = 0, MODE_EXPORT = 1, MODE_SERVICE = 2;
 int mainPage;
 bool showLog, updatingLists, mainReady, reviewOpen;
 string sourceName, appliedMask;
+dyn_string sourcePages;
+dyn_int pageSizes;
+string pagesPath;
+int sourcePart;
+bool pageReading, cancelPageRead;
+
+string pageLabel(int part) {
+    return genText(&quot;Part &quot;, &quot;Часть &quot;) + (string)part + &quot;/&quot; + (string)dynlen(sourcePages);
+}
+
+void forgetPages() {
+    sourcePages = makeDynString();
+    pageSizes = makeDynInt();
+    pagesPath = &quot;&quot;;
+    sourcePart = 0;
+    ReadDataFromFileBtn.text(genText(&quot;Open JSON&quot;,&quot;Открыть JSON&quot;));
+}
+
+// Данные берём из проверенного снимка, даже если исходный файл успели заменить.
+bool loadSourcePart(int part) {
+    if (part &lt; 1 || part &gt; dynlen(sourcePages)) return false;
+    mapping doc = jsonDecode(sourcePages[part]);
+    dyn_errClass errors = getLastError();
+    if (dynlen(errors) || !mappingHasKey(doc,KEY_DP)) return false;
+    dfile.mdp = doc[KEY_DP];
+    sourcePart = part;
+    return true;
+}
 
 // У загрузки и выгрузки разные системы. Смена назначения не сбрасывает уже открытый JSON.
 string readSystem, writeSystem;
@@ -322,7 +351,7 @@ void selectGeneratorSystem(string prefix, int sysId) {
     showMainPage(mainPage);
 }
 
-bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool result, string notice, string prefix, string button = &quot;&quot;) {
+bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool result, string notice, string prefix, string button = &quot;&quot;, bool strict = false) {
     string title = result ? genText(&quot;Import results&quot;, &quot;Результат загрузки в Para&quot;) : genText(&quot;Import preview&quot;, &quot;Предпросмотр загрузки в Para&quot;);
     if (button != &quot;&quot;) title = button;
     title += &quot; — &quot; + systemLabel(prefix);
@@ -341,7 +370,7 @@ bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool re
             }
         }
     }
-    string data = jsonEncode(makeMapping(&quot;system&quot;,prefix,&quot;rows&quot;,rows,&quot;pointTypes&quot;,pointTypes,&quot;elementTypes&quot;,elementTypes,&quot;result&quot;,result,&quot;notice&quot;,notice,&quot;button&quot;,button),true);
+    string data = jsonEncode(makeMapping(&quot;system&quot;,prefix,&quot;rows&quot;,rows,&quot;pointTypes&quot;,pointTypes,&quot;elementTypes&quot;,elementTypes,&quot;result&quot;,result,&quot;notice&quot;,notice,&quot;button&quot;,button,&quot;strict&quot;,strict),true);
     dyn_anytype answer;
     int rc = childPanel(makeDynAnytype(myModuleName(),&quot;InfoTabs/importPreview.xml&quot;,myPanelName(),title,
                        35,45,1.0,false,makeDynString(&quot;$review:&quot; + data),true),answer);
@@ -581,6 +610,8 @@ void updateMainSummary() {
         status = genText(&quot;Matching DPs — &quot;, &quot;Найдено DP — &quot;) + (string)matches + (matches &gt; 200 ? genText(&quot; (showing the first 200)&quot;, &quot; (показаны первые 200)&quot;) : &quot;&quot;)
                + genText(&quot;. Select the points to import or clear the filter and press Enter.&quot;, &quot;. Отметьте нужные DP или очистите маску и нажмите Enter.&quot;);
     }
+    if (fromFile &amp;&amp; dynlen(sourcePages)&gt;1 &amp;&amp; !pageReading)
+        status = pageLabel(sourcePart) + genText(&quot; · Only this part will be imported. &quot;, &quot; · Загружается только эта часть. &quot;) + status;
     MainScope.text(status);
     if (fromFile &amp;&amp; sourceName != &quot;&quot; &amp;&amp; !reviewOpen) LoadDataToParaBtn.enabled(appliedMask == &quot;&quot; || picked &gt; 0);
     if (mainPage == MODE_SERVICE) {
@@ -658,6 +689,48 @@ void showMainDetail(bool logView) {
     int page = logView ? 1 : 0;
     if (DetailsTab.activeRegister() != page) DetailsTab.activeRegister(page);
     else updateMainSummary();
+}
+
+// Меняем только список точек и выделение. Определения DPT доступны каждой части.
+void switchSourcePart(int part) {
+    if (pageReading || reviewOpen || part &lt; 1 || part &gt; dynlen(sourcePages)) return;
+    updatingLists = true;
+    mapping definitions = dfile.mdpt;
+    clearAll();
+    dfile.mdpt = definitions;
+    appliedMask = &quot;&quot;;
+    MaskTextField.text(&quot;&quot;);
+    if (!loadSourcePart(part)) {
+        sourceName = &quot;&quot;;
+        forgetPages();
+        updatingLists = false;
+        addLogEntry(genText(&quot;Could not open the part&quot;,&quot;Не удалось открыть часть файла&quot;));
+        showMainDetail(true);
+        return;
+    }
+    dfile.dsdpt = mappingKeys(dfile.mdpt);
+    dfile.dsdp = mappingKeys(dfile.mdp);
+    dynSort(dfile.dsdpt);
+    dynSort(dfile.dsdp);
+    createMappingDataPointTypeDataPointsFile();
+    fillSelList(SELECTION_LIST_FILE_DPT,dfile.dsdpt);
+    fillSelList(SELECTION_LIST_FILE_DP,getDataPoints(dfile.dsdp));
+    updatingLists = false;
+    ReadDataFromFileBtn.text(pageLabel(part) + genText(&quot; · Select…&quot;, &quot; · Выбрать…&quot;));
+    showMainDetail(false);
+}
+
+bool chooseSourcePart(string path) {
+    if (path != pagesPath || dynlen(sourcePages) &lt; 2) return false;
+    dyn_string menu;
+    int selected;
+    for (int i = 1; i &lt;= dynlen(sourcePages); i++)
+        menu.append(&quot;PUSH_BUTTON,&quot; + (i == sourcePart ? &quot;• &quot; : &quot;&quot;) + pageLabel(i) + &quot; — &quot; + (string)pageSizes[i] + &quot; DP,&quot; + (string)i + &quot;,1&quot;);
+    menu.append(&quot;PUSH_BUTTON,&quot; + genText(&quot;Read the file again&quot;,&quot;Перечитать файл&quot;) + &quot;,&quot; + (string)(dynlen(sourcePages)+1) + &quot;,1&quot;);
+    popupMenu(menu,selected);
+    if (selected == dynlen(sourcePages)+1) return false;
+    if (selected &gt; 0 &amp;&amp; selected != sourcePart) switchSourcePart(selected);
+    return true;
 }
 
 void showMainPage(int page) {
@@ -1027,6 +1100,8 @@ void showMainPage(int page) {
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event)
 {
+    if (pageReading) { cancelPageRead = true; return; }
+    if (reviewOpen) return;
     shape jsonFilesList, tree;
     /*Сделал возможность споконо читать разные форматы файлов. То есть нет привязки к json*/
     switch (ufiletabactiveregister)
@@ -1059,38 +1134,57 @@ void showMainPage(int page) {
         return;
     } else {
         /**/
+        if (chooseSourcePart(dsreadedfiles[1])) return;
+        forgetPages();
         // Новый файл должен пройти проверку до заполнения списков и загрузки в Para.
         updatingLists = true;
         sourceName = &quot;&quot;;
+        LoadDataToParaBtn.enabled(false);
         appliedMask = &quot;&quot;;
         MaskTextField.text(&quot;&quot;);
         if (dynlen(dfile.dsdpt) != 0 || dynlen(dfile.dsdp) != 0)
             clearAll();
         updatingLists = false;
         updateMainSummary();
-        /**/
-        int err;
-        datafromjson.setFilePath(dsreadedfiles[1]);
-        err = datafromjson.read();
-
-        if (err != 0) {
-
-            smsg = (string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;ReadDataFromFileBtn&quot; + &quot;|&quot; + genText(&quot;Could not read the JSON file&quot;, &quot;Ошибка при считывании данных с json файла&quot;);
-            messagelist.addMessage(Message(smsg, MessageType::error));
-            showMainDetail(true);
-            return;
-        }
         string versionWarning;
-        string reason = readParaJsonDocument(datafromjson.getData(),dfile.mdpt,dfile.mdp,versionWarning);
+        string reason;
+        if (getFileSize(dsreadedfiles[1]) &gt; PARA_PAGE_BYTES) {
+            pageReading = true;
+            cancelPageRead = false;
+            ReadDataFromFileBtn.text(genText(&quot;Cancel reading&quot;,&quot;Отменить чтение&quot;));
+            MainScope.text(genText(&quot;Checking JSON…&quot;, &quot;Проверка JSON…&quot;));
+            try {
+                reason = readParaPages(dsreadedfiles[1],sourcePages,pageSizes,dfile.mdpt,versionWarning,cancelPageRead,getShape(&quot;MainScope&quot;));
+                if (reason == &quot;&quot; &amp;&amp; !loadSourcePart(1))
+                    reason = genText(&quot;Could not open the first part&quot;,&quot;Не удалось открыть первую часть&quot;);
+            } finally {
+                pageReading = false;
+                ReadDataFromFileBtn.text(genText(&quot;Open JSON&quot;,&quot;Открыть JSON&quot;));
+            }
+            if (reason == &quot;&quot; &amp;&amp; dynlen(sourcePages) &gt; 1) {
+                pagesPath = dsreadedfiles[1];
+                ReadDataFromFileBtn.text(pageLabel(1) + genText(&quot; · Select…&quot;,&quot; · Выбрать…&quot;));
+            } else forgetPages();
+        } else {
+            int err;
+            datafromjson.setFilePath(dsreadedfiles[1]);
+            err = datafromjson.read();
+            if (err == 0) reason = readParaJsonDocument(datafromjson.getData(),dfile.mdpt,dfile.mdp,versionWarning);
+            else reason = (err == -3 ? genText(&quot;Invalid or incomplete JSON&quot;, &quot;Некорректный или неполный JSON&quot;) :
+                           genText(&quot;Could not read the JSON file&quot;, &quot;Не удалось прочитать файл JSON&quot;)) + &quot; — &quot; + dsreadedfiles[1];
+            datafromjson.setData(makeMapping());
+        }
         if (versionWarning != &quot;&quot;) {
             versionWarning = genText(&quot;Warning. &quot;, &quot;Предупреждение. &quot;) + versionWarning;
             messagelist.addMessage(Message((string)getCurrentTime() + genText(&quot;|Read JSON|&quot;, &quot;|Чтение JSON|&quot;) + versionWarning, MessageType::warning));
             if (!CheckBoxMessage.state(2)) addLogEntry(versionWarning);
         }
         if (reason != &quot;&quot;) {
+            clearAll();
             messagelist.addMessage(Message((string)getCurrentTime() + genText(&quot;|Read JSON|&quot;, &quot;|Чтение JSON|&quot;) + reason, MessageType::error));
             if (!CheckBoxMessage.state(2)) addLogEntry(reason);
             showMainDetail(true);
+            MainScope.text(reason);
             return;
         }
         dfile.dsdpt = mappingKeys(dfile.mdpt);
@@ -2280,9 +2374,12 @@ void reviewAndLoad() {
     mapping unread, handled;
     dyn_dyn_string rows = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread,prefix,sysId);
     string policy = strict ? genText(&quot;Stop on first error. &quot;, &quot;До первой ошибки. &quot;) : genText(&quot;Continue on error. &quot;, &quot;С пропуском ошибок. &quot;);
+    if (dynlen(sourcePages)&gt;1) policy = pageLabel(sourcePart) + &quot; · &quot; + policy;
     string notice = policy;
     while (true) {
-        if (!showParaImportReview(rows,points,false,notice,prefix)) return;
+        if (!showParaImportReview(rows,points,false,notice,prefix,&quot;&quot;,strict)) return;
+        // Проверяем и на стороне записи. Ответ дочерней панели не отменяет политику импорта.
+        if (strict &amp;&amp; reviewHasErrors(rows)) return;
         if (prefix != writeSystem || sysId != writeSystemId || !requireSystem(prefix,sysId)) return;
         // При изменении значений, типов или конфигов снова показываем актуальные данные.
         dyn_dyn_string fresh = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread,prefix,sysId);

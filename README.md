@@ -103,7 +103,18 @@ The summary shows up to 200 rows. The operation covers the full selection.
 
 In the preview, `+` adds, `~` changes, `−` removes, `!` flags an error, `·` skips and `=` means the value already matches. Counts refer to operations in each branch. Review removals before clicking **Apply**. If Para changes during review, the panel refreshes the comparison and asks again.
 
-By default the import continues with valid items. **Stop on first error** stops at the first error. Earlier writes remain in place. If a type cannot be created or updated, its points are skipped.
+By default the import continues with valid items. With **Stop on first error** checked, any preview error disables **Apply** for the current selection. If an error occurs during the write, the panel stops and keeps earlier changes. If a type cannot be created or updated, the panel skips its points.
+
+Local imports skip matching alerts and archives, including trailing empty translations and zero smoothing defaults added by Para. Pending events block replacement and removal of the affected alert config. Check the alert screen and preview again after the events have cleared. The generator does not acknowledge events automatically.
+
+### Opening a large JSON file
+
+1. Click **Open JSON**. For files larger than 12 MiB, the panel checks the syntax in parts before displaying any points. Use **Cancel reading** to stop the check. If the file is damaged, the panel blocks the import.
+2. If the file was split, **Part 1/… · Select…** lists the parts and their DP counts. Each DP and all its elements stay together. All parts share the same DPT definitions.
+3. Choose the points, review the changes and click **Apply**. With no selection, the checked categories cover all DPs in the current part and all DPTs. Repeat for each part you need. Each write requires separate confirmation. Switching parts clears the selection and mask.
+4. If you edit the source JSON, choose **Read the file again** in the part menu. Until then, the panel uses the snapshot in memory.
+
+Strict mode checks the selected data in each part independently. If the panel cannot find a boundary because an individual DP is too large, it reports the problem. Try exporting that point with fewer configs.
 
 ## Export from Para
 

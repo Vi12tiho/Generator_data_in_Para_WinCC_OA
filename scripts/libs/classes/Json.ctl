@@ -103,6 +103,8 @@ class Json
    */
   public int read() {
 
+      data = makeMapping();
+
       if (!fileExists())
           return -1;
 
@@ -119,7 +121,8 @@ class Json
 
       if (dynlen(err) > 0) {
 
-        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Syntax error in JSON file, path: " + filePath, "encoding: " + _encoding, "content: " + jsondata, MessageType::error));
+        // Не включаем в журнал всё содержимое, особенно при ошибке в большом файле.
+        messagelist.addMessage(Message((string)getCurrentTime() + "|" + __FUNCTION__ + "|Invalid JSON|" + filePath, MessageType::error));
         return -3;
       }
 

@@ -4,11 +4,9 @@
 #uses "generator/remoteImport.ctl"
 #uses "generator/remoteAddress.ctl"
 
-// Принимаем частичную выгрузку с одним разделом. Списки заполняем только после проверки всего заголовка.
-string readParaJsonDocument(anytype document, mapping &types, mapping &points, string &versionWarning) {
+// Для частей документа DPT и версия читаются один раз. Список DP не копируется в заголовок.
+string readParaHeader(mapping &root, mapping &types, string &versionWarning) {
     versionWarning = "";
-    if (getType(document) != MAPPING_VAR) return genText("Expected a top-level JSON object", "Ожидается объект JSON верхнего уровня");
-    mapping root = document, fileTypes, filePoints;
     // Версия пока служит подсказкой. Ошибки в данных проверяются по обычным правилам.
     if (!mappingHasKey(root,KEY_FORMAT_VERSION))
         versionWarning = genText("Missing JSON version", "Версия JSON не указана");
@@ -19,15 +17,25 @@ string readParaJsonDocument(anytype document, mapping &types, mapping &points, s
     if (versionWarning != "") versionWarning += genText(". Using the rules for version ", ". Используются правила ") + PARA_JSON_VERSION + ".";
     if (mappingHasKey(root,KEY_DPT)) {
         if (getType(root[KEY_DPT]) != MAPPING_VAR) return genText("DPT must be a JSON object", "Раздел DPT должен быть объектом JSON");
-        fileTypes = root[KEY_DPT];
-    }
-    if (mappingHasKey(root,KEY_DP)) {
-        if (getType(root[KEY_DP]) != MAPPING_VAR) return genText("DP must be a JSON object", "Раздел DP должен быть объектом JSON");
-        filePoints = root[KEY_DP];
-    }
-    if (!mappinglen(fileTypes) && !mappinglen(filePoints)) return genText("The file contains no types or points", "В файле нет типов и точек");
+        types = root[KEY_DPT];
+    } else types = makeMapping();
+    return "";
+}
+
+// Принимаем частичную выгрузку с одним разделом. Списки заполняем только после проверки всего заголовка.
+string readParaJsonDocument(anytype document, mapping &types, mapping &points, string &versionWarning) {
+    versionWarning = "";
+    if (getType(document) != MAPPING_VAR) return genText("Expected a top-level JSON object", "Ожидается объект JSON верхнего уровня");
+    mapping root = document, fileTypes;
+    string reason = readParaHeader(root,fileTypes,versionWarning);
+    if (reason != "") return reason;
+    if (mappingHasKey(root,KEY_DP) && getType(root[KEY_DP]) != MAPPING_VAR)
+        return genText("DP must be a JSON object", "Раздел DP должен быть объектом JSON");
+    if (!mappinglen(fileTypes) && (!mappingHasKey(root,KEY_DP) || !mappinglen(root[KEY_DP])))
+        return genText("The file contains no types or points", "В файле нет типов и точек");
     types = fileTypes;
-    points = filePoints;
+    if (mappingHasKey(root,KEY_DP)) points = root[KEY_DP];
+    else points = makeMapping();
     return "";
 }
 
