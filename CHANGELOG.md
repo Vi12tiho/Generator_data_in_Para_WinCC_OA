@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-14 — Faster Original value previews and readback through Dist
+
+**Before** — the preview looked up the DPT for each existing point in the type list. After writing, the panel rebuilt the full preview to verify scalar values.
+
+**After** — the panel reads up to 256 scalar values per request. For an Original value plan containing only existing INT, FLOAT, BOOL or STRING fields, it verifies the confirmed fields directly on the selected system. A failed group read identifies the individual DPEs it could not read.
+
 ## 2026-12-14 — Strict writes to a remote system
 
 **Before** — the panel requested the list of connected systems before each sequential scalar write.

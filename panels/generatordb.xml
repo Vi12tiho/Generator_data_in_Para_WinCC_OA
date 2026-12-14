@@ -2580,7 +2580,7 @@ void reviewAndLoad() {
     if ((loadTypes || loadPoints) &amp;&amp; prefix == readSystem) refreshParaLists();
     if (!CheckBoxMessage.state(2))
         for (int i = 1; i &lt;= dynlen(issues); i++) addLogEntry(issues[i]);
-    dyn_dyn_string observed = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread,prefix,sysId);
+    dyn_dyn_string observed = buildImportReviewAfterWrite(rows,definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread,prefix,sysId);
     dyn_dyn_string result = importReviewResults(rows,handled,issues,observed);
     showParaImportReview(result,points,true,strict &amp;&amp; dynlen(issues) ? genText(&quot;Import stopped at the first error&quot;, &quot;Загрузка остановлена при первой ошибке&quot;) : &quot;&quot;,prefix);
 }

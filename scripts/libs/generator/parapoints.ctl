@@ -156,13 +156,16 @@ string importPoint(string name, mapping values, bool create, mapping &typeResult
     string typeName = values[DP_DPTYPE];
     if (mappingHasKey(typeResults, typeName) && typeResults[typeName] != "")
         return "DPT " + typeName + ": " + (string)typeResults[typeName];
+    bool exists = dpExists(address);
+    string actual;
+    if (exists) {
+        actual = dpTypeName(address);
+        // Существующая DP этого типа уже подтверждает наличие DPT в выбранной системе.
+        if (actual == typeName) return "";
+    }
     if (!importTypeExists(typeName,systemNumber) && !(preview && mappingHasKey(typeResults, typeName)))
         return "DPT " + typeName + genText(" is missing from the project", " отсутствует в проекте");
-    if (dpExists(address)) {
-        string actual = dpTypeName(address);
-        if (actual != typeName) return genText("Expected DPT ", "Ожидался DPT ") + typeName + genText(", in the project ", ", в проекте ") + actual;
-        return "";
-    }
+    if (exists) return genText("Expected DPT ", "Ожидался DPT ") + typeName + genText(", in the project ", ", в проекте ") + actual;
     if (!create) return genText("DP does not exist and point creation is disabled", "DP отсутствует, создание точек выключено");
     int rc;
     if (mappingHasKey(values, DP_NUMBER)) {

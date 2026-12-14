@@ -226,6 +226,7 @@ void reviewCommon(string tag, mapping attrs, int kind, bool root, bool exists, s
 }
 
 const int REVIEW_ORIGINAL_BATCH_SIZE = 64;
+const int REVIEW_DIST_ORIGINAL_BATCH_SIZE = 256;
 
 // Читаем простые значения одной системы пачкой. Индексы сохраняют порядок строк
 // предпросмотра. Если общий запрос не удался, выясняем результат каждого чтения.
@@ -236,6 +237,19 @@ void flushReviewOriginals(dyn_string &addresses, dyn_int &indices, dyn_dyn_strin
     int rc = dpGet(addresses,values);
     dyn_errClass errors = getLastError();
     bool complete = rc == 0 && !dynlen(errors) && dynlen(values) == count;
+    if (!complete && count > REVIEW_ORIGINAL_BATCH_SIZE) {
+        // При отказе одного DPE читаем соседние блоки целиком. По одному проверяем только проблемный блок.
+        dyn_string subset;
+        dyn_int positions;
+        for (int i = 1; i <= count; i++) {
+            subset.append(addresses[i]);
+            positions.append(indices[i]);
+            if (dynlen(subset) == REVIEW_ORIGINAL_BATCH_SIZE || i == count) flushReviewOriginals(subset,positions,rows,unread);
+        }
+        addresses.clear();
+        indices.clear();
+        return;
+    }
     for (int i = 1; i <= count; i++) {
         int row = indices[i];
         anytype previous;
@@ -478,6 +492,8 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
             }
         }
     }
+    bool originalsOnly = mask == (bit32)1;
+    int readBatchSize = prefix == getSystemName() ? REVIEW_ORIGINAL_BATCH_SIZE : REVIEW_DIST_ORIGINAL_BATCH_SIZE;
     dyn_string sections = makeDynString(CONFIG_ORIGINAL_NAME,CONFIG_COMMON_NAME,CONFIG_ADDRESS_NAME,CONFIG_ALERT_HDL_NAME,CONFIG_ARCHIVE_NAME);
     dyn_string addresses;
     dyn_int indices, enabled;
@@ -492,6 +508,8 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
                 reviewRow(rows,"Ошибка",dpe,"DPE","—",genText("Invalid data point element ", "Некорректная запись элемента DP ") + name,"DPE " + dpe);
                 continue;
             }
+            // Полный JSON содержит и невыбранные конфиги. Не копируем их для проверки одного Original value.
+            if (originalsOnly && !mappingHasKey(point[dpe],CONFIG_ORIGINAL_NAME)) continue;
             mapping values = point[dpe];
             bool inspected = false, exists, pending, checkSchema;
             string futureKind;
@@ -528,7 +546,7 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
                     if (reviewOriginal(dpe,attrs,kind,priorKind,exists,namedDpid,scheduled,skipped,schemas,group,rows,unread,prefix,true)) {
                         addresses.append(prefix + dpe + ":_original.._value");
                         indices.append(dynlen(rows));
-                        if (dynlen(addresses) >= REVIEW_ORIGINAL_BATCH_SIZE) flushReviewOriginals(addresses,indices,rows,unread);
+                        if (dynlen(addresses) >= readBatchSize) flushReviewOriginals(addresses,indices,rows,unread);
                     }
                 } else if (k == 2) reviewCommon(dpe,attrs,kind,false,exists,group,rows,unread,requestedAliases,prefix);
                 else if (k == 3 && prefix != getSystemName()) reviewDistAddress(dpe,prefix,exists,attrs,distrib,group,rows,unread);
@@ -553,6 +571,48 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
     }
     flushReviewOriginals(addresses,indices,rows,unread);
     return rows;
+}
+
+// Для подтверждённых скалярных строк достаточно заново прочитать значения с получателя.
+// Если схема или состав плана изменились, результат строится обычным полным обходом.
+bool readConfirmedOriginals(dyn_dyn_string &plan, mapping &points, string prefix, int sysId,
+                            dyn_dyn_string &observed, mapping &unread) {
+    string lastDp;
+    for (int i = 1; i <= dynlen(plan); i++) {
+        dyn_string row = plan[i];
+        if (row[3] != "_original.value" || (row[1] != "Изменить" && row[1] != "Совпадает")) return false;
+        string tag = row[2];
+        int dot = strpos(tag,".");
+        string dp = dot < 0 ? tag : substr(tag,0,dot);
+        if (dp != lastDp) {
+            if (!dpExists(prefix + dp) || dpTypeName(prefix + dp) != (string)points[dp][DP_DPTYPE]) return false;
+            lastDp = dp;
+        }
+        int kind = points[dp][tag][DPE_ELEMENTTYPE];
+        if (importScalarVarType((string)kind) == ANYTYPE_VAR || !dpExists(prefix + tag) || dpElementType(prefix + tag) != kind)
+            return false;
+    }
+    observed = plan;
+    unread.clear();
+    dyn_string addresses;
+    dyn_int indices;
+    for (int i = 1; i <= dynlen(observed); i++) {
+        observed[i][1] = "Изменить";
+        addresses.append(prefix + observed[i][2] + ":_original.._value");
+        indices.append(i);
+        if (dynlen(addresses) >= REVIEW_DIST_ORIGINAL_BATCH_SIZE) flushReviewOriginals(addresses,indices,observed,unread);
+    }
+    flushReviewOriginals(addresses,indices,observed,unread);
+    return genSystemReady(prefix,sysId);
+}
+
+dyn_dyn_string buildImportReviewAfterWrite(dyn_dyn_string &plan, mapping &defs, mapping &selected, mapping &points,
+                                           dyn_string &names, bool loadTypes, bool loadPoints, bit32 mask, bool namedDpid,
+                                           mapping &unread, string prefix, int sysId) {
+    dyn_dyn_string observed;
+    if (prefix != getSystemName() && !loadTypes && !loadPoints && mask == (bit32)1 && genSystemReady(prefix,sysId) &&
+        readConfirmedOriginals(plan,points,prefix,sysId,observed,unread)) return observed;
+    return buildImportReview(defs,selected,points,names,loadTypes,loadPoints,mask,namedDpid,unread,prefix,sysId);
 }
 
 // Не отправляем повторную запись уже совпавших значений. Настройки адреса и драйвера образуют одну операцию.

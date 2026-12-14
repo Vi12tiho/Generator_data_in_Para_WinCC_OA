@@ -120,7 +120,7 @@ string batchPart(string raw, int part, mapping &options, mapping &defs, mapping 
                                          withPoints && loadPoints,withPoints ? mask : (bit32)0,strict,named,
                                          handled,unread,true,prefix,sysId);
     if (part == 1 && mappingHasKey(handled,"DPT")) typeResults = handled["DPT"];
-    dyn_dyn_string observed = buildImportReview(defs,selected,points,names,part == 1 && loadTypes,
+    dyn_dyn_string observed = buildImportReviewAfterWrite(rows,defs,selected,points,names,part == 1 && loadTypes,
                                                withPoints && loadPoints,withPoints ? mask : (bit32)0,named,unread,prefix,sysId);
     dyn_dyn_string result = importReviewResults(rows,handled,issues,observed);
     info = batchDescribe(result,dynlen(names),true);
