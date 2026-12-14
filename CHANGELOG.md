@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-14 — Strict writes to a remote system
+
+**Before** — the panel requested the list of connected systems before each sequential scalar write.
+
+**After** — it checks the selected system ID and waits for that system’s Event Manager to confirm each write. A failed write stops the import at the affected DPE.
+
 ## 2026-12-14 — Batch writes through Dist
 
 **Before** — the panel sent one request per changed `_original.value` to the selected remote system.

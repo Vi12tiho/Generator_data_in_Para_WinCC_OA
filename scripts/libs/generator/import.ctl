@@ -373,7 +373,8 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
                             string address = tag + ":_original.._value";
                             // При строгой загрузке следующему DPE нужен положительный ответ от Event.
                             if (stopOnError) {
-                                if (!local && !genSystemReady(prefix,sysId)) reason = genOffline(prefix);
+                                // Проверка номера защищает от смены назначения. Подтверждение записи приходит от Event получателя.
+                                if (!local && getSystemId(prefix) != sysId) reason = genOffline(prefix);
                                 else reason = writeScalarOriginal(address,value);
                             } else {
                                 if (addresses.contains(address)) flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
