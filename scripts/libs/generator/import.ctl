@@ -150,6 +150,99 @@ string applyImportSection(string dpe, mapping &values, string section, int bit, 
     return "";
 }
 
+const int IMPORT_ORIGINAL_BATCH_SIZE = 64;
+
+// Только эти четыре типа возвращаются через dpGet и записываются напрямую одним скаляром.
+int importScalarVarType(string declared) {
+    if (declared == (string)DPEL_INT) return INT_VAR;
+    if (declared == (string)DPEL_FLOAT) return FLOAT_VAR;
+    if (declared == (string)DPEL_BOOL) return BOOL_VAR;
+    if (declared == (string)DPEL_STRING) return STRING_VAR;
+    return ANYTYPE_VAR;
+}
+
+string originalWriteReason(int rc, dyn_errClass errors) {
+    if (rc == 0 && !dynlen(errors)) return "";
+    return "dpSetWait rc=" + (string)rc + (dynlen(errors) ? ", " + getErrorText(errors) : "");
+}
+
+string writeScalarOriginal(string address, anytype value) {
+    int rc = dpSetWait(address,value);
+    return originalWriteReason(rc,getLastError());
+}
+
+// Event может выполнить только часть общего запроса. Подтверждённое значение
+// повторно не посылаем. Чужое изменение или неизвестный результат показываем в отчёте.
+string retryOriginalAfterError(string address, anytype before, time originalTime, anytype wanted, mapping &rejected, string batchError) {
+    anytype current;
+    time stamp;
+    int rc = dpGet(address,current,dpSubStr(address,DPSUB_SYS_DP_EL) + ":_original.._stime",stamp);
+    dyn_errClass errors = getLastError();
+    if (rc || dynlen(errors) || getType(current) != getType(wanted))
+        return genText("Could not verify the value after a group write", "Не удалось проверить значение после групповой записи") +
+               " (" + address + ", dpGet rc=" + (string)rc + ")" + (dynlen(errors) ? ". " + getErrorText(errors) : "");
+    // Если Event назвал именно этот DPE, показываем отказ даже при совпадении значения.
+    if (current == wanted) return mappingHasKey(rejected,address) ? (string)rejected[address] : "";
+    if (current != before || stamp != originalTime)
+        return genText("The value changed during the group write. Review it again.", "Значение изменилось во время групповой записи. Повторите предпросмотр.");
+    // При потере ответа неизвестно, дошла ли команда до Event. Новый запрос в этом случае не посылаем.
+    if (!mappinglen(rejected))
+        return genText("Para returned no per-DPE acknowledgement. Review this field again. ", "Para не подтвердила результат по DPE. Повторите предпросмотр. ") + batchError;
+    return writeScalarOriginal(address,wanted);
+}
+
+void flushOriginalWrites(dyn_string &addresses, dyn_anytype &values, dyn_string &groups,
+                         mapping &handled, dyn_string &issues, bool report, string prefix, int sysId) {
+    int count = dynlen(addresses);
+    if (!count) return;
+    dyn_anytype before;
+    bool sent = false;
+    string batchError;
+    mapping rejected;
+    bool remote = prefix != getSystemName();
+    if (count > 1 && (!remote || genSystemReady(prefix,sysId))) {
+        // Снимок нужен для разбора частичного отказа. Без достоверного снимка
+        // используем обычную запись по одному DPE до отправки общего запроса.
+        dyn_string snapshot = addresses;
+        for (int i = 1; i <= count; i++)
+            snapshot.append(dpSubStr(addresses[i],DPSUB_SYS_DP_EL) + ":_original.._stime");
+        int rc = dpGet(snapshot,before);
+        dyn_errClass errors = getLastError();
+        bool complete = !rc && !dynlen(errors) && dynlen(before) == 2*count;
+        for (int i = 1; complete && i <= count; i++)
+            if (getType(before[i]) != getType(values[i]) || getType(before[count+i]) != TIME_VAR) complete = false;
+        // Все адреса собраны с одним префиксом. После чтения перепроверяем владельца через Dist.
+        if (complete && (!remote || genSystemReady(prefix,sysId))) {
+            sent = true;
+            rc = dpSetWait(addresses,values);
+            errors = getLastError();
+            batchError = originalWriteReason(rc,errors);
+            for (int i = 1; i <= dynlen(errors); i++) {
+                string address = getErrorDpName(errors[i]);
+                if (address != "" && addresses.contains(address)) rejected[address] = getErrorText(errors[i]);
+            }
+        }
+    }
+    for (int i = 1; i <= count; i++) {
+        string reason = "";
+        // При недоступном получателе фиксируем ошибку именно на поле, не повторяя запрос.
+        if (remote && (!sent || batchError != "") && !genSystemReady(prefix,sysId)) reason = genOffline(prefix);
+        else if (!sent) {
+            string tag = dpSubStr(addresses[i],DPSUB_SYS_DP_EL);
+            if (!dpExists(tag) || importScalarVarType((string)dpElementType(tag)) != getType(values[i]))
+                reason = genText("The DPE disappeared or its type changed before writing", "Перед записью DPE исчез или изменился его тип");
+            else reason = writeScalarOriginal(addresses[i],values[i]);
+        } else if (batchError != "") {
+            reason = retryOriginalAfterError(addresses[i],before[i],before[count+i],values[i],rejected,batchError);
+        }
+        if (report) handled[groups[i]] = reason;
+        if (reason != "") importIssue(groups[i],reason,issues);
+    }
+    addresses.clear();
+    values.clear();
+    groups.clear();
+}
+
 // Сначала создаём выбранные типы и точки. К настройкам допускаем только подтверждённые DP этого импорта.
 dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, mapping &points, dyn_string names,
                                       bool loadTypes, bool loadPoints, bit32 configMask, bool stopOnError, bool namedDpid,
@@ -233,7 +326,15 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
         }
     }
     dyn_string sections = makeDynString(CONFIG_ORIGINAL_NAME, CONFIG_COMMON_NAME, CONFIG_ADDRESS_NAME, CONFIG_ALERT_HDL_NAME, CONFIG_ARCHIVE_NAME);
-    for (int i = 1; configMask != 0 && i <= dynlen(ready); i++) {
+    bool local = prefix == getSystemName();
+    bool originalsOnly = configMask == (bit32)1;
+    bool showProgress = isFunctionDefined("onProgressBars");
+    dyn_string addresses, groups;
+    dyn_anytype pending;
+    dyn_int enabled;
+    for (int k = 1; k <= dynlen(sections); k++)
+        if (getBit(configMask,k-1)) enabled.append(k);
+    for (int i = 1; dynlen(enabled) && i <= dynlen(ready); i++) {
         string name = ready[i];
         mapping row = points[name];
         for (int j = 1; j <= mappinglen(row); j++) {
@@ -241,19 +342,51 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
             if (dpe == DP_DPTYPE || dpe == DP_NUMBER || dpe == CONFIG_COMMON_NAME) continue;
             // Проверяем владельца по записи файла: ошибочный путь не должен изменить соседнюю DP.
             if (!genRelativeName(dpe) || (dpe != name && strpos(dpe, name + ".") != 0) || getType(row[dpe]) != MAPPING_VAR) {
+                if (dynlen(addresses)) flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
                 if (report) handled["DPE " + dpe] = genText("Invalid data point element ", "Некорректная запись элемента DP ") + name;
                 importIssue(genText("Skipped DPE ", "Пропущен DPE ") + dpe, genText("Invalid data point element ", "Некорректная запись элемента DP ") + name, issues);
                 if (stopOnError) return issues;
                 continue;
             }
+            if (originalsOnly && !mappingHasKey(row[dpe],CONFIG_ORIGINAL_NAME)) continue;
             mapping values = row[dpe];
-            for (int k = 1; k <= dynlen(sections); k++) {
-                if (!getBit(configMask, k - 1)) continue;
+            for (int index = 1; index <= dynlen(enabled); index++) {
+                int k = enabled[index];
                 if (!mappingHasKey(values, sections[k]) && (k != 3 || !mappingHasKey(values, CONFIG_DISTRIB_NAME))) continue;
                 string group = "DPE " + dpe + " / " + sections[k];
                 string reason;
-                if (mappingHasKey(unread,group)) reason = unread[group];
-                else if (sections[k] == CONFIG_COMMON_NAME) {
+                bool blocked = mappingHasKey(unread,group);
+                string declared = k == 1 && mappingHasKey(values,DPE_ELEMENTTYPE) ? (string)values[DPE_ELEMENTTYPE] : "";
+                bool scalar = !blocked && declared != "" && importScalarVarType(declared) != ANYTYPE_VAR;
+                if (!scalar && dynlen(addresses)) flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
+                if (blocked) reason = unread[group];
+                else if (scalar) {
+                    string tag = prefix + dpe;
+                    mapping attrs, distrib;
+                    reason = prepareImportSection(tag,values,CONFIG_ORIGINAL_NAME,0,catalogs,attrs,distrib);
+                    if (reason == "" && mappinglen(attrs)) {
+                        if (showProgress) onProgressBars(pLoadBars,pLoadBarMain,2);
+                        bool writeValue;
+                        anytype value;
+                        reason = prepareOriginalValue(attrs,(int)declared,namedDpid,skippedPoints,value,writeValue,prefix);
+                        if (reason == "" && writeValue) {
+                            string address = tag + ":_original.._value";
+                            // При строгой загрузке следующему DPE нужен положительный ответ от Event.
+                            if (stopOnError) {
+                                if (!local && !genSystemReady(prefix,sysId)) reason = genOffline(prefix);
+                                else reason = writeScalarOriginal(address,value);
+                            } else {
+                                if (addresses.contains(address)) flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
+                                addresses.append(address);
+                                pending.append(value);
+                                groups.append(group);
+                                if (dynlen(addresses) >= IMPORT_ORIGINAL_BATCH_SIZE)
+                                    flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
+                                continue;
+                            }
+                        }
+                    }
+                } else if (sections[k] == CONFIG_COMMON_NAME) {
                     mapping attrs, distrib;
                     reason = prepareImportSection(prefix + dpe,values,sections[k],k-1,catalogs,attrs,distrib);
                     if (reason == "") {
@@ -269,6 +402,7 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
                         reviewed["before"] = unread["_distBefore"][group];
                     reason = applyImportSection(prefix + dpe,values,sections[k],k-1,catalogs,namedDpid,skippedPoints,sysId,reviewed);
                 }
+                if (reason != "" && dynlen(addresses)) flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
                 if (report) handled[group] = reason;
                 if (reason != "") {
                     importIssue("DPE " + dpe + " / " + sections[k], reason, issues);
@@ -277,6 +411,7 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
             }
         }
     }
+    flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
     return issues;
 }
 

@@ -624,7 +624,8 @@ dyn_dyn_string importReviewResults(dyn_dyn_string rows, mapping &handled, dyn_st
             reason = readBack ? genText("The value in Para differs from the expected value after writing", "После записи значение в Para отличается от ожидаемого") : genText("Could not read back the value from Para", "Не удалось прочитать значение в Para после записи");
         mapping meta;
         if (dynlen(row) > 6) meta = jsonDecode(row[7]);
-        if (visited && reason != "" && (mappingHasKey(meta,"dist") || !(change && readBack && now == row[5]))) {
+        // Значение мог изменить другой менеджер. Явную ошибку записи _original показываем и при совпадении.
+        if (visited && reason != "" && (row[3] == "_original.value" || mappingHasKey(meta,"dist") || !(change && readBack && now == row[5]))) {
             row[1] = "Ошибка"; row[5] = reason + (readBack ? genText("\nIn Para: ", "\nВ Para: ") + now : ""); reported[group] = true;
         } else if (!visited || !change) {
             row[1] = "Пропущено"; row[5] = readBack ? now : genText("Not written", "Без записи");

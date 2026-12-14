@@ -2,6 +2,18 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-14 — Batch writes through Dist
+
+**Before** — the panel sent one request per changed `_original.value` to the selected remote system.
+
+**After** — in skip-errors mode it sends up to 64 consecutive INT, FLOAT, BOOL and STRING values to that system per request. The report identifies each rejected DPE. If the target disconnects, the panel reports the affected fields. Strict mode waits for each DPE and stops at the first failed write.
+
+## 2026-12-14 — Faster writes of local original values
+
+**Before** — importing local `_original.value` sent a separate write request for each changed field.
+
+**After** — in skip-errors mode, the panel sends consecutive INT, FLOAT, BOOL and STRING values in groups of up to 64. If a group fails, it checks each DPE before retrying and reports individual failures. Strict mode avoids a duplicate type check and waits for each write to finish before sending the next one.
+
 ## 2026-12-11 — Faster JSON opening and comparison with Para
 
 **Before** — the panel read large JSON files line by line and fetched each `_original` value from Para separately.
