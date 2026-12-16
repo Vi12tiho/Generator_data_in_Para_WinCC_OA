@@ -2,6 +2,14 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-16 — Bulk DPE editing
+
+**Before** — The editor required cell-by-cell entry and a new field selection each time it opened.
+
+**After** — Copy ranges, paste blocks from Excel and fill a selection. Search and filters limit edits to visible rows. Preview includes hidden edits. The editor remembers DPTs, the filter and columns per user, project and system.
+
+Edit descriptions, aliases, formats, standard smoothing and disabled MODBUS address references locally or over Dist. Preview flags duplicate aliases and incompatible formats. Description changes preserve other translations.
+
 ## 2026-12-14 — Faster Original value previews and readback through Dist
 
 **Before** — the preview looked up the DPT for each existing point in the type list. After writing, the panel rebuilt the full preview to verify scalar values.

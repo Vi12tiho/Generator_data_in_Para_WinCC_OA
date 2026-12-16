@@ -142,6 +142,75 @@ Open **Config editor…**, select one or more DPTs and enter a full DPE pattern 
 
 Edit writable cells and click **Preview changes**. Confirm with **Apply**. If a value has changed in Para since the table was loaded, the editor reports a conflict and keeps the current value.
 
+### Last selection in the config editor
+
+After loading a nonempty table, the editor remembers the selected DPTs, DPE pattern and columns. The next time you open the editor, check the names below the table and click **Read from Para** to get current values. Click **Select fields from Para…** to change the columns. The tree already has the available fields from your last selection checked.
+
+Vision stores the selection in the operating system profile on the client computer, separately for each project, WinCC OA user and target system. The directory is `~/.para-generator` on Linux or `%LOCALAPPDATA%\ParaGenerator` on Windows. The local system and each Dist system have separate selections. Cell values, pending edits and filters stay out of the settings file.
+
+The editor lists any DPTs that are no longer available. A failed read, an empty result or cancelling the field picker leaves the previous selection intact. If saving settings fails, the loaded table remains usable.
+
+### Search and filters
+
+Type part of a DPT, DP / DPE or value above the table. For example, `na3.speed` matches `NPS1_NA3.Speed`. Search ignores case and includes unsaved values. It runs after a short pause or when you click **Find**.
+
+- **Edited rows only** shows rows with pending edits.
+- **Errors only** shows unreadable fields and rows that failed the last preview or write. Use **Preview changes** to check new edits. The preview and write results also have an **Errors only** button. Select a row to see the reason.
+- Either filter works with the search text. **All rows** clears both the search and the filter and keeps your edits.
+
+Copy, fill and paste use only visible rows. If only pumps 1 and 3 are visible, two pasted values go to pumps 1 and 3. **Preview changes** includes every pending edit, including those in hidden rows. The preview counts edits from hidden rows. Review the full list before applying it.
+
+### Bulk editing
+
+To set speeds for four pumps, load `NPS1_NA*.Speed` and include **Original value** in the table.
+
+- **From Excel.** Copy four values without a header, select the first **Original value** cell and click **Paste from Excel**. The button distributes the values across cells. While editing text, `Ctrl+V` pastes into one cell.
+- **One value for several rows.** Drag over the cells, enter a **Value** below the table and click **Fill**. To select rows 1 and 3 of one column, hold `Ctrl` while clicking the second cell.
+- **To Excel.** Select a range and click **Copy**. Paste into Excel with `Ctrl+V`. The clipboard contains the cells without headers.
+
+When copying or filling across multiple rows and columns, the editor shows the rectangle boundaries. Click the same button again to include the whole block, including any gaps inside it.
+
+Check the order of rows and columns before pasting. Values are placed by position, starting at the selected cell and moving right and down. Empty values and read-only cells are skipped in place. If the block exceeds the table or the row lengths differ, the entire paste is cancelled. To undo pending edits, click **Discard edits**. To write to Para, click **Preview changes** → **Apply**.
+
+### Value display format
+
+Under `_common`, select **Format** and click **Show in table**. For example, enter `%8.2f` for the FLOAT element `NPS1_NA1.PressureOut` to display two decimal places. Click **Preview changes** to compare the old and new formats, then **Apply**.
+
+Use `%6d` for `INT`, `%10u` for `UINT`, `%20ld` for `LONG` and `%20lu` for `ULONG`. On Kaskad 3.18 under Astra Linux, the `LONG` value `4294967297` displayed as `1` with the older `%20d` format. With `%20ld`, it displayed in full. For `STRING` and `LANGSTRING`, `%20s` sets a minimum width of 20 characters. Formats for `CHAR`, `BIT32`, `BIT64` and `DPID` are read-only.
+
+The editor changes the format for the current interface language. Clear the cell to remove the DPE’s own format for that language. The editor rereads the other language formats before writing. To read and edit formats through Dist, configure the target system’s separator on the client as you would for descriptions. If the systems use different separators, edit the format locally on the destination. [Client configuration](#element-description-in-the-current-language)
+
+### Element alias
+
+Under `_common`, select **Alias** and click **Show in table**. For example, enter `NA1_OutletPressure` for `NPS1_NA1.PressureOut`. Click **Preview changes** to compare the old and new names, then **Apply**. To remove an alias, clear the cell and apply the edit. An element has one alias across all project languages. The editor preserves case, spaces and Cyrillic characters. It rejects colons because Kaskad 3.18 cannot resolve an alias containing a colon to its element.
+
+The same alias can belong to different DPEs on different systems. If another element on the selected system already owns the name, the preview identifies it. To transfer an alias, clear it on the current owner, apply that edit, then assign it to the new element.
+
+### Element description in the current language
+
+In **Config editor**, expand `_common`, select **Description** and click **Show in table**. With the interface in English, enter a description such as “Outlet pressure”. Click **Preview changes** to compare the old and new text. **Apply** writes the English translation to the selected system and preserves the Russian translation. Sign in as a WinCC OA user with permission to change descriptions. To clear the English translation, empty the cell and apply the change. The table shows the DPE’s own text. An empty cell can correspond to a tag name or an inherited master description displayed in Para.
+
+For Dist writes, check `[general] DpCommentSeparator` on the client and on the destination. The default is `@`. If both use the same character, record the destination name, system number and separator in the client project configuration. For `ParaPeer`, system 78, use the following entry.
+
+```ini
+[paraGenerator]
+descriptionSeparator_78 = "ParaPeer:@"
+```
+
+After adding the entry to a configuration file already used by the manager, reopen the field picker. If you changed `DpCommentSeparator` itself, restart the manager to apply that setting. If the separators differ, edit the description locally on the destination. WinCC OA uses this character to store the description, format and unit. The editor blocks the write if this character occurs in any translation being sent. [How WinCC OA stores descriptions](https://www.winccoa.com/documentation/WinCCOA/latest/en_US/ControlA_D/dpSetDescription_2.html)
+
+### MODBUS address reference
+
+Select the system and a DPE with a configured MODBUS address. In the `_address` tree, select **Address reference** (`_reference`) and click **Show in table**. For example, to move from register `9999` to `9997`, change `M.1.4.9999` to `M.1.4.9997`. Here `1` is the PLC number and `4` is the function code. The driver assignment is stored separately in `_distrib`.
+
+The address must be disabled. If it is active, disable it in Para and reload the table. Click **Preview changes**, compare the old and new references and click **Apply**. Locally and through Dist, the editor writes only `_reference` and reads the address back from the selected system. The address stays disabled after the edit.
+
+### Driver smoothing
+
+For `NPS1_NA1.PressureOut`, expand `_smooth` in the tree and add **Smoothing type**, **Smoothing tolerance** or **Smoothing time, s** to the table. These fields are available for a DPE with standard smoothing configured and its driver connected on the selected system. The editor works locally and through Dist.
+
+For example, in mode `2` (value AND time), enter a tolerance of `0.5` in DPE units and an interval of `2.5` seconds. Click **Preview changes** to compare the old and new values, then **Apply**. In mode `4`, the driver only compares old and new values, so the tolerance and interval are read-only. The **Smoothing type** tooltip lists the other mode codes.
+
 ### Editing alarm limits and archive settings through Dist
 
 - **Alarms.** To move the boundary between ranges 2 and 3, choose `_alert_hdl → Range 3 → Lower limit`. The editor updates the upper limit of range 2 as well. This requires continuous ranges without hysteresis, disabled alert handling and no outstanding or unacknowledged alarms. The editor never disables alert handling automatically.

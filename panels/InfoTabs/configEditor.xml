@@ -30,10 +30,127 @@ string uiScopeKey(dyn_string types, string mask, dyn_string fields) {
     return jsonEncode(makeMapping(&quot;types&quot;,types,&quot;mask&quot;,mask,&quot;fields&quot;,fields));
 }
 
+string uiPendingRange;
+
+void uiCancelRange() {
+    if (uiPendingRange == &quot;&quot;) return;
+    uiPendingRange = &quot;&quot;;
+    EditorDetail.text = &quot;&quot;;
+    EditorCopy.text = genText(&quot;Copy&quot;, &quot;Копировать&quot;);
+    EditorFill.text = genText(&quot;Fill&quot;, &quot;Заполнить&quot;);
+}
+
+// Номера строк относятся к полному снимку. Фильтр меняет только видимость,
+// поэтому предпросмотр по-прежнему получает все правки, в том числе скрытые.
+string uiSearchTerm, uiRowFilter;
+mapping uiHiddenRows, uiProblems;
+bool uiShowingProblems;
+
+string uiCellId(string tag, string field) {
+    return jsonEncode(makeDynString(tag,field));
+}
+
+bool uiRowMatches(int row) {
+    string tag = uiRows[row+1];
+    mapping item = uiSnapshot[tag];
+    bool match = uiSearchTerm == &quot;&quot; || strpos(strtolower(tag),uiSearchTerm) &gt;= 0 ||
+                 strpos(strtolower((string)item[&quot;dpt&quot;]),uiSearchTerm) &gt;= 0;
+    bool edited = uiRowFilter == &quot;edited&quot;;
+    bool state = uiRowFilter == &quot;&quot;;
+    if (match &amp;&amp; state) return true;
+    mapping cells = item[&quot;cells&quot;];
+    bool hasEdits = mappinglen(uiDirty) &gt; 0, hasErrors = mappinglen(uiProblems) &gt; 0;
+    if (edited &amp;&amp; !hasEdits) return false;
+    for (int j = 1; j &lt;= dynlen(uiFields); j++) {
+        string field = uiFields[j], id;
+        if (hasEdits || hasErrors) id = uiCellId(tag,field);
+        mapping cell = cells[field];
+        bool dirty = hasEdits &amp;&amp; mappingHasKey(uiDirty,id);
+        if (!state) {
+            if (edited) state = dirty;
+            else state = (hasErrors &amp;&amp; mappingHasKey(uiProblems,id)) ||
+                         (mappingHasKey(cell,&quot;unavailable&quot;) &amp;&amp; (bool)cell[&quot;unavailable&quot;]);
+        }
+        if (!match &amp;&amp; cell[&quot;present&quot;]) {
+            string value = dirty ? (string)uiDirty[id] : (string)cell[&quot;text&quot;];
+            match = strpos(strtolower(value),uiSearchTerm) &gt;= 0;
+        }
+        if (match &amp;&amp; state) return true;
+    }
+    return false;
+}
+
+void uiUpdateRow(int row) {
+    bool visible = (uiSearchTerm == &quot;&quot; &amp;&amp; uiRowFilter == &quot;&quot;) || uiRowMatches(row);
+    if (visible &amp;&amp; mappingHasKey(uiHiddenRows,row)) {
+        EditorGrid.showRow(row);
+        uiHiddenRows.remove(row);
+    } else if (!visible &amp;&amp; !mappingHasKey(uiHiddenRows,row)) {
+        EditorGrid.hideRow(row);
+        uiHiddenRows[row] = true;
+    }
+}
+
+void uiRowCount() {
+    int total = dynlen(uiRows);
+    EditorFieldsLabel.text = genText(&quot;Rows: &quot;,&quot;Строк: &quot;) + (string)(total-mappinglen(uiHiddenRows)) + &quot; / &quot; + (string)total;
+}
+
+void uiRefreshRows() {
+    uiCancelRange();
+    dyn_int selected = EditorGrid.getSelectedLines();
+    if (dynlen(selected)) EditorGrid.removeSelectLines(selected);
+    for (int i = 0; i &lt; dynlen(uiRows); i++) uiUpdateRow(i);
+    uiRowCount();
+}
+
+void uiClearFilters() {
+    EditorGridQuery.text = &quot;&quot;;
+    uiSearchTerm = &quot;&quot;;
+    uiRowFilter = &quot;&quot;;
+    EditorOnlyEdited.state(0,false);
+    EditorOnlyErrors.state(0,false);
+}
+
+void uiFilterRows(string action) {
+    if (uiBusy || uiMode != &quot;edit&quot;) return;
+    uiBusy = true;
+    if (action == &quot;all&quot;) uiClearFilters();
+    if (action == &quot;edited&quot;) EditorOnlyErrors.state(0,false);
+    if (action == &quot;errors&quot;) EditorOnlyEdited.state(0,false);
+    uiRowFilter = EditorOnlyEdited.state(0) ? &quot;edited&quot; : (EditorOnlyErrors.state(0) ? &quot;errors&quot; : &quot;&quot;);
+    uiSearchTerm = strtolower(strrtrim(strltrim(EditorGridQuery.text)));
+    uiRefreshRows();
+    EditorDetail.text = &quot;&quot;;
+    int shown = dynlen(uiRows)-mappinglen(uiHiddenRows);
+    string summary = genText(&quot;Rows shown: &quot;,&quot;Показано строк: &quot;) + (string)shown + genText(&quot;. Pending edits in the whole table: &quot;,&quot;. Правок во всей таблице: &quot;) + (string)mappinglen(uiDirty);
+    if (shown &lt; dynlen(uiRows) &amp;&amp; mappinglen(uiDirty))
+        summary += genText(&quot;. Preview includes hidden edits.&quot;,&quot;. В предпросмотр войдут и скрытые правки.&quot;);
+    if (!shown) summary = genText(&quot;No matching rows. &quot;,&quot;Нет подходящих строк. &quot;) + summary;
+    if (uiRowFilter == &quot;errors&quot;)
+        EditorDetail.text = genText(&quot;Read errors and issues from the last preview or write. Click Preview changes to check new edits.&quot;,
+                                  &quot;Ошибки чтения, последней проверки или записи. Для проверки новых правок нажмите «Показать изменения».&quot;);
+    EditorStatus.text = summary;
+    uiBusy = false;
+}
+
 void uiShow(string page) {
+    uiCancelRange();
     uiMode = page;
     bool editing = page == &quot;edit&quot;, picking = page == &quot;types&quot;, fields = page == &quot;fields&quot;, review = page == &quot;review&quot;;
     EditorGrid.visible(editing);
+    bool bulk = editing &amp;&amp; dynlen(uiRows) &gt; 0;
+    EditorGridQuery.visible(bulk);
+    EditorFindRows.visible(bulk);
+    EditorOnlyEdited.visible(bulk);
+    EditorOnlyErrors.visible(bulk);
+    EditorShowAll.visible(bulk);
+    EditorProblemRows.visible(false);
+    EditorCopy.visible(bulk);
+    EditorPaste.visible(bulk);
+    EditorFillLabel.visible(bulk);
+    EditorFillValue.visible(bulk);
+    EditorFill.visible(bulk);
     EditorDetail.visible(!picking);
     EditorChanges.visible(review || page == &quot;result&quot;);
     EditorDptTree.visible(picking);
@@ -49,7 +166,8 @@ void uiShow(string page) {
     EditorMask.enabled(editing);
     EditorRead.enabled(editing);
     EditorPickFields.enabled(editing);
-    EditorFieldsLabel.text = dynlen(uiFields) ? (genText(&quot;Fields in table: &quot;, &quot;Полей в таблице: &quot;) + (string)dynlen(uiFields)) : &quot;&quot;;
+    if (bulk) uiRowCount();
+    else EditorFieldsLabel.text = dynlen(uiFields) ? (genText(&quot;Fields: &quot;, &quot;Полей: &quot;) + (string)dynlen(uiFields)) : &quot;&quot;;
     EditorBack.visible(fields || review || page == &quot;result&quot;);
     EditorBack.text = fields ? genText(&quot;Cancel&quot;, &quot;Отмена&quot;) : genText(&quot;Back to table&quot;, &quot;Вернуться в таблицу&quot;);
     EditorReview.visible(editing);
@@ -57,6 +175,40 @@ void uiShow(string page) {
     EditorApply.visible(review);
     EditorReset.visible(editing &amp;&amp; mappinglen(uiDirty) &gt; 0);
     EditorPickDpt.text = picking ? genText(&quot;Done · DPTs&quot;, &quot;Готово · DPT&quot;) : (genText(&quot;Selected DPTs · &quot;, &quot;DPT · выбрано &quot;) + (string)dynlen(uiSelectedTypes()));
+}
+
+// Восстанавливаем шапку без запроса значений через Dist. Чтение и проверка
+// по-прежнему выполняются только после явного действия пользователя.
+string uiSelectionId;
+
+void uiRestoreSelection() {
+    uiSelectionId = ceSelectionId(uiSystem,uiSystemId);
+    dyn_string types, fields, missing;
+    string mask;
+    string notice = ceLoadSelection(uiSelectionId,types,mask,fields);
+    if (notice != &quot;&quot;) {
+        EditorStatus.text = notice;
+        return;
+    }
+    if (!dynlen(types)) return;
+    for (int i = 1; i &lt;= dynlen(types); i++) {
+        if (uiAvailableTypes.contains(types[i])) EditorDptTree.setChecked(types[i],true);
+        else missing.append(types[i]);
+    }
+    EditorMask.text = mask;
+    uiFields = fields;
+    dyn_string selected = uiSelectedTypes(), titles;
+    if (dynlen(selected)) uiReadScope = uiScopeKey(selected,mask,uiFields);
+    uiColumns();
+    uiShow(&quot;edit&quot;);
+    for (int i = 1; i &lt;= dynlen(uiFields); i++) titles.append(uiFieldTitles[uiFields[i]]);
+    string detail = &quot;DPT: &quot; + strjoin(selected,&quot;, &quot;) + genText(&quot;\nFields: &quot;,&quot;\nПоля: &quot;) + strjoin(titles,&quot;, &quot;);
+    if (dynlen(missing)) detail += genText(&quot;\nUnavailable DPTs: &quot;,&quot;\nНедоступные DPT: &quot;) + strjoin(missing,&quot;, &quot;);
+    EditorDetail.text = detail;
+    if (dynlen(missing))
+        EditorStatus.text = genText(&quot;Some DPTs are unavailable. Check the selection before reading.&quot;, &quot;Часть DPT недоступна. Проверьте выбор типов перед чтением.&quot;);
+    else
+        EditorStatus.text = genText(&quot;Last selection restored. Click Read from Para to load current values.&quot;, &quot;Выборка восстановлена. Для загрузки значений нажмите «Прочитать из Para».&quot;);
 }
 
 void uiInit() {
@@ -90,6 +242,7 @@ void uiInit() {
     EditorFieldTree.setColumnWidth(3,155);
     uiShow(&quot;edit&quot;);
     EditorStatus.text = genText(&quot;Select DPTs, enter a DPE pattern and click Select fields from Para.&quot;, &quot;Отметьте типы DPT, укажите маску DPE и нажмите «Выбрать поля из Para…».&quot;);
+    uiRestoreSelection();
 }
 
 void uiPick() {
@@ -123,18 +276,32 @@ void uiCheckVisible(bool check) {
 
 // Подсказки одинаковы в дереве атрибутов, таблице и предпросмотре.
 string uiFieldTip(string field) {
-    if (!ceArchiveField(field)) return field;
+    if (field == ceAliasField) return field + genText(&quot;\nEnter an alias unique in the selected system. Clear the cell to remove the alias.&quot;,
+        &quot;\nВведите уникальный псевдоним в выбранной системе. Чтобы снять псевдоним, очистите ячейку.&quot;);
+    if (field == ceDescriptionField) return field + genText(&quot;\nEdit the description in the current interface language. An empty cell means this DPE has no text in this language.&quot;,
+        &quot;\nИзменяется описание на текущем языке интерфейса. Пустая ячейка означает, что у DPE нет собственного текста на этом языке.&quot;);
+    if (field == ceFormatField) return field + genText(&quot;\nEnter the display format for the current interface language. Examples: INT %6d, UINT %10u, LONG %20ld, ULONG %20lu, FLOAT %8.2f or %9.3e, STRING %20s. Clear the cell to remove this language's own format.&quot;,
+        &quot;\nВведите формат отображения на текущем языке интерфейса. Примеры: INT %6d, UINT %10u, LONG %20ld, ULONG %20lu, FLOAT %8.2f или %9.3e, STRING %20s. Очистите ячейку, чтобы снять собственный формат на этом языке.&quot;);
+    if (field == ceReferenceField) return field + genText(&quot;\nEnter the reference for an inactive MODBUS address, e.g. M.1.4.9998. The PLC must exist on the selected system and the function code must match the address direction.&quot;,
+        &quot;\nВведите строку отключённого адреса MODBUS, например M.1.4.9998. ПЛК должен существовать в выбранной системе, а код функции — соответствовать направлению адреса.&quot;);
+    if (!ceArchiveField(field) &amp;&amp; !ceSmoothFields.contains(field)) return field;
     string attr = ceAttribute(field), help;
     if (attr == &quot;_class&quot;)
         help = genText(&quot;Enter a value archive group on the selected system, without a system prefix.&quot;,
                        &quot;Укажите группу архива значений выбранной системы без префикса системы.&quot;);
     else if (attr == &quot;_std_time&quot;)
         help = genText(&quot;Interval in seconds, e.g. 9.25.&quot;, &quot;Интервал в секундах, например 9,25.&quot;);
+    else if (field == &quot;_smooth.._std_tol&quot;)
+        help = genText(&quot;Enter a non-negative tolerance in DPE units for modes 0, 2 and 3, or as a percentage for modes 7–9.&quot;,
+                       &quot;Введите неотрицательный допуск. Для режимов 0, 2 и 3 — в единицах DPE, для режимов 7–9 — в процентах.&quot;);
     else if (attr == &quot;_std_tol&quot;)
         help = genText(&quot;Non-negative tolerance. Its meaning depends on the smoothing type.&quot;,
                        &quot;Неотрицательный допуск. Его смысл зависит от типа сглаживания.&quot;);
     else help = genText(&quot;0 value, 1 time, 2 value AND time, 3 value OR time\n4 old/new, 5 old/new AND time, 6 old/new OR time\n7 relative, 8 relative AND time, 9 relative OR time&quot;,
                         &quot;0 по значению, 1 по времени, 2 значение И время, 3 значение ИЛИ время\n4 сравнение, 5 сравнение И время, 6 сравнение ИЛИ время\n7 относительное, 8 относительное И время, 9 относительное ИЛИ время&quot;);
+    if (field == &quot;_smooth.._std_type&quot;)
+        help += genText(&quot;\nApply the mode to enable its time or tolerance field.&quot;,
+                        &quot;\nПосле применения режима станут доступны используемые им интервал и допуск.&quot;);
     return field + &quot;\n&quot; + help;
 }
 
@@ -180,9 +347,13 @@ void uiColumns() {
 void uiPaint(int row,string field,string value,bool changed) {
     string col = uiColumnByField[field];
     EditorGrid.cellValueRC(row,col,value);
-    EditorGrid.cellBackColRC(row,col,changed ? &quot;{255,235,184}&quot; : &quot;_Window&quot;);
-    EditorGrid.cellForeColRC(row,col,changed ? &quot;{86,54,4}&quot; : &quot;_WindowText&quot;);
-    EditorGrid.cellToolTipRC(row,col,uiFieldTip(field) + &quot;\n&quot; + (value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : value));
+    string id = uiCellId(uiRows[row+1],field);
+    bool failed = mappingHasKey(uiProblems,id);
+    string tip = uiFieldTip(field) + &quot;\n&quot; + (value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : value);
+    if (failed) tip += &quot;\n&quot; + (string)uiProblems[id][&quot;error&quot;];
+    EditorGrid.cellBackColRC(row,col,failed ? &quot;{255,218,218}&quot; : (changed ? &quot;{255,235,184}&quot; : &quot;_Window&quot;));
+    EditorGrid.cellForeColRC(row,col,failed ? &quot;{121,21,21}&quot; : (changed ? &quot;{86,54,4}&quot; : &quot;_WindowText&quot;));
+    EditorGrid.cellToolTipRC(row,col,tip);
 }
 
 void uiFillCell(int row,string field,mapping cell) {
@@ -190,10 +361,10 @@ void uiFillCell(int row,string field,mapping cell) {
     string reason = cell[&quot;reason&quot;], value = cell[&quot;text&quot;];
     bool present = cell[&quot;present&quot;];
     string display = present ? value : genText(&quot;Not configured&quot;, &quot;Не настроен&quot;);
-    if (!present &amp;&amp; mappingHasKey(cell,&quot;unavailable&quot;) &amp;&amp; (bool)cell[&quot;unavailable&quot;])
+    if (value == &quot;&quot; &amp;&amp; mappingHasKey(cell,&quot;unavailable&quot;) &amp;&amp; (bool)cell[&quot;unavailable&quot;])
         display = mappingHasKey(cell,&quot;offline&quot;) &amp;&amp; (bool)cell[&quot;offline&quot;] ? genText(&quot;Offline&quot;, &quot;Нет связи&quot;) : genText(&quot;Unavailable&quot;, &quot;Недоступно&quot;);
-    if (present &amp;&amp; reason != &quot;&quot; &amp;&amp; value == &quot;&quot;) display = genText(&quot;Read-only&quot;, &quot;Только чтение&quot;);
-    string hint = uiFieldTip(field) + &quot;\n&quot; + (present &amp;&amp; value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : display);
+    else if (present &amp;&amp; reason != &quot;&quot; &amp;&amp; value == &quot;&quot;) display = genText(&quot;Read-only&quot;, &quot;Только чтение&quot;);
+    string hint = uiFieldTip(field) + &quot;\n&quot; + (present &amp;&amp; reason == &quot;&quot; &amp;&amp; value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : display);
     if (reason != &quot;&quot;) hint += &quot;\n&quot; + reason;
     EditorGrid.cellValueRC(row,col,display);
     EditorGrid.cellEditableRC(row,col,present &amp;&amp; reason == &quot;&quot;);
@@ -202,8 +373,13 @@ void uiFillCell(int row,string field,mapping cell) {
 }
 
 void uiFillGrid() {
+    uiCancelRange();
+    uiProblems.clear();
+    uiHiddenRows.clear();
     EditorGrid.deleteAllLines();
     uiColumns();
+    EditorGrid.tableMode(TABLE_SELECT_MULTIPLE);
+    EditorGrid.selectByClick(TABLE_SELECT_LINE_COLUMN);
     for (int i = 1; i &lt;= dynlen(uiRows); i++) {
         string tag = uiRows[i];
         mapping row = uiSnapshot[tag], cells = row[&quot;cells&quot;];
@@ -217,8 +393,23 @@ void uiFillGrid() {
     }
 }
 
+// Ручная правка и вставка используют один снимок, подсветку и список изменений.
+void uiEditCell(int row, string field, string value) {
+    string tag = uiRows[row+1];
+    string id = uiCellId(tag,field);
+    if (mappingHasKey(uiProblems,id) &amp;&amp; value != (string)uiProblems[id][&quot;after&quot;]) uiProblems.remove(id);
+    bool changed = value != (string)uiSnapshot[tag][&quot;cells&quot;][field][&quot;text&quot;];
+    if (changed) uiDirty[id] = value;
+    else uiDirty.remove(id);
+    uiPaint(row,field,value,changed);
+}
+
 void uiClickCell(int row,string col,string value) {
     if (uiBusy || uiMode != &quot;edit&quot; || row &lt; 0 || row &gt;= dynlen(uiRows)) return;
+    if (uiPendingRange != &quot;&quot;) {
+        uiCancelRange();
+        EditorStatus.text = genText(&quot;Selection changed.&quot;,&quot;Выделение изменилось.&quot;);
+    }
     string tag = uiRows[row+1];
     if (!mappingHasKey(uiFieldByColumn,col)) {
         EditorDetail.text = &quot;DPT: &quot; + (string)uiSnapshot[tag][&quot;dpt&quot;] + &quot;\nDP / DPE: &quot; + tag;
@@ -226,18 +417,153 @@ void uiClickCell(int row,string col,string value) {
     }
     string field = uiFieldByColumn[col];
     mapping cell = uiSnapshot[tag][&quot;cells&quot;][field];
-    string before = cell[&quot;text&quot;], reason = cell[&quot;reason&quot;];
+    string reason = cell[&quot;reason&quot;];
     string detail = value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : value;
     if (reason != &quot;&quot;) detail += &quot;\n&quot; + reason;
     EditorDetail.text = tag + &quot; · &quot; + field + &quot;\n&quot; + detail;
     if (!(bool)cell[&quot;present&quot;] || reason != &quot;&quot;) return;
-    string id = jsonEncode(makeDynString(tag,field));
-    bool changed = value != before;
-    if (changed) uiDirty[id] = true;
-    else uiDirty.remove(id);
-    uiPaint(row,field,value,changed);
+    uiEditCell(row,field,value);
+    string id = uiCellId(tag,field);
+    if (mappingHasKey(uiProblems,id)) EditorDetail.text = EditorDetail.text + &quot;\n&quot; + (string)uiProblems[id][&quot;error&quot;];
+    uiUpdateRow(row);
+    uiRowCount();
     EditorReset.visible(mappinglen(uiDirty)&gt;0);
     EditorStatus.text = genText(&quot;Elements: &quot;, &quot;Элементов: &quot;) + (string)dynlen(uiRows) + genText(&quot;. Edited cells: &quot;, &quot;. Изменено ячеек: &quot;) + (string)mappinglen(uiDirty) + &quot;.&quot;;
+}
+
+// В 3.18 таблица возвращает два отдельных списка. У выделения по диагонали
+// и сплошного блока они одинаковы. Показываем точные границы до операции.
+bool uiConfirmRectangle(string action, dyn_int rows, dyn_string cols, string value, string previous) {
+    if (dynlen(rows) == 1 || dynlen(cols) == 1) return true;
+    string key = jsonEncode(makeMapping(&quot;action&quot;,action,&quot;rows&quot;,rows,&quot;columns&quot;,cols,&quot;value&quot;,value));
+    if (key == previous) return true;
+    uiPendingRange = key;
+    if (action == &quot;copy&quot;) EditorCopy.text = genText(&quot;Copy block&quot;,&quot;Копировать блок&quot;);
+    else EditorFill.text = genText(&quot;Fill block&quot;,&quot;Заполнить блок&quot;);
+    dyn_string titles;
+    for (int j = 1; j &lt;= dynlen(cols); j++) {
+        string col = cols[j];
+        if (col == &quot;dpt&quot;) titles.append(&quot;DPT&quot;);
+        else if (col == &quot;tag&quot;) titles.append(&quot;DP / DPE&quot;);
+        else titles.append(uiFieldTitles[uiFieldByColumn[col]]);
+    }
+    EditorDetail.text = uiRows[rows[1]+1] + &quot; … &quot; + uiRows[rows[dynlen(rows)]+1] + &quot;\n&quot; + strjoin(titles,&quot; · &quot;);
+    EditorStatus.text = genText(&quot;Whole rectangle, including gaps: &quot;,&quot;Весь прямоугольник, включая промежутки: &quot;) +
+        (string)dynlen(rows) + &quot; × &quot; + (string)dynlen(cols) +
+        genText(&quot;. Click the same button again to confirm.&quot;,&quot;. Для подтверждения нажмите ту же кнопку ещё раз.&quot;);
+    return false;
+}
+
+void uiCopyRange(dyn_int rows, dyn_string cols) {
+    dyn_string lines;
+    for (int i = 1; i &lt;= dynlen(rows); i++) {
+        dyn_string values;
+        for (int j = 1; j &lt;= dynlen(cols); j++) {
+            string value;
+            getValue(&quot;EditorGrid&quot;,&quot;cellValueRC&quot;,rows[i],cols[j],value);
+            values.append(ceClipboardCell(value));
+        }
+        lines.append(strjoin(values,&quot;\t&quot;));
+    }
+    if (setClipboardText(strjoin(lines,&quot;\r\n&quot;) + &quot;\r\n&quot;) != 0)
+        EditorStatus.text = genText(&quot;Could not copy the range.&quot;,&quot;Не удалось скопировать диапазон.&quot;);
+    else EditorStatus.text = genText(&quot;Copied: &quot;,&quot;Скопировано: &quot;) + (string)dynlen(rows) + &quot; × &quot; + (string)dynlen(cols);
+}
+
+// Защищённые и пустые ячейки при вставке занимают своё место в исходной матрице.
+// Следующее значение остаётся в соответствующем ему столбце, даже если предыдущее пропущено.
+void uiFillRange(dyn_int rows, dyn_string cols, string value, dyn_dyn_string &amp;data) {
+    int skipped = 0, empty = 0, changes = 0;
+    for (int i = 1; i &lt;= dynlen(rows); i++) {
+        int row = rows[i];
+        mapping cells = uiSnapshot[uiRows[row+1]][&quot;cells&quot;];
+        for (int j = 1; j &lt;= dynlen(cols); j++) {
+            string col = cols[j];
+            if (!mappingHasKey(uiFieldByColumn,col)) { skipped++; continue; }
+            string field = uiFieldByColumn[col];
+            mapping cell = cells[field];
+            if (!cell[&quot;present&quot;] || cell[&quot;reason&quot;] != &quot;&quot;) { skipped++; continue; }
+            string next = dynlen(data) ? data[i][j] : value;
+            if (next == &quot;&quot;) { empty++; continue; }
+            string shown;
+            getValue(&quot;EditorGrid&quot;,&quot;cellValueRC&quot;,row,col,shown);
+            if (shown == next) continue;
+            uiEditCell(row,field,next);
+            changes++;
+        }
+        uiUpdateRow(row);
+    }
+    uiRowCount();
+    EditorReset.visible(mappinglen(uiDirty) &gt; 0);
+    EditorStatus.text = genText(&quot;Changed in table: &quot;,&quot;Изменено в таблице: &quot;) + (string)changes +
+        genText(&quot;. Skipped read-only: &quot;,&quot;. Только чтение: &quot;) + (string)skipped +
+        genText(&quot;. Skipped empty: &quot;,&quot;. Пропущено пустых: &quot;) + (string)empty +
+        genText(&quot;. Pending edits: &quot;,&quot;. Всего правок: &quot;) + (string)mappinglen(uiDirty);
+}
+
+void uiBulk(string action) {
+    if (uiBusy || uiMode != &quot;edit&quot; || !dynlen(uiRows)) return;
+    string previous = uiPendingRange;
+    uiCancelRange();
+    dyn_int rows = EditorGrid.getSelectedLines(), indices = EditorGrid.getSelectedColumns();
+    if (!dynlen(rows) || !dynlen(indices)) {
+        EditorStatus.text = genText(&quot;Select cells in the table.&quot;,&quot;Выделите ячейки в таблице.&quot;);
+        return;
+    }
+    dynSort(rows);
+    dynSort(indices);
+    if (rows[1] &lt; 0 || rows[dynlen(rows)] &gt;= dynlen(uiRows) ||
+        indices[1] &lt; 0 || indices[dynlen(indices)] &gt;= uiColumnCount+2) {
+        EditorStatus.text = genText(&quot;Select cells within the loaded table.&quot;,&quot;Выделите ячейки в пределах прочитанной таблицы.&quot;);
+        return;
+    }
+    // При протягивании выделения Qt может вернуть и промежуточные скрытые строки.
+    // Буфер и заполнение адресуем только по порядку строк, видимых до операции.
+    dyn_int selected, visibleRows;
+    for (int i = 1; i &lt;= dynlen(rows); i++)
+        if (!mappingHasKey(uiHiddenRows,rows[i])) selected.append(rows[i]);
+    if (!dynlen(selected)) {
+        EditorStatus.text = genText(&quot;Select visible cells.&quot;,&quot;Выделите видимые ячейки.&quot;);
+        return;
+    }
+    rows = selected;
+    int last = action == &quot;paste&quot; ? dynlen(uiRows)-1 : rows[dynlen(rows)];
+    for (int i = rows[1]; i &lt;= last; i++)
+        if (!mappingHasKey(uiHiddenRows,i)) visibleRows.append(i);
+    dyn_dyn_string data;
+    string fill;
+    if (action == &quot;paste&quot;) {
+        if (dynlen(rows) != 1 || dynlen(indices) != 1) {
+            EditorStatus.text = genText(&quot;Select one starting cell for the paste.&quot;,&quot;Выберите одну ячейку для начала вставки.&quot;);
+            return;
+        }
+        string why = ceClipboardTable(getClipboardText(),dynlen(visibleRows),uiColumnCount+2-indices[1],data);
+        if (why != &quot;&quot;) { EditorStatus.text = why; return; }
+        for (int i = 2; i &lt;= dynlen(data); i++) rows.append(visibleRows[i]);
+        for (int j = 1; j &lt; dynlen(data[1]); j++) indices.append(indices[1]+j);
+    } else {
+        if (action == &quot;fill&quot;) {
+            fill = EditorFillValue.text;
+            if (fill == &quot;&quot;) {
+                EditorStatus.text = genText(&quot;Enter a value to fill the selection.&quot;,&quot;Введите значение для заполнения выделенных ячеек.&quot;);
+                return;
+            }
+        }
+        if (dynlen(rows) &gt; 1 &amp;&amp; dynlen(indices) &gt; 1 &amp;&amp;
+            (dynlen(visibleRows) != dynlen(rows) || indices[dynlen(indices)]-indices[1]+1 != dynlen(indices))) {
+            EditorStatus.text = genText(&quot;Drag to select a single rectangle.&quot;,&quot;Выделите мышью один сплошной прямоугольник.&quot;);
+            return;
+        }
+    }
+    // Номера выделенных столбцов соответствуют их текущему порядку на экране.
+    dyn_string cols;
+    for (int j = 1; j &lt;= dynlen(indices); j++) cols.append(EditorGrid.columnToName(indices[j]));
+    if (action != &quot;paste&quot; &amp;&amp; !uiConfirmRectangle(action,rows,cols,fill,previous)) return;
+    uiBusy = true;
+    EditorDetail.text = &quot;&quot;;
+    if (action == &quot;copy&quot;) uiCopyRange(rows,cols);
+    else uiFillRange(rows,cols,fill,data);
+    uiBusy = false;
 }
 
 // Перед чтением и подтверждением сверяем содержимое таблицы с исходным снимком.
@@ -302,6 +628,7 @@ void uiFindFields() {
 void uiFieldDetail(string field) {
     if (!mappingHasKey(uiCatalog,field)) { EditorDetail.text = &quot;&quot;; return; }
     mapping info = uiCatalog[field];
+    if (mappingHasKey(info,&quot;reason&quot;)) { EditorDetail.text = field + &quot;\n&quot; + (string)info[&quot;reason&quot;]; return; }
     string example = info[&quot;sample&quot;];
     EditorDetail.text = field + &quot;\n&quot; + (string)info[&quot;label&quot;] + genText(&quot; · Found on &quot;, &quot; · Есть у &quot;) + (string)info[&quot;count&quot;] + genText(&quot; of &quot;, &quot; из &quot;) + (string)uiCatalogRows
                       + genText(&quot; DPEs. Sample: &quot;, &quot; DPE. Пример: &quot;) + (example == &quot;&quot; ? genText(&quot;empty value&quot;, &quot;пустое значение&quot;) : example);
@@ -325,7 +652,7 @@ void uiFillFields() {
         EditorFieldTree.setText(field,1,(string)info[&quot;count&quot;] + &quot; / &quot; + (string)uiCatalogRows);
         EditorFieldTree.setText(field,2,example == &quot;&quot; ? genText(&quot;(empty)&quot;, &quot;(пусто)&quot;) : example);
         EditorFieldTree.setText(field,3,(bool)info[&quot;editable&quot;] ? genText(&quot;Editable&quot;, &quot;Редактирование&quot;) : genText(&quot;Read-only&quot;, &quot;Только чтение&quot;));
-        EditorFieldTree.setToolTip(field,0,ceFieldLabel(field) + &quot;\n&quot; + uiFieldTip(field));
+        EditorFieldTree.setToolTip(field,0,ceFieldLabel(field) + &quot;\n&quot; + (mappingHasKey(info,&quot;reason&quot;) ? (string)info[&quot;reason&quot;] : uiFieldTip(field)));
         EditorFieldTree.setToolTip(field,2,example == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : example);
         EditorFieldTree.setCheckable(field,true);
         if (uiFields.contains(field) || (!dynlen(uiFields) &amp;&amp; field == &quot;_original.._value&quot;)) {
@@ -382,11 +709,17 @@ void uiLoadFields(dyn_string fields) {
         uiRows = mappingKeys(uiSnapshot);
         dynSort(uiRows);
         uiReadScope = uiScopeKey(types,mask,fields);
+        EditorFillValue.text = &quot;&quot;;
         uiDirty.clear();
+        uiClearFilters();
         uiFillGrid();
         uiShow(&quot;edit&quot;);
         EditorDetail.text = &quot;&quot;;
         EditorStatus.text = genText(&quot;Elements read: &quot;, &quot;Прочитано элементов: &quot;) + (string)dynlen(uiRows) + genText(&quot;. Fields: &quot;, &quot;. Полей: &quot;) + (string)dynlen(uiFields) + &quot;.&quot;;
+        // Отмена выбора, пустая выборка и ошибка чтения не затирают последние параметры.
+        if (dynlen(uiRows) &amp;&amp; uiSelectionId == ceSelectionId(uiSystem,uiSystemId) &amp;&amp;
+            !ceSaveSelection(uiSelectionId,types,mask,fields))
+            EditorStatus.text = EditorStatus.text + genText(&quot; Selection could not be saved.&quot;, &quot; Не удалось сохранить выборку.&quot;);
     } else EditorStatus.text = why;
     uiBusy = false;
 }
@@ -417,10 +750,44 @@ void uiReset() {
     uiBusy = true;
     uiDirty.clear();
     uiFillGrid();
+    uiRefreshRows();
     EditorReset.visible(false);
     EditorStatus.text = genText(&quot;Edits discarded. The table shows the values from the last read.&quot;, &quot;Правки сброшены. В таблице значения на момент чтения.&quot;);
     EditorDetail.text = &quot;&quot;;
     uiBusy = false;
+}
+
+// Ошибки храним в плане независимо от локализованных подписей и подсказок.
+void uiSetPlanError(int row, string why) {
+    uiPlan[row+1][&quot;error&quot;] = why;
+    EditorChanges.cellValueRC(row,&quot;status&quot;,why);
+    EditorChanges.cellToolTipRC(row,&quot;status&quot;,why);
+}
+
+int uiProblemCount;
+bool uiFailedEdit(int index) {
+    return (string)uiPlan[index][&quot;error&quot;] != &quot;&quot;;
+}
+
+void uiProblemButton(int errors) {
+    uiProblemCount = errors;
+    uiShowingProblems = false;
+    EditorProblemRows.visible(errors &gt; 0);
+    EditorProblemRows.text = genText(&quot;Errors only (&quot;,&quot;Только ошибки (&quot;) + (string)errors + &quot;)&quot;;
+}
+
+void uiToggleProblems() {
+    if (uiBusy || (uiMode != &quot;review&quot; &amp;&amp; uiMode != &quot;result&quot;) || uiProblemCount == 0) return;
+    uiShowingProblems = !uiShowingProblems;
+    for (int i = 1; i &lt;= dynlen(uiPlan); i++) {
+        if (uiFailedEdit(i)) continue;
+        if (uiShowingProblems) EditorChanges.hideRow(i-1);
+        else EditorChanges.showRow(i-1);
+    }
+    EditorDetail.text = &quot;&quot;;
+    if (uiShowingProblems)
+        EditorProblemRows.text = genText(&quot;All rows (&quot;,&quot;Все строки (&quot;) + (string)dynlen(uiPlan) + &quot;)&quot;;
+    else uiProblemButton(uiProblemCount);
 }
 
 void uiReview() {
@@ -437,20 +804,29 @@ void uiReview() {
     EditorChanges.columnHeader(2,genText(&quot;Before&quot;, &quot;Было&quot;));
     EditorChanges.columnHeader(3,genText(&quot;After&quot;, &quot;Станет&quot;));
     EditorChanges.columnHeader(4,genText(&quot;Validation&quot;, &quot;Проверка&quot;));
-    mapping activityRows, changedBounds, boundFields;
-    int errors = 0, changeCount = 0;
+    mapping activityRows, changedBounds, boundFields, smoothModes;
+    dyn_int smoothParams;
+    int errors = 0, changeCount = 0, hiddenEdits = 0;
+    uiProblems.clear();
+    mapping duplicateAliases = ceDuplicateAliases(uiPlan);
     for (int i = 1; i &lt;= dynlen(uiPlan); i++) {
         mapping edit = uiPlan[i];
+        if (mappingHasKey(uiHiddenRows,edit[&quot;row&quot;])) hiddenEdits++;
         string tag = edit[&quot;tag&quot;], field = edit[&quot;field&quot;], desired = edit[&quot;after&quot;], actual;
         string why = ceEdit(uiSnapshot,tag,field,desired,false,actual);
+        if (why == &quot;&quot; &amp;&amp; field == ceAliasField &amp;&amp; mappingHasKey(duplicateAliases,desired))
+            why = duplicateAliases[desired];
         bool skip = why == &quot;&quot; &amp;&amp; actual == (string)edit[&quot;before&quot;];
         uiPlan[i][&quot;skip&quot;] = skip;
+        uiPlan[i][&quot;error&quot;] = why;
         if (why != &quot;&quot;) errors++;
         else if (!skip) changeCount++;
         string status = why != &quot;&quot; ? why : (skip ? genText(&quot;Already matches&quot;, &quot;Уже совпадает&quot;) : genText(&quot;Ready to write&quot;, &quot;К записи&quot;));
         mapping cell = uiSnapshot[tag][&quot;cells&quot;][field];
         string statusHint = status;
         if (why == &quot;&quot; &amp;&amp; !skip) {
+            if (field == &quot;_smooth.._std_type&quot;) smoothModes[tag] = (int)actual;
+            else if (ceSmoothFields.contains(field)) smoothParams.append(i);
             if (field == &quot;_alert_hdl.._active&quot;) activityRows[tag] = i-1;
             if (mappingHasKey(cell,&quot;coupled&quot;) &amp;&amp; (string)cell[&quot;coupled&quot;] != &quot;&quot;) {
                 changedBounds[tag] = true;
@@ -467,14 +843,25 @@ void uiReview() {
         EditorChanges.cellToolTipRC(i-1,&quot;after&quot;,why == &quot;&quot; ? actual : desired);
         EditorChanges.cellToolTipRC(i-1,&quot;status&quot;,statusHint);
     }
+    // Если параметр выключается новым режимом, обнаруживаем это до первой записи
+    // независимо от порядка столбцов. Совместимые правки можно применить вместе.
+    for (int n = 1; n &lt;= dynlen(smoothParams); n++) {
+        int i = smoothParams[n];
+        string tag = uiPlan[i][&quot;tag&quot;], field = uiPlan[i][&quot;field&quot;];
+        if (!mappingHasKey(smoothModes,tag)) continue;
+        string why = ceSmoothAccess(uiSnapshot[tag][&quot;kind&quot;],field,smoothModes[tag]);
+        if (why == &quot;&quot;) continue;
+        uiSetPlanError(i-1,why);
+        changeCount--;
+        errors++;
+    }
     // Доступность границ меняется вместе с активностью этого аларма.
     for (int n = 1; n &lt;= mappinglen(activityRows); n++) {
         string tag = mappingGetKey(activityRows,n);
         if (!mappingHasKey(changedBounds,tag)) continue;
         int index = activityRows[tag];
         string why = genText(&quot;Change the active flag separately from the limit for this DPE.&quot;, &quot;Измените активность отдельно от границы этого DPE.&quot;);
-        EditorChanges.cellValueRC(index,&quot;status&quot;,why);
-        EditorChanges.cellToolTipRC(index,&quot;status&quot;,why);
+        uiSetPlanError(index,why);
         changeCount--;
         errors++;
     }
@@ -491,17 +878,19 @@ void uiReview() {
         }
         if (dynlen(ranges) &lt; 2) continue;
         string why = genText(&quot;Edit adjacent limits separately. Ranges: &quot;, &quot;Измените соседние границы по отдельности. Диапазоны: &quot;) + strjoin(ranges,&quot;, &quot;);
-        EditorChanges.cellValueRC(i-1,&quot;status&quot;,why);
-        EditorChanges.cellToolTipRC(i-1,&quot;status&quot;,why);
+        uiSetPlanError(i-1,why);
         changeCount--;
         errors++;
     }
     if (dynlen(uiPlan)) {
         uiShow(&quot;review&quot;);
+        uiProblemButton(errors);
         EditorApply.enabled(errors == 0 &amp;&amp; changeCount &gt; 0);
         EditorApply.text = genText(&quot;Apply (&quot;, &quot;Применить (&quot;) + (string)changeCount + &quot;)&quot;;
         EditorDetail.text = &quot;&quot;;
-        EditorStatus.text = genText(&quot;Ready to write: &quot;, &quot;К записи: &quot;) + (string)changeCount + genText(&quot;. Errors: &quot;, &quot;. Ошибок: &quot;) + (string)errors + genText(&quot;. No changes written yet.&quot;, &quot;. В Para ещё не записано.&quot;);
+        string summary = genText(&quot;Ready to write: &quot;, &quot;К записи: &quot;) + (string)changeCount + genText(&quot;. Errors: &quot;, &quot;. Ошибок: &quot;) + (string)errors;
+        if (hiddenEdits) summary += genText(&quot;. Edits from hidden rows: &quot;, &quot;. Правок из скрытых строк: &quot;) + (string)hiddenEdits;
+        EditorStatus.text = summary + genText(&quot;. No changes written yet.&quot;, &quot;. В Para ещё не записано.&quot;);
     } else EditorStatus.text = genText(&quot;No edited cells.&quot;, &quot;Нет изменённых ячеек.&quot;);
     uiBusy = false;
 }
@@ -536,13 +925,25 @@ void uiApply() {
                         uiFillCell(rowIndex,other,cells[other]);
                 }
             }
-            uiDirty.remove(jsonEncode(makeDynString(tag,field)));
-        } else errors++;
+            if (field == &quot;_smooth.._std_type&quot;) {
+                int kind = uiSnapshot[tag][&quot;kind&quot;], oldMode = (int)edit[&quot;before&quot;];
+                for (int j = 1; j &lt;= dynlen(uiFields); j++) {
+                    string other = uiFields[j];
+                    if (ceSmoothFields.contains(other) &amp;&amp; ceSmoothAccess(kind,other,oldMode) != ceSmoothAccess(kind,other,(int)actual))
+                        uiFillCell(rowIndex,other,cells[other]);
+                }
+            }
+            uiDirty.remove(uiCellId(tag,field));
+        } else {
+            errors++;
+            uiPlan[i][&quot;error&quot;] = why;
+        }
         EditorChanges.cellValueRC(i-1,&quot;status&quot;,status);
         EditorChanges.cellToolTipRC(i-1,&quot;status&quot;,status);
     }
     EditorChanges.columnHeader(4,genText(&quot;Result&quot;, &quot;Результат&quot;));
     uiShow(&quot;result&quot;);
+    uiProblemButton(errors);
     EditorBack.enabled(true);
     EditorStatus.text = genText(&quot;Written: &quot;, &quot;Записано: &quot;) + (string)writes + genText(&quot;. Errors: &quot;, &quot;. Ошибок: &quot;) + (string)errors + &quot;.&quot;;
     uiBusy = false;
@@ -550,8 +951,23 @@ void uiApply() {
 
 void uiBack() {
     if (uiBusy || (uiMode != &quot;fields&quot; &amp;&amp; uiMode != &quot;review&quot; &amp;&amp; uiMode != &quot;result&quot;)) return;
+    if (uiMode != &quot;fields&quot;) {
+        // Проверка выполнялась по всем правкам. Возвращаем причины в их исходные
+        // ячейки, даже если в предпросмотре оставляли только ошибочные строки.
+        if (uiShowingProblems) uiToggleProblems();
+        for (int i = 1; i &lt;= dynlen(uiPlan); i++) {
+            mapping edit = uiPlan[i];
+            string field = edit[&quot;field&quot;], id = uiCellId(edit[&quot;tag&quot;],field);
+            if (!mappingHasKey(uiDirty,id) &amp;&amp; !uiFailedEdit(i)) continue;
+            if (uiFailedEdit(i)) uiProblems[id] = edit;
+            uiEditCell(edit[&quot;row&quot;],field,edit[&quot;after&quot;]);
+        }
+        uiRefreshRows();
+    }
     uiShow(&quot;edit&quot;);
-    EditorStatus.text = genText(&quot;Continue editing or load a new selection.&quot;, &quot;В таблице можно продолжить редактирование или прочитать новую выборку.&quot;);
+    if (dynlen(uiRows) &amp;&amp; mappinglen(uiHiddenRows) == dynlen(uiRows))
+        EditorStatus.text = genText(&quot;No matches. Click All rows to see the full table.&quot;, &quot;Нет подходящих строк. Нажмите «Все строки», чтобы увидеть всю таблицу.&quot;);
+    else EditorStatus.text = genText(&quot;Continue editing or load a new selection.&quot;, &quot;В таблице можно продолжить редактирование или прочитать новую выборку.&quot;);
     EditorDetail.text = &quot;&quot;;
 }
 
@@ -637,15 +1053,15 @@ void uiBack() {
    <properties>
     <prop name="serialId">4</prop>
     <prop name="Location">247 54</prop>
-    <prop name="Size">360 34</prop>
+    <prop name="Size">151 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_WindowText</prop>
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
     <prop name="Text"><prop name="ru_RU.utf8"></prop><prop name="en_US.utf8"></prop><prop name="de_AT.utf8"></prop></prop>
-    <prop name="minimumSize">360 34</prop>
+    <prop name="minimumSize">151 34</prop>
     <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
-    <prop name="maximumSize">360 34</prop>
+    <prop name="maximumSize">151 34</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
   </shape>
@@ -666,6 +1082,246 @@ void uiBack() {
    </properties>
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiPickFields(); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorCopy" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">25</prop>
+    <prop name="Location">700 54</prop>
+    <prop name="Size">142 34</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Копировать</prop><prop name="en_US.utf8">Copy</prop><prop name="de_AT.utf8">Copy</prop></prop>
+    <prop name="Visible">False</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Выделите диапазон мышью. В буфер попадут видимые значения без заголовков.</prop><prop name="en_US.utf8">Drag over a range to copy the displayed values without headers.</prop><prop name="de_AT.utf8">Drag over a range to copy the displayed values without headers.</prop></prop>
+    <prop name="minimumSize">142 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">142 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiBulk(&quot;copy&quot;); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorPaste" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">26</prop>
+    <prop name="Location">848 54</prop>
+    <prop name="Size">164 34</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Вставить из Excel</prop><prop name="en_US.utf8">Paste from Excel</prop><prop name="de_AT.utf8">Paste from Excel</prop></prop>
+    <prop name="Visible">False</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Скопируйте значения без заголовков. Выберите одну начальную ячейку. Пустые и закрытые ячейки пропускаются.</prop><prop name="en_US.utf8">Copy cells without headers and select one starting cell. Empty and read-only cells are skipped.</prop><prop name="de_AT.utf8">Copy cells without headers and select one starting cell. Empty and read-only cells are skipped.</prop></prop>
+    <prop name="minimumSize">164 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">164 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiBulk(&quot;paste&quot;); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorFillLabel" shapeType="PRIMITIVE_TEXT" layerId="0">
+   <properties>
+    <prop name="serialId">27</prop>
+    <prop name="Location">12 596</prop>
+    <prop name="Size">72 34</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="Visible">False</prop>
+    <prop name="Fit">False</prop>
+    <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Значение</prop><prop name="en_US.utf8">Value</prop><prop name="de_AT.utf8">Value</prop></prop>
+    <prop name="minimumSize">72 34</prop>
+    <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
+    <prop name="maximumSize">72 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="EditorFillValue" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">28</prop>
+    <prop name="Location">90 596</prop>
+    <prop name="Size">202 34</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ReadOnly">False</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Значение для выделенных ячеек.</prop><prop name="en_US.utf8">Value for the selected cells.</prop><prop name="de_AT.utf8">Value for the selected cells.</prop></prop>
+    <prop name="minimumSize">58 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">202 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="EditorFill" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">29</prop>
+    <prop name="Location">298 596</prop>
+    <prop name="Size">136 34</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Заполнить</prop><prop name="en_US.utf8">Fill</prop><prop name="de_AT.utf8">Fill</prop></prop>
+    <prop name="Visible">False</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Применить введённое значение к выделенным ячейкам таблицы.</prop><prop name="en_US.utf8">Set the selected editable cells to the value entered here.</prop><prop name="de_AT.utf8">Set the selected editable cells to the value entered here.</prop></prop>
+    <prop name="minimumSize">136 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">136 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiBulk(&quot;fill&quot;); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorGridQuery" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">30</prop>
+    <prop name="Location">12 100</prop>
+    <prop name="Size">405 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ReadOnly">False</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Поиск по части имени DPT, DP / DPE или значения. Регистр не важен.</prop><prop name="en_US.utf8">Search by part of a DPT, DP / DPE name or value, ignoring case.</prop><prop name="de_AT.utf8">Search by part of a DPT, DP / DPE name or value, ignoring case.</prop></prop>
+    <prop name="minimumSize">135 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="TextChanged" isEscaped="1"><![CDATA[main(string newText) {
+    // С обработчиком Command таблица получает прежний запрос при щелчке по «Найти».
+    // При быстром наборе ищем только последний текст после паузы.
+    if (uiBusy || uiMode != &quot;edit&quot;) return;
+    delay(0,220);
+    if (newText == EditorGridQuery.text &amp;&amp; strtolower(strrtrim(strltrim(newText))) != uiSearchTerm)
+        uiFilterRows(&quot;search&quot;);
+}
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorFindRows" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">31</prop>
+    <prop name="Location">425 100</prop>
+    <prop name="Size">97 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">False</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Найти</prop><prop name="en_US.utf8">Find</prop><prop name="de_AT.utf8">Find</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Поиск по прочитанной таблице без учёта регистра.</prop><prop name="en_US.utf8">Search the loaded table without matching case.</prop><prop name="de_AT.utf8">Search the loaded table without matching case.</prop></prop>
+    <prop name="minimumSize">97 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">97 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiFilterRows(&quot;search&quot;); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorOnlyEdited" shapeType="CHECK_BOX" layerId="0">
+   <properties>
+    <prop name="serialId">32</prop>
+    <prop name="Location">530 100</prop>
+    <prop name="Size">164 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_Transparent</prop>
+    <prop name="Visible">False</prop>
+    <prop name="Listitems">
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Только изменения</prop><prop name="en_US.utf8">Edited rows only</prop><prop name="de_AT.utf8">Edited rows only</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+    </prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Строки с правками. Предпросмотр включает и скрытые правки.</prop><prop name="en_US.utf8">Show edited rows. The preview includes hidden edits too.</prop><prop name="de_AT.utf8">Show edited rows. The preview includes hidden edits too.</prop></prop>
+    <prop name="minimumSize">164 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">164 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(int button, int state) { uiFilterRows(&quot;edited&quot;); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorOnlyErrors" shapeType="CHECK_BOX" layerId="0">
+   <properties>
+    <prop name="serialId">33</prop>
+    <prop name="Location">702 100</prop>
+    <prop name="Size">146 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_Transparent</prop>
+    <prop name="Visible">False</prop>
+    <prop name="Listitems">
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Только ошибки</prop><prop name="en_US.utf8">Errors only</prop><prop name="de_AT.utf8">Errors only</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+    </prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Ошибки чтения, последней проверки или записи.</prop><prop name="en_US.utf8">Read errors and issues from the last preview or write.</prop><prop name="de_AT.utf8">Read errors and issues from the last preview or write.</prop></prop>
+    <prop name="minimumSize">146 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">146 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(int button, int state) { uiFilterRows(&quot;errors&quot;); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorShowAll" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">34</prop>
+    <prop name="Location">856 100</prop>
+    <prop name="Size">114 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">False</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Все строки</prop><prop name="en_US.utf8">All rows</prop><prop name="de_AT.utf8">All rows</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Очистить поиск и снять фильтры. Правки сохранятся.</prop><prop name="en_US.utf8">Clear the search and filters. Keep all edits.</prop><prop name="de_AT.utf8">Clear the search and filters. Keep all edits.</prop></prop>
+    <prop name="minimumSize">114 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">114 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiFilterRows(&quot;all&quot;); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorProblemRows" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">35</prop>
+    <prop name="Location">803 54</prop>
+    <prop name="Size">205 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">False</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Только ошибки</prop><prop name="en_US.utf8">Errors only</prop><prop name="de_AT.utf8">Errors only</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Переключить между ошибками и полным списком правок.</prop><prop name="en_US.utf8">Switch between errors and all edits.</prop><prop name="de_AT.utf8">Switch between errors and all edits.</prop></prop>
+    <prop name="minimumSize">205 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">205 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiToggleProblems(); }
 ]]></script>
    </events>
   </shape>
@@ -933,7 +1589,7 @@ void uiBack() {
   <shape Name="EditorReset" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">19</prop>
-    <prop name="Location">12 596</prop>
+    <prop name="Location">623 596</prop>
     <prop name="Size">175 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
@@ -1013,8 +1669,8 @@ void uiBack() {
   <shape Name="FieldsSpace" shapeType="SPACER" layerId="0">
    <properties>
     <prop name="serialId">23</prop>
-    <prop name="Location">870 60</prop>
-    <prop name="Size">90 15</prop>
+    <prop name="Location">361 60</prop>
+    <prop name="Size">330 15</prop>
     <prop name="minimumSize">1 1</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
     <prop name="Orientation">horizontal</prop>
@@ -1023,8 +1679,8 @@ void uiBack() {
   <shape Name="EditorSpace" shapeType="SPACER" layerId="0">
    <properties>
     <prop name="serialId">24</prop>
-    <prop name="Location">194 605</prop>
-    <prop name="Size">320 15</prop>
+    <prop name="Location">440 605</prop>
+    <prop name="Size">179 15</prop>
     <prop name="minimumSize">1 1</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
     <prop name="Orientation">horizontal</prop>
@@ -1034,12 +1690,15 @@ void uiBack() {
  <groups>
   <layout parentSerial="0" Name="EditorActions" serial="4">
    <properties>
-    <prop idx="0" name="shapeSerial">19</prop>
-    <prop idx="1" name="shapeSerial">24</prop>
-    <prop idx="2" name="shapeSerial">20</prop>
-    <prop idx="3" name="shapeSerial">9</prop>
-    <prop idx="4" name="shapeSerial">21</prop>
-    <prop idx="5" name="shapeSerial">22</prop>
+    <prop idx="0" name="shapeSerial">27</prop>
+    <prop idx="1" name="shapeSerial">28</prop>
+    <prop idx="2" name="shapeSerial">29</prop>
+    <prop idx="3" name="shapeSerial">24</prop>
+    <prop idx="4" name="shapeSerial">19</prop>
+    <prop idx="5" name="shapeSerial">20</prop>
+    <prop idx="6" name="shapeSerial">9</prop>
+    <prop idx="7" name="shapeSerial">21</prop>
+    <prop idx="8" name="shapeSerial">22</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>
@@ -1052,6 +1711,11 @@ void uiBack() {
     <prop idx="3" name="shapeSerial">16</prop>
     <prop idx="4" name="shapeSerial">6</prop>
     <prop idx="5" name="shapeSerial">7</prop>
+    <prop idx="6" name="shapeSerial">30</prop>
+    <prop idx="7" name="shapeSerial">31</prop>
+    <prop idx="8" name="shapeSerial">32</prop>
+    <prop idx="9" name="shapeSerial">33</prop>
+    <prop idx="10" name="shapeSerial">34</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>
@@ -1061,6 +1725,9 @@ void uiBack() {
     <prop idx="0" name="shapeSerial">5</prop>
     <prop idx="1" name="shapeSerial">4</prop>
     <prop idx="2" name="shapeSerial">23</prop>
+    <prop idx="3" name="shapeSerial">25</prop>
+    <prop idx="4" name="shapeSerial">26</prop>
+    <prop idx="5" name="shapeSerial">35</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>
