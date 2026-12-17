@@ -219,11 +219,13 @@ descriptionSeparator_78 = "ParaPeer:@"
 
 After adding the entry to a configuration file already used by the manager, reopen the field picker. If you changed `DpCommentSeparator` itself, restart the manager to apply that setting. If the separators differ, edit the description locally on the destination. WinCC OA uses this character to store the description, format and unit. The editor blocks the write if this character occurs in any translation being sent. [How WinCC OA stores descriptions](https://www.winccoa.com/documentation/WinCCOA/latest/en_US/ControlA_D/dpSetDescription_2.html)
 
-### MODBUS address reference
+### MODBUS address reference and poll group
 
 Select the system and a DPE with a configured MODBUS address. In the `_address` tree, select **Address reference** (`_reference`) and click **Show in table**. For example, to move from register `9999` to `9997`, change `M.1.4.9999` to `M.1.4.9997`. Here `1` is the PLC number and `4` is the function code. The driver assignment is stored separately in `_distrib`.
 
-The address must be disabled. If it is active, disable it in Para and reload the table. Click **Preview changes**, compare the old and new references and click **Apply**. Locally and through Dist, the editor writes only `_reference` and reads the address back from the selected system. The address stays disabled after the edit.
+For a polled input or I/O address, select **Poll group** (`_poll_group`) under `_address`. Click **Poll…**, choose a group from the selected system, select the cells in the poll group column and click **Fill**. The tree, table and preview show the short name. For example, `Fast` on `ParaPeer` refers to `ParaPeer:_Fast`.
+
+Disable the address in Para and reload the table before editing. You can change the reference and group in one preview. Click **Preview changes**, check each field and click **Apply**. Locally and through Dist, the editor writes and verifies each change separately. The address stays disabled. If someone changes or activates it after preview, reload the table before trying again.
 
 ### Driver smoothing
 
@@ -231,10 +233,43 @@ For `NPS1_NA1.PressureOut`, expand `_smooth` in the tree and add **Smoothing typ
 
 For example, in mode `2` (value AND time), enter a tolerance of `0.5` in DPE units and an interval of `2.5` seconds. Click **Preview changes** to compare the old and new values, then **Apply**. In mode `4`, the driver only compares old and new values, so the tolerance and interval are read-only. The **Smoothing type** tooltip lists the other mode codes.
 
+### Bulk editing of alarm classes and texts
+
+Select the system in the main window. Open **Config editor…** and choose DPTs and a pattern such as `NPS1_NA*.Speed`. Click **Select fields from Para…** and expand `_alert_hdl`.
+
+| Alarm type | Fields to select |
+| --- | --- |
+| Numeric | In the desired range, select **Alert class** (`_class`), **Incoming alert text** (`_text`) and **Alert cleared text** (`_went_text`). |
+| Binary | Select **Alert class** (`_class`), **State 0 text** (`_text0`) and **State 1 text** (`_text1`). |
+
+1. Click **Show in table**. A class column adds the **Classes…** button below the table. Pick a class on the selected system or enter its name without the system prefix, e.g. `warning`.
+2. Select the target class cells and click **Fill**. To enter different texts in one operation, copy two columns without headers, select the first text cell and click **Paste from Excel**. Only the current interface language changes. Clear a cell manually to remove that translation.
+3. Click **Preview changes** to compare old and new values for each DPE and field. **Apply** updates the selected fields in place and reads them back.
+
+Local and Dist edits require an existing disabled alarm with no outstanding or unacknowledged alerts. Disabling alert handling requires a separate confirmation. For multi-instance alarms, these fields are read-only. You cannot clear a class. Numeric alarms must retain at least one normal range without a class.
+
+### Enabling archiving and selecting NGA groups
+
+Select a system in the main window. In **Config editor**, choose DPTs and a DPE pattern. Click **Select fields from Para…**, expand `_archive` and check the fields you need.
+
+| Field | What you can change |
+| --- | --- |
+| **Archiving** (`_archive.._archive`) | **Archiving…** supplies `1` to enable or `0` to disable archiving for all groups on this DPE. Group settings are retained. The switch supports groups with and without smoothing. |
+| **Group 2 → Archive group** (`_archive.2._class`) | **Groups…** shows the DP name, database group name and node for each NGA value group. Disabled groups are marked. For manual entry, use the DP name without the system prefix. |
+| **Group 2 → Smoothing type** (`_archive.2._std_type`) | **Smoothing…** lists all ten modes by name. For example, choosing **2 · Value AND time** fills the selected smoothing type cells with `2`. |
+
+Click **Show in table**. For each column, pick a value using the corresponding button below the table, select the target cells and click **Fill**. Click **Preview changes**, review the values and click **Apply**. The editor skips cells where the DPE has no archive or lacks the selected group slot.
+
+The table and clipboard use codes 0–9. The preview shows the old and new codes with their names. If the group does not use smoothing, the editor marks the change **smoothing off**. Applying the change saves the mode without enabling smoothing or changing the archive procedure.
+
+To replace the second group and enable archiving, fill both columns before previewing. The editor writes and verifies the group first. If this fails, archiving stays off for that DPE. When disabling archiving, the editor changes the flag first.
+
+The **(disabled)** label refers to the group in NGA. You can assign it in advance. Enabling archiving on a DPE does not start the group or the database. The editor verifies the Para settings. Recording history requires an active group and a connected database.
+
 ### Editing alarm limits and archive settings through Dist
 
 - **Alarms.** To move the boundary between ranges 2 and 3, choose `_alert_hdl → Range 3 → Lower limit`. The editor updates the upper limit of range 2 as well. This requires continuous ranges without hysteresis, disabled alert handling and no outstanding or unacknowledged alarms. The editor never disables alert handling automatically.
-- **Archives.** Under `_archive → Group 2`, select the fields you need and click **Show in table**. Enter an existing NGA value group name on the selected system without a system prefix. Set the smoothing code (0–9), a non-negative tolerance or an interval in seconds, e.g. `9.25`. The tooltip explains the codes. The smoothing mode determines which settings apply.
+- **Archives.** Under `_archive → Group 2`, select the fields you need and click **Show in table**. In **Groups…**, `_NGA_G_EVENT` and `_NGA_G_EVENT_2` can share the database group name `EVENT`. “Node 2 (redundant peer)” identifies the second node in the pair. This label does not indicate which server is currently active. Choose a separate group for an independent history. Choose a mode with **Smoothing…** or enter its code (0–9). Depending on the mode, set a non-negative tolerance, a time interval in seconds (e.g. `9.25`), or both.
 
 The editor changes only the selected fields of an existing config. If another user changes that group's settings, reload the table before writing.
 

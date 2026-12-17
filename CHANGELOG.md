@@ -2,6 +2,14 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-17 — Alarms, NGA archiving and MODBUS polling
+
+**Before** — Alarm classes and texts, archiving switches and poll groups were read-only. Archive group names required manual entry.
+
+**After** — Edit disabled alarms locally or over Dist, including their classes and current-language texts. Other translations are preserved. Select a poll group and register together for disabled polled MODBUS addresses.
+
+Toggle archiving without recreating the config. The NGA list shows database names, node roles and group status. Pick smoothing modes by name. Preview flags groups with smoothing turned off.
+
 ## 2026-12-17 — Comparison and transfer controls
 
 **Before** — Comparison required an import preview. Stopping an import still processed the rest of the JSON part. Invalid `DPEL_INT` input could turn into zero.

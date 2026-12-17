@@ -5,6 +5,8 @@
 
 const dyn_string ceDriverConfigs = makeDynString("_smooth","_address","_cmd_conv","_msg_conv");
 const string ceReferenceField = "_address.._reference";
+const string cePollField = "_address.._poll_group";
+const dyn_string ceAddressKeys = makeDynString(ceReferenceField,cePollField);
 const string ceDescriptionField = "_common.._description";
 const string ceFormatField = "_common.._format";
 const string ceAliasField = "_common.._alias";
@@ -160,7 +162,11 @@ string ceLeafLabel(string key) {
         "_l_incl",genText("Include lower limit", "Включая нижнюю границу"),"_u_incl",genText("Include upper limit", "Включая верхнюю границу"),"_num_ranges",genText("Range count", "Число диапазонов"),
         "_std_type",genText("Smoothing type", "Тип сглаживания"),"_std_tol",genText("Smoothing tolerance", "Допуск сглаживания"),"_std_time",genText("Smoothing time", "Время сглаживания"));
     string attr = ceAttribute(key);
+    if (key == "_alert_hdl.._text0") return genText("State 0 text", "Текст состояния 0");
+    if (key == "_alert_hdl.._text1") return genText("State 1 text", "Текст состояния 1");
+    if (ceConfig(key) == "_alert_hdl" && attr == "_text") return genText("Incoming alert text", "Текст прихода тревоги");
     if (key == ceReferenceField) return genText("Address reference", "Строка адреса");
+    if (key == cePollField) return genText("Poll group", "Группа опроса");
     if (attr == "_std_time" && (ceConfig(key) == "_archive" || ceConfig(key) == "_smooth")) return genText("Smoothing time, s", "Время сглаживания, с");
     if (attr == "_class") return ceConfig(key) == "_archive" ? genText("Archive group", "Архивная группа") : genText("Alert class", "Класс тревоги");
     return mappingHasKey(labels,attr) ? (string)labels[attr] : attr;
@@ -209,8 +215,8 @@ string ceAlarmStateReason(int state) {
     if (state == DPATTR_ALERTSTATE_NONE) return "";
     if (state == DPATTR_ALERTSTATE_APP_NOT_ACK || state == DPATTR_ALERTSTATE_DISAPP_NOT_ACK ||
         state == DPATTR_ALERTSTATE_APP_DISAPP_NOT_ACK)
-        return genText("An alert in Para is awaiting acknowledgment. The limit is read-only", "В Para осталась неквитированная тревога. Граница доступна для просмотра");
-    return genText("An alert in Para is still active. The limit is read-only", "В Para осталась незавершённая тревога. Граница доступна для просмотра");
+        return genText("An alert in Para is awaiting acknowledgment. This field is read-only", "В Para осталась неквитированная тревога. Поле доступно только для просмотра");
+    return genText("An alert in Para is still active. This field is read-only", "В Para осталась незавершённая тревога. Поле доступно только для просмотра");
 }
 
 // Фильтр отличает ошибку дополнительного чтения от обычного запрета записи.
@@ -220,36 +226,128 @@ string ceReadIssue(mapping &cell, string reason) {
     return reason;
 }
 
+// Не открываем по одному суффиксу поля чужих конфигов, например класс архива.
+// У двоичной сигнализации один класс и два текста, у диапазона — свой набор.
+bool ceAlarmField(string field) {
+    if (strpos(field,"_alert_hdl.") != 0) return false;
+    if (field == "_alert_hdl.._class" || field == "_alert_hdl.._text0" || field == "_alert_hdl.._text1") return true;
+    return regexpIndex("^_alert_hdl[.][1-9][0-9]*[.]_(class|text|went_text)$",field) == 0;
+}
+
+// Квитирования может ожидать другой диапазон. Состояния всех диапазонов
+// и самого обработчика читаем у владельца одним запросом, в том числе через Dist.
+string ceAlarmIdle(string base, bool active, int count, mapping &cell) {
+    if (active)
+        return genText("Disable alert handling in Para or apply a separate change to _alert_hdl.._active first", "Сначала отключите сигнализацию в Para или отдельной подтверждённой правкой поля _alert_hdl.._active");
+    dyn_string paths = makeDynString(base + "._act_state");
+    for (int i = 1; i <= count; i++) paths.append(base + (string)i + "._act_state");
+    dyn_anytype states;
+    int rc = dpGet(paths,states);
+    string reason = ceError(rc,getLastError());
+    if (reason != "") return ceReadIssue(cell,reason);
+    string missing = genText("Could not read the alert state", "Не удалось прочитать состояние сигнализации");
+    if (dynlen(states) != dynlen(paths)) return ceReadIssue(cell,missing);
+    for (int i = 1; i <= dynlen(states); i++) {
+        if (getType(states[i]) == ANYTYPE_VAR) return ceReadIssue(cell,missing);
+        reason = ceAlarmStateReason((int)states[i]);
+        if (reason != "") return reason;
+    }
+    return "";
+}
+
+string ceAlarmDisplay(string field, anytype raw, string owner) {
+    if (ceAttribute(field) != "_class") return (string)((langString)raw);
+    string ref = raw;
+    if (ref == "" || genOwner(ref) != owner) return ref;
+    return dpSubStr(ref,DPSUB_DP);
+}
+
+// Одна проверка состояния на DPE при заполнении таблицы. При предпросмотре
+// и записи ceCell получает новый снимок, в том числе свежие переводы.
+mapping ceAlarmCell(string tag, string field, mapping &layout, mapping &access) {
+    string cfg = "_alert_hdl..", owner = genOwner(tag);
+    int n = ceDetail(field);
+    bool binary = n == 0;
+    string part = binary ? cfg : "_alert_hdl." + (string)n + ".";
+    string stale = genText("Alert configuration changed. Reload the table", "Конфиг сигнализации изменился. Прочитайте таблицу заново");
+    if (!mappingHasKey(layout,field) || !mappingHasKey(layout,cfg+"_type")) return ceUnreadField(stale);
+    int slot = layout[cfg+"_type"];
+    mapping cell = makeMapping("slotType",slot,"present",true,"text",ceAlarmDisplay(field,layout[field],owner),
+                               "reason",genText("Read-only for this alert type", "Для этого типа сигнализации доступен только просмотр"));
+    if (slot != (binary ? DPCONFIG_ALERT_BINARYSIGNAL : DPCONFIG_ALERT_NONBINARYSIGNAL) ||
+        !mappingHasKey(layout,cfg+"_multi_instance") || layout[cfg+"_multi_instance"]) return cell;
+    if (!mappingHasKey(layout,cfg+"_active") || !mappingHasKey(layout,part+"_class") ||
+        (!binary && (!mappingHasKey(layout,cfg+"_num_ranges") || !mappingHasKey(layout,part+"_type") ||
+                     n > (int)layout[cfg+"_num_ranges"]))) return ceUnreadField(stale);
+    if (!mappingHasKey(access,"reason")) {
+        int count = binary ? 0 : (int)layout[cfg+"_num_ranges"];
+        string reason = ceAlarmIdle(tag+":_alert_hdl.",layout[cfg+"_active"],count,access);
+        access["reason"] = reason;
+    }
+    cell["reason"] = access["reason"];
+    if (mappingHasKey(access,"unavailable")) cell["unavailable"] = true;
+    if (cell["reason"] != "") return cell;
+    string ref = layout[part+"_class"];
+    if (ref != "" && genOwner(ref) != owner) {
+        cell["reason"] = genText("The alert class belongs to another system", "Класс тревоги принадлежит другой системе");
+        return cell;
+    }
+    // Тот же номер диапазона после правки в Para может означать другие пределы.
+    // Проверяем привязку к классу и границы, не перезаписывая эти атрибуты.
+    mapping context = makeMapping(part+"_class",ref);
+    dyn_string keys = binary ? makeDynString(cfg+"_ok_range") :
+        makeDynString(cfg+"_num_ranges",cfg+"_discrete_states",part+"_type",part+"_l_limit",
+                      part+"_u_limit",part+"_l_incl",part+"_u_incl",part+"_hyst_type");
+    for (int i = 1; i <= dynlen(keys); i++)
+        if (mappingHasKey(layout,keys[i])) context[keys[i]] = layout[keys[i]];
+    if (!binary && ceAttribute(field) == "_class") {
+        // У числовой сигнализации должен остаться диапазон без класса (норма).
+        // Перед записью проверяем также изменения классов в других диапазонах.
+        for (int i = 1; i <= (int)layout[cfg+"_num_ranges"]; i++) {
+            string other = "_alert_hdl." + (string)i + "._class";
+            if (!mappingHasKey(layout,other)) return ceUnreadField(stale);
+            context[other] = (string)layout[other];
+        }
+    }
+    cell["alarm"] = context;
+    if (ceAttribute(field) != "_class") {
+        langString msg = layout[field];
+        cell["language"] = getActiveLang();
+        cell["translations"] = (dyn_string)msg;
+        if ((int)cell["language"] < 0)
+            cell["reason"] = genText("Cannot determine the current language", "Не определён текущий язык");
+    }
+    return cell;
+}
+
+int ceNormalRanges(mapping context) {
+    int count = 0;
+    for (int i = 1; i <= mappinglen(context); i++) {
+        string name = mappingGetKey(context,i);
+        if (ceAttribute(name) == "_class" && context[name] == "") count++;
+    }
+    return count;
+}
+
+string ceNormalRangeRequired() {
+    return genText("Keep at least one normal range without an alert class", "Оставьте хотя бы один диапазон нормы без класса тревоги");
+}
+
 // Два смежных диапазона без гистерезиса задают одну границу двумя атрибутами.
 // Для проверки порядка сохраняем также внешние границы, где они определены.
 string ceReadBoundary(string tag, int kind, int n, mapping &cell) {
     string base = tag + ":_alert_hdl.", prev = base + (string)(n-1) + ".", curr = base + (string)n + ".";
-    int count, cfg, prevMode, currMode, state;
+    int count, cfg, prevMode, currMode;
     bool discrete, multi, active, prevIncl, currIncl;
     anytype prevHi, currLo;
     int rc = dpGet(base + "._type",cfg,base + "._num_ranges",count,base + "._multi_instance",multi,
-                   base + "._discrete_states",discrete,base + "._active",active,base + "._act_state",state);
+                   base + "._discrete_states",discrete,base + "._active",active);
     string reason = ceError(rc,getLastError());
     if (reason != "") return ceReadIssue(cell,reason);
     if (!ceNumeric(kind) || cfg != DPCONFIG_ALERT_NONBINARYSIGNAL || discrete || multi || n <= 1 || n > count)
         return genText("Only shared limits between continuous ranges can be edited", "Доступно только для общей границы непрерывных диапазонов");
-    if (active)
-        return genText("Disable alert handling in Para or apply a separate change to _alert_hdl.._active first", "Сначала отключите сигнализацию в Para или отдельной подтверждённой правкой поля _alert_hdl.._active");
-    reason = ceAlarmStateReason(state);
+    reason = ceAlarmIdle(base,active,count,cell);
     if (reason != "") return reason;
-    // Ранее возникшая тревога может ждать квитирования в другом диапазоне.
-    // Проверяем его состояние вместе со всеми остальными, одним чтением.
-    dyn_string statePaths;
-    dyn_anytype states;
-    for (int i = 1; i <= count; i++) statePaths.append(base + (string)i + "._act_state");
-    rc = dpGet(statePaths,states);
-    reason = ceError(rc,getLastError());
-    if (reason != "") return ceReadIssue(cell,reason);
-    if (dynlen(states) != count) return ceReadIssue(cell,genText("Could not read the state of all ranges", "Не удалось прочитать состояние всех диапазонов"));
-    for (int i = 1; i <= count; i++) {
-        reason = ceAlarmStateReason((int)states[i]);
-        if (reason != "") return reason;
-    }
     rc = dpGet(prev + "_hyst_type",prevMode,curr + "_hyst_type",currMode,
                prev + "_u_limit",prevHi,curr + "_l_limit",currLo,prev + "_u_incl",prevIncl,curr + "_l_incl",currIncl);
     reason = ceError(rc,getLastError());
@@ -306,16 +404,19 @@ mapping ceNativeCell(string tag, int kind, string field) {
 
 // Изменяем только поля уже настроенной группы значений. Тип архива,
 // тип процедуры, число групп и активность в редакторе не записываются.
+const string ceArchiveSwitch = "_archive.._archive";
 const dyn_string ceArchiveAttrs = makeDynString("_class","_std_type","_std_tol","_std_time");
 
 bool ceArchiveField(string field) {
-    return ceConfig(field) == "_archive" && ceDetail(field) > 0 && ceArchiveAttrs.contains(ceAttribute(field));
+    return field == ceArchiveSwitch ||
+           (ceConfig(field) == "_archive" && ceDetail(field) > 0 && ceArchiveAttrs.contains(ceAttribute(field)));
 }
 
 // Архив и драйвер используют одни и те же типы для параметров стандартного сглаживания.
 string ceSettingText(string field, anytype value) {
     string attr = ceAttribute(field);
-    if (attr == "_class") return dpSubStr((string)value,DPSUB_DP);
+    if (field == ceArchiveSwitch) return ceScalarText(DPEL_BOOL,value);
+    if (attr == "_class") return (string)value == "" ? "" : dpSubStr((string)value,DPSUB_DP);
     if (attr != "_std_time") return ceDisplay(value);
     // OA хранит длительность в time. Пользователь вводит секунды, без даты и часового пояса.
     string seconds;
@@ -324,31 +425,111 @@ string ceSettingText(string field, anytype value) {
     return strrtrim(strrtrim(seconds,"0"),".");
 }
 
-// Источник сведений о группе — сама система-владелец.
+// У групп значений и тревог один тип DP. Для проверки ячейки достаточно
+// isAlert. Остальные поля читаем только при открытии меню, одним dpGet.
+string ceReadGroupFields(dyn_string groups, dyn_anytype &fields, bool menu = false) {
+    dyn_string paths;
+    int count = dynlen(groups);
+    for (int i = 1; i <= count; i++) paths.append(groups[i]+".isAlert");
+    if (menu) {
+        for (int i = 1; i <= count; i++) paths.append(groups[i]+".active");
+        for (int i = 1; i <= count; i++) paths.append(groups[i]+".groupName");
+    }
+    if (!count) return "";
+    int rc = dpGet(paths,fields);
+    string why = ceError(rc,getLastError());
+    if (why != "") return why;
+    string missing = genText("Cannot read the NGA group settings", "Не удалось прочитать параметры групп NGA");
+    if (dynlen(fields) != dynlen(paths)) return missing;
+    for (int i = 1; i <= count; i++) {
+        if (getType(fields[i]) != BOOL_VAR) return missing;
+        if (menu && (getType(fields[count+i]) != BOOL_VAR || getType(fields[2*count+i]) != STRING_VAR)) return missing;
+    }
+    return "";
+}
+
+// NGA резервирует суффикс _2 в имени DP для второго узла пары.
+// groupName в БД может совпадать у обоих узлов и сам может оканчиваться на _2.
+// Принадлежность узлу не говорит о том, какой сервер сейчас активен.
+string ceArchiveGroupLabel(string name, string dbName, bool enabled) {
+    dbName.replace("\r"," ");
+    dbName.replace("\n"," ");
+    dbName.replace("\t"," ");
+    if (dbName == "") dbName = genText("(not set)","(не задано)");
+    string node = patternMatch("*_2",name) ? genText("Node 2 (redundant peer)","Узел 2 (резерв)") : genText("Node 1","Узел 1");
+    return name + genText(" · DB group — "," · Имя в БД — ") + dbName + " · " + node +
+           (enabled ? "" : genText(" · Disabled"," · Отключена"));
+}
+
+string ceArchiveGroups(string owner, dyn_string &choices, dyn_string &labels, dyn_bool &enabled) {
+    choices.clear();
+    labels.clear();
+    enabled.clear();
+    dyn_string names = dpNames(owner+"*","_NGA_Group",false), groups;
+    string reason = ceError(0,getLastError());
+    if (reason != "") return reason;
+    for (int i = 1; i <= dynlen(names); i++)
+        if (genOwner(names[i]) == owner) groups.append(names[i]);
+    dyn_anytype fields;
+    dynSort(groups);
+    reason = ceReadGroupFields(groups,fields,true);
+    if (reason != "") return reason;
+    // Подпись нужна только для выбора. В поле заполнения передаём исходное имя DP.
+    int count = dynlen(groups);
+    for (int i = 1; i <= count; i++) {
+        if ((bool)fields[i]) continue;
+        string name = dpSubStr(groups[i],DPSUB_DP);
+        bool active = fields[count+i];
+        choices.append(name);
+        enabled.append(active);
+        labels.append(ceArchiveGroupLabel(name,fields[2*count+i],active));
+    }
+    return "";
+}
+
+// Общий флаг действует на все группы DPE. Для него сверяем все назначения,
+// для параметра одной группы — её собственные настройки и общий флаг.
 // useNGA() описывает только проект текущего процесса.
 mapping ceArchiveCell(string tag, string field, mapping &layout) {
-    string base = "_archive." + (string)ceDetail(field) + ".";
-    mapping cell = makeMapping("text","","slotType",0,"present",false,"reason",genText("Group not configured", "Группа не настроена"));
-    if (!mappingHasKey(layout,field) || !mappingHasKey(layout,base + "_class")) return cell;
-    string owner = genOwner(tag), group = layout[base + "_class"];
+    bool toggle = field == ceArchiveSwitch;
+    mapping cell = makeMapping("text","","slotType",0,"present",false,"reason",genText("Archive or group not configured", "Архив или группа не настроены"));
+    if (!mappingHasKey(layout,field)) return cell;
     cell["present"] = true;
     cell["text"] = ceSettingText(field,layout[field]);
-    cell["slotType"] = layout[base + "_type"];
-    if (layout["_archive.._type"] != DPCONFIG_DB_ARCHIVEINFO || cell["slotType"] != DPATTR_ARCH_PROC_VALARCH ||
-        (owner == getSystemName() && !useNGA()) || group == "" || genOwner(group) != owner ||
-        !importReferenceExists(group,"_NGA_Group")) {
-        cell["reason"] = genText("Only existing NGA value archive groups on this system can be edited",
-                                 "Редактировать можно только существующие группы архива значений NGA этой системы");
-        return cell;
+    string owner = genOwner(tag);
+    cell["reason"] = genText("Only existing NGA value archive groups on this system can be edited",
+                             "Редактировать можно только существующие группы архива значений NGA этой системы");
+    if (layout["_archive.._type"] != DPCONFIG_DB_ARCHIVEINFO || (owner == getSystemName() && !useNGA()) ||
+        !mappingHasKey(layout,ceArchiveSwitch) || !mappingHasKey(layout,"_archive.._num_proc")) return cell;
+    int count = layout["_archive.._num_proc"], detail = ceDetail(field);
+    if (count < 1 || detail > count) return cell;
+    mapping state = makeMapping(ceArchiveSwitch,ceSettingText(ceArchiveSwitch,layout[ceArchiveSwitch]),
+                                "_archive.._num_proc",count);
+    dyn_string groups;
+    for (int n = (toggle ? 1 : detail); n <= (toggle ? count : detail); n++) {
+        string base = "_archive." + (string)n + ".";
+        if (!mappingHasKey(layout,base+"_type") || !mappingHasKey(layout,base+"_class")) return cell;
+        // Excel выгружает обычную группу с типом 15, со сглаживанием — с типом 3.
+        // Оба варианта ссылаются на группу NGA. Смену типа извне считаем конфликтом.
+        int proc = layout[base+"_type"];
+        if (proc != DPATTR_ARCH_PROC_VALARCH && proc != DPATTR_ARCH_PROC_SIMPLESM) return cell;
+        state[base+"_type"] = proc;
+        string group = layout[base+"_class"];
+        if (group == "" || genOwner(group) != owner || !importReferenceExists(group,"_NGA_Group")) return cell;
+        groups.append(group);
+        for (int i = 1; i <= dynlen(ceArchiveAttrs); i++) {
+            string key = base + ceArchiveAttrs[i];
+            if (!mappingHasKey(layout,key)) return cell;
+            state[key] = ceSettingText(key,layout[key]);
+        }
     }
-    // Сверяем всю группу, чтобы не записать допуск в другой архив после смены ссылки или режима.
-    dyn_string state;
-    for (int i = 1; i <= dynlen(ceArchiveAttrs); i++) {
-        string key = base + ceArchiveAttrs[i];
-        state.append(ceSettingText(key,layout[key]));
+    if (toggle) {
+        dyn_anytype flags;
+        string why = ceReadGroupFields(groups,flags);
+        if (why != "") return ceUnreadField(why);
+        for (int i = 1; i <= dynlen(flags); i++) if ((bool)flags[i]) return cell;
     }
-    state.append((string)layout["_archive.._num_proc"]);
-    state.append((string)layout["_archive.._archive"]);
+    cell["slotType"] = toggle ? DPCONFIG_DB_ARCHIVEINFO : (int)state["_archive."+(string)detail+"._type"];
     cell["archive"] = state;
     cell["reason"] = "";
     return cell;
@@ -391,9 +572,25 @@ mapping ceSmoothCell(int kind, string field, mapping &layout, int driver) {
     return cell;
 }
 
+// В _address хранится ссылка на DP вида «Система:_Группа». В редакторе и JSON
+// используем короткое имя, как в distReadAddress. Снимаем только первый знак «_».
+string cePollGroups(string owner, dyn_string &groups) {
+    groups.clear();
+    dyn_string names = dpNames(owner+"_*","_PollGroup",false);
+    string why = ceError(0,getLastError());
+    if (why != "") return why;
+    for (int i = 1; i <= dynlen(names); i++) {
+        if (genOwner(names[i]) != owner) continue;
+        string name = dpSubStr(names[i],DPSUB_DP);
+        if (name.length() > 1 && genRelativeName(substr(name,1))) groups.append(substr(name,1));
+    }
+    dynSort(groups);
+    return "";
+}
+
 // Привязываем ячейку к действующему назначению драйвера и всем параметрам адреса.
 // Если адрес принадлежит другому драйверу, его строка по-прежнему видна в таблице.
-mapping ceReferenceCell(string tag, string shown = "") {
+mapping ceAddressCell(string tag, string field, string shown = "") {
     mapping a, d;
     string why = distReadAddress(tag,a,d);
     mapping cell = makeMapping("text",shown,"present",true,"slotType",0,"reason",why);
@@ -407,11 +604,13 @@ mapping ceReferenceCell(string tag, string shown = "") {
         return cell;
     }
     cell["slotType"] = a["_type"];
-    cell["text"] = a["_reference"];
+    cell["text"] = a[ceAttribute(field)];
     if (a["_drv_ident"] != "MODBUS")
-        cell["reason"] = genText("Only MODBUS references can be edited", "Можно изменить только строку адреса MODBUS");
+        cell["reason"] = genText("Only MODBUS addresses can be edited", "Можно изменять только адреса MODBUS");
     else if (a["_active"])
-        cell["reason"] = genText("Disable the address before editing its reference", "Сначала отключите адрес отдельной операцией");
+        cell["reason"] = genText("Disable the address before editing it", "Сначала отключите адрес отдельной операцией");
+    else if (field == cePollField && a["_direction"] != DPATTR_ADDR_MODE_INPUT_POLL && a["_direction"] != DPATTR_ADDR_MODE_IO_POLL)
+        cell["reason"] = genText("This address does not use polling", "Этот адрес работает без опроса");
     else {
         cell["address"] = a;
         cell["distrib"] = d;
@@ -580,7 +779,13 @@ mapping ceCommonTextCell(langString own, string separator, string field, int kin
 mapping ceCell(string tag, int kind, string key) {
     tag = ceDpeTag(tag);
     string field = ceNativeKey(key);
-    if (field == ceReferenceField) return ceReferenceCell(tag);
+    if (ceAddressKeys.contains(field)) return ceAddressCell(tag,field);
+    if (ceAlarmField(field)) {
+        mapping layout, connections, unavailable, access;
+        string why = ceLayout(tag,makeDynString("_alert_hdl"),layout,connections,unavailable);
+        if (why != "") return ceUnreadField(why);
+        return ceAlarmCell(tag,field,layout,access);
+    }
     string shown, reason;
     int slotType = 0, language = -1;
     dyn_string translations;
@@ -875,11 +1080,15 @@ string ceLayout(string tag, dyn_string wanted, mapping &layout, mapping &connect
     return "";
 }
 
-bool ceCanEdit(string field, string tag, int kind, mapping &layout) {
-    if (field == ceReferenceField) {
+bool ceCanEdit(string field, string tag, int kind, mapping &layout, mapping &alertAccess) {
+    if (ceAlarmField(field)) {
+        mapping cell = ceAlarmCell(ceDpeTag(tag),field,layout,alertAccess);
+        return cell["reason"] == "";
+    }
+    if (ceAddressKeys.contains(field)) {
         if ((mappingHasKey(layout,"_address.._drv_ident") && layout["_address.._drv_ident"] != "MODBUS") ||
             (mappingHasKey(layout,"_address.._active") && layout["_address.._active"])) return false;
-        mapping cell = ceReferenceCell(tag);
+        mapping cell = ceAddressCell(tag,field);
         return cell["reason"] == "";
     }
     if (field == "_original.._value") return ceScalar(kind);
@@ -910,7 +1119,7 @@ string ceDiscoverWithStatus(dyn_string dpts, string mask, mapping &catalog, int 
     if (reason != "") return reason;
     for (int i = 1; i <= mappinglen(scope); i++) {
         string tag = prefix + (string)mappingGetKey(scope,i);
-        mapping row = mappingGetValue(scope,i), layout, unavailable;
+        mapping row = mappingGetValue(scope,i), layout, unavailable, alertAccess;
         reason = ceLayout(tag,makeDynString(),layout,connections,unavailable);
         if (reason != "") return reason;
         if (mappinglen(unavailable)) {
@@ -923,8 +1132,14 @@ string ceDiscoverWithStatus(dyn_string dpts, string mask, mapping &catalog, int 
         for (int j = 1; j <= mappinglen(layout); j++) {
             string field = mappingGetKey(layout,j);
             if (!mappingHasKey(found,field)) {
-                string sample = ceSeparatedText(field) ? (string)layout[field] :
+                string sample = ceAlarmField(field) ? ceAlarmDisplay(field,layout[field],prefix) :
+                    ceSeparatedText(field) ? (string)layout[field] :
                     (ceArchiveField(field) || ceSmoothFields.contains(field) ? ceSettingText(field,layout[field]) : ceDisplay(layout[field]));
+                // Меняем только подпись ссылки. Само значение в layout остаётся DPID.
+                if (field == cePollField) {
+                    if (sample == prefix) sample = "";
+                    else if (strpos(sample,prefix+"_") == 0) sample = substr(sample,strlen(prefix)+1);
+                }
                 found[field] = makeMapping("config",ceConfig(field),"group",ceGroup(field),"label",ceLeafLabel(field),
                     "count",0,"sample",sample,"editable",false);
                 if (ceSeparatedText(field) && connections["descriptionAccess"] != "") {
@@ -934,7 +1149,7 @@ string ceDiscoverWithStatus(dyn_string dpts, string mask, mapping &catalog, int 
             }
             found[field]["count"] = (int)found[field]["count"] + 1;
             if (!found[field]["editable"] && (!ceSeparatedText(field) || connections["descriptionAccess"] == "") &&
-                ceCanEdit(field,tag,row["kind"],layout)) found[field]["editable"] = true;
+                ceCanEdit(field,tag,row["kind"],layout,alertAccess)) found[field]["editable"] = true;
         }
     }
     catalog = found;
@@ -965,7 +1180,7 @@ string ceRead(dyn_string dpts, string mask, dyn_string fields, mapping &snapshot
     for (int i = 1; i <= mappinglen(loaded); i++) {
         string local = mappingGetKey(loaded,i), tag = prefix + local;
         int kind = loaded[local]["kind"];
-        mapping layout, cells, unavailable;
+        mapping layout, cells, unavailable, alertAccess;
         reason = ceLayout(tag,wanted,layout,connections,unavailable);
         if (reason != "") return reason;
         for (int j = 1; j <= dynlen(fields); j++) {
@@ -976,7 +1191,8 @@ string ceRead(dyn_string dpts, string mask, dyn_string fields, mapping &snapshot
                 if (ceSeparatedText(field)) {
                     string why = connections["descriptionAccess"];
                     cells[key] = why == "" ? ceCommonTextCell(layout[field],connections["descriptionSeparator"],field,kind) : ceUnreadField(why);
-                } else if (field == ceReferenceField) cells[key] = ceReferenceCell(tag,layout[field]);
+                } else if (ceAlarmField(field)) cells[key] = ceAlarmCell(ceDpeTag(tag),field,layout,alertAccess);
+                else if (ceAddressKeys.contains(field)) cells[key] = ceAddressCell(tag,field,layout[field]);
                 else if (ceSmoothFields.contains(field)) cells[key] = ceSmoothCell(kind,field,layout,connections["driver"]);
                 else if (ceDriverConfigs.contains(cfg))
                     cells[key] = makeMapping("text",ceDisplay(layout[field]),"reason",genText("Read-only", "Только для просмотра"),"slotType",0,"present",true);
@@ -1102,7 +1318,10 @@ string ceParse(int kind, string proposed, anytype &value) {
 // тревог, префикс иной системы и имя отдельного DPE здесь не принимаем.
 string ceParseSetting(string prefix, string field, string proposed, anytype &value, string &expected) {
     string attr = ceAttribute(field), input = strrtrim(strltrim(proposed));
-    if (attr == "_class") {
+    if (field == ceArchiveSwitch) {
+        string why = ceParse(DPEL_BOOL,input,value);
+        if (why != "") return why;
+    } else if (attr == "_class") {
         if (!genRelativeName(input) || strpos(input,".") >= 0 || !importReferenceExists(prefix + input,"_NGA_Group"))
             return genText("Enter an existing NGA group name without a system prefix", "Укажите имя существующей группы NGA без префикса системы");
         bool isAlert;
@@ -1170,8 +1389,10 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
     anytype value;
     string expected, target;
     mapping proposedAddress;
+    bool modbus = ceAddressKeys.contains(field);
     bool archive = ceArchiveField(field), smooth = ceSmoothFields.contains(field);
-    bool separated = ceSeparatedText(field), localizedField = separated || field == "_common.._unit";
+    bool alarm = ceAlarmField(field), alarmText = alarm && ceAttribute(field) != "_class";
+    bool separated = ceSeparatedText(field), localizedField = separated || field == "_common.._unit" || alarmText;
     bool bound = mappingHasKey(old,"coupled"), active = field == "_alert_hdl.._active";
     if (field == "_original.._value" || bound || active) {
         int valueKind = active ? DPEL_BOOL : kind;
@@ -1179,16 +1400,34 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
         if (reason != "") return reason;
         expected = ceScalarText(valueKind,value);
         target = address + ":" + field;
-    } else if (field == ceReferenceField) {
+    } else if (modbus) {
+        if (field == cePollField) {
+            proposed = strrtrim(strltrim(proposed));
+            if (!genRelativeName(proposed) || strpos(proposed,".") >= 0 || !importReferenceExists(prefix+"_"+proposed,"_PollGroup"))
+                return genText("Select a poll group from the target system", "Выберите группу опроса из списка системы назначения");
+        }
         proposedAddress = old["address"];
-        proposedAddress["_reference"] = proposed;
+        proposedAddress[ceAttribute(field)] = proposed;
         mapping distrib = old["distrib"];
         int driver = mappingHasKey(distrib,"_driver") ? (int)distrib["_driver"] : 1;
         string why = ceCheckReference(prefix,driver,proposedAddress);
         if (why != "") return why;
-        value = proposed;
+        value = field == cePollField ? prefix+"_"+proposed : proposed;
         expected = proposed;
         target = address + ":" + field;
+    } else if (alarm) {
+        target = address + ":" + field;
+        if (alarmText) expected = proposed;
+        else {
+            // Ссылка должна указывать на DP типа _AlertClass у владельца DPE.
+            // Пустая ячейка не должна снять сигнализацию диапазона.
+            string name = strrtrim(strltrim(proposed));
+            if (name == "") return genText("Enter an alert class. A class cannot be cleared here", "Введите класс тревоги. Снять класс в редакторе нельзя");
+            if (!genRelativeName(name) || distClass(prefix,"_class",false,name,value) != "")
+                return genText("Select a class from the Classes menu or enter its name without the system prefix",
+                               "Выберите класс кнопкой «Классы…» или введите его имя без префикса системы");
+            expected = ceAlarmDisplay(field,value,prefix);
+        }
     } else if (archive || smooth) {
         string why = ceParseSetting(prefix,field,proposed,value,expected);
         if (why == "" && field == "_smooth.._std_type") why = ceSmoothAccess(kind,field,(int)value);
@@ -1200,17 +1439,21 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
     mapping current = ceCell(address,kind,field);
     actual = current["text"];
     if (current["reason"] != "") return current["reason"];
-    if (field == ceReferenceField && (!distAddressEqual(current["address"],old["address"]) ||
+    if (modbus && (!distAddressEqual(current["address"],old["address"]) ||
         !distAddressEqual(current["distrib"],old["distrib"])))
         return genText("The address or driver assignment changed. Reload the table", "Изменился адрес или назначение драйвера. Прочитайте таблицу заново");
     if (localizedField && current["language"] != old["language"])
         return genText("The interface language changed. Reload the table", "Язык интерфейса изменился. Прочитайте выборку заново");
+    if (alarm && (!mappingHasKey(old,"alarm") || !mappingHasKey(current,"alarm") || current["alarm"] != old["alarm"]))
+        return genText("The alert class or range changed. Reload the table", "Класс или диапазон тревоги изменился. Прочитайте таблицу заново");
     if (archive && (!mappingHasKey(old,"archive") || current["archive"] != old["archive"]))
         return genText("Archive settings changed. Reload the table", "Настройки архива изменились. Прочитайте таблицу заново");
     if (smooth && (!mappingHasKey(old,"smooth") || current["driver"] != old["driver"] || current["smooth"] != old["smooth"]))
         return genText("The driver or its smoothing settings changed. Reload the table", "Изменился драйвер или его настройки сглаживания. Прочитайте таблицу заново");
     if (current["slotType"] != old["slotType"] || current["text"] != old["text"])
         return genText("The value in Para has changed. Reload the table", "После чтения значение в Para изменилось. Прочитайте выборку заново");
+    if (alarm && !alarmText && ceDetail(field) > 0 && current["text"] == "" && ceNormalRanges(current["alarm"]) < 2)
+        return ceNormalRangeRequired();
     if (field == ceFormatField && expected != (string)current["text"]) {
         string why = ceCheckFormat(kind,expected);
         if (why != "") return why;
@@ -1255,6 +1498,7 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
     else if (field == ceDescriptionField) rc = dpSetDescription(address,localized);
     else if (field == ceFormatField) rc = dpSetFormat(address,localized);
     else if (field == "_common.._unit") rc = dpSetUnit(address,localized);
+    else if (alarmText) rc = dpSetWait(target,localized);
     else if (bound) rc = dpSetWait(address + ":" + (string)current["coupled"],value,target,value);
     else rc = dpSetWait(target,value);
     string reason = ceError(rc,getLastError());
@@ -1281,11 +1525,17 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
         if (owner == "" || commonAliasTarget(owner) != address)
             return genText("The alias did not resolve to the edited element", "После записи псевдоним не указывает на изменённый элемент");
     }
-    if (separated && observed["translations"] != (dyn_string)localized)
+    if ((separated || alarmText) && observed["translations"] != (dyn_string)localized)
         return genText("The translations read back differ from the proposed values", "Переводы после записи отличаются от предложенных");
-    if (field == ceReferenceField && (!distAddressEqual(observed["address"],proposedAddress) ||
-        !distAddressEqual(observed["distrib"],old["distrib"])))
-        return genText("Other address settings changed. Reload the table", "Изменились другие настройки адреса. Прочитайте таблицу заново");
+    if (modbus) {
+        if (!distAddressEqual(observed["address"],proposedAddress) || !distAddressEqual(observed["distrib"],old["distrib"]))
+            return genText("Other address settings changed. Reload the table", "Изменились другие настройки адреса. Прочитайте таблицу заново");
+        // Строку адреса и группу можно менять в любом порядке. Переносим в соседнюю
+        // ячейку только собственную подтверждённую правку, сохраняя контроль остальных полей.
+        string other = field == cePollField ? ceReferenceField : cePollField;
+        if (mappingHasKey(cells,other) && mappingHasKey(cells[other],"address"))
+            snapshot[tag]["cells"][other]["address"][ceAttribute(field)] = expected;
+    }
     if (smooth) {
         // Сверяем драйвер и все три параметра. Собственные подтверждённые правки
         // становятся исходными значениями для следующих ячеек той же строки.
@@ -1301,17 +1551,34 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
         }
     }
     if (archive) {
-        // Подтверждаем, что изменилась ровно одна настройка. Остальные правки
-        // той же группы теперь должны сравниваться с подтверждённым состоянием.
-        dyn_string state = old["archive"];
-        for (int i = 1; i <= dynlen(ceArchiveAttrs); i++)
-            if (ceArchiveAttrs[i] == ceAttribute(field)) state[i] = expected;
-        if (observed["archive"] != state)
+        mapping verified = old["archive"];
+        verified[field] = expected;
+        if (observed["archive"] != verified)
             return genText("Other archive settings changed. Reload the table", "Изменились другие параметры архива. Прочитайте таблицу заново");
+        // После смены группы флаг должен проверяться уже с новым назначением.
+        // И наоборот, не затираем неподтверждённые поля соседних групп.
         for (int i = 1; i <= mappinglen(cells); i++) {
-            string name = mappingGetKey(cells,i), other = ceNativeKey(name);
-            if (mappingHasKey(cells[name],"archive") && ceDetail(other) == ceDetail(field))
-                snapshot[tag]["cells"][name]["archive"] = state;
+            string name = mappingGetKey(cells,i);
+            if (mappingHasKey(cells[name],"archive") && mappingHasKey(cells[name]["archive"],field))
+                snapshot[tag]["cells"][name]["archive"][field] = expected;
+        }
+    }
+    if (alarm) {
+        mapping confirmed = current["alarm"];
+        if (!alarmText) confirmed[field] = (string)value;
+        if (observed["alarm"] != confirmed)
+            return genText("Alert settings changed during the write. Reload the table", "При записи изменились настройки сигнализации. Прочитайте таблицу заново");
+    }
+    // Правки одного класса, его текстов и смежной границы могут идти в любом
+    // порядке. Обновляем только подтверждённые поля в снимках соседних ячеек.
+    if ((alarm && !alarmText) || bound) {
+        for (int i = 1; i <= mappinglen(cells); i++) {
+            string name = mappingGetKey(cells,i);
+            if (!mappingHasKey(cells[name],"alarm")) continue;
+            mapping context = cells[name]["alarm"];
+            if (mappingHasKey(context,field)) context[field] = value;
+            if (bound && mappingHasKey(context,(string)current["coupled"])) context[(string)current["coupled"]] = value;
+            snapshot[tag]["cells"][name]["alarm"] = context;
         }
     }
     snapshot[tag]["cells"][key] = observed;
@@ -1320,10 +1587,11 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
         snapshot[tag]["cells"][paired] = ceCell(address,kind,paired);
     }
     if (active) {
-        // Доступность численных порогов меняется вместе с состоянием обработчика.
+        // Активность определяет доступ к порогам, классам и текстам этой сигнализации.
         for (int i = 1; i <= mappinglen(cells); i++) {
             string name = mappingGetKey(cells,i), native = ceNativeKey(name);
-            if (ceConfig(native) == "_alert_hdl" && ceAttribute(native) == "_l_limit" && cells[name]["present"])
+            if (cells[name]["present"] && (ceAlarmField(native) ||
+                (ceConfig(native) == "_alert_hdl" && ceAttribute(native) == "_l_limit")))
                 snapshot[tag]["cells"][name] = ceCell(address,kind,native);
         }
     }

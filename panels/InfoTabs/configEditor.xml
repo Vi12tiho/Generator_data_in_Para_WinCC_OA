@@ -148,7 +148,21 @@ void uiShow(string page) {
     EditorProblemRows.visible(false);
     EditorCopy.visible(bulk);
     EditorPaste.visible(bulk);
-    EditorFillLabel.visible(bulk);
+    bool withPoll = bulk &amp;&amp; uiFields.contains(cePollField), withMode = false;
+    bool withClasses = false, withGroups = false, withArchive = bulk &amp;&amp; uiFields.contains(ceArchiveSwitch);
+    for (int i = 1; bulk &amp;&amp; i &lt;= dynlen(uiFields); i++) {
+        string field = ceNativeKey(uiFields[i]);
+        if (uiArchiveMode(field)) withMode = true;
+        if (ceAttribute(field) != &quot;_class&quot;) continue;
+        if (ceAlarmField(field)) withClasses = true;
+        if (ceArchiveField(field)) withGroups = true;
+    }
+    EditorFillLabel.visible(bulk &amp;&amp; !withClasses &amp;&amp; !withGroups &amp;&amp; !withArchive &amp;&amp; !withPoll &amp;&amp; !withMode);
+    EditorArchiveMode.visible(withMode);
+    EditorPollGroup.visible(withPoll);
+    EditorAlertClass.visible(withClasses);
+    EditorArchiveGroup.visible(withGroups);
+    EditorArchiving.visible(withArchive);
     EditorFillValue.visible(bulk);
     EditorFill.visible(bulk);
     EditorDetail.visible(!picking);
@@ -274,21 +288,168 @@ void uiCheckVisible(bool check) {
     }
 }
 
+// Меню подставляет значение в строку заполнения. В таблицу оно попадает
+// только по кнопке «Заполнить», а в Para — после предпросмотра.
+int uiPickValue(dyn_string options) {
+    dyn_string menu;
+    for (int i = 1; i &lt;= dynlen(options); i++) {
+        string label = options[i];
+        label.replace(&quot;,&quot;, &quot;，&quot;);
+        menu.append(&quot;PUSH_BUTTON,&quot; + label + &quot;,&quot; + (string)i + &quot;,1&quot;);
+    }
+    int choice;
+    popupMenu(menu,choice);
+    return choice &gt;= 1 &amp;&amp; choice &lt;= dynlen(options) ? choice : 0;
+}
+
+void uiChooseAlertClass() {
+    if (uiBusy || uiMode != &quot;edit&quot; || !EditorAlertClass.visible()) return;
+    if (!genSystemReady(uiSystem,uiSystemId)) { EditorStatus.text = genOffline(uiSystem); return; }
+    dyn_string names = dpNames(uiSystem+&quot;*&quot;,&quot;_AlertClass&quot;,false);
+    string reason = ceError(0,getLastError());
+    if (reason != &quot;&quot;) { EditorStatus.text = reason; return; }
+    dyn_string classes;
+    for (int i = 1; i &lt;= dynlen(names); i++) {
+        if (genOwner(names[i]) != uiSystem) continue;
+        string name = dpSubStr(names[i],DPSUB_DP);
+        if (name != &quot;&quot;) classes.append(name);
+    }
+    if (!dynlen(classes)) {
+        EditorStatus.text = genText(&quot;No alert classes in &quot;, &quot;Нет классов тревог в &quot;) + uiSystem;
+        return;
+    }
+    dynSort(classes);
+    int choice = uiPickValue(classes);
+    if (!choice) return;
+    uiCancelRange();
+    EditorFillValue.text = classes[choice];
+    EditorStatus.text = genText(&quot;Select alert class cells and click Fill.&quot;, &quot;Выделите ячейки класса тревоги и нажмите «Заполнить».&quot;);
+}
+
+void uiChooseArchiveGroup() {
+    if (uiBusy || uiMode != &quot;edit&quot; || !EditorArchiveGroup.visible()) return;
+    if (!genSystemReady(uiSystem,uiSystemId)) { EditorStatus.text = genOffline(uiSystem); return; }
+    dyn_string groups, labels;
+    dyn_bool active;
+    string reason = ceArchiveGroups(uiSystem,groups,labels,active);
+    if (reason != &quot;&quot;) { EditorStatus.text = reason; return; }
+    if (!dynlen(groups)) {
+        EditorStatus.text = genText(&quot;No NGA value groups in &quot;, &quot;Нет групп архива значений NGA в &quot;) + uiSystem;
+        return;
+    }
+    int choice = uiPickValue(labels);
+    if (!choice) return;
+    uiCancelRange();
+    EditorFillValue.text = groups[choice];
+    // Статус группы не зависит от текста подписи и языка интерфейса.
+    EditorStatus.text = active[choice] ?
+        genText(&quot;Select archive group cells and click Fill.&quot;, &quot;Выделите ячейки архивной группы и нажмите «Заполнить».&quot;) :
+        genText(&quot;The group is disabled in NGA. Enabling archiving on a DPE will not start the group.&quot;,
+                &quot;Группа отключена в NGA. Включение архивации для DPE не запустит саму группу.&quot;);
+}
+
+// Группа архива и драйвер используют одинаковые коды. Меню меняет только
+// предложенное значение. В ячейках и буфере Excel сохраняется числовой код.
+bool uiArchiveMode(string field) {
+    return strpos(field,&quot;_archive.&quot;) == 0 &amp;&amp; ceAttribute(field) == &quot;_std_type&quot;;
+}
+
+string uiArchiveModeLabel(string code) {
+    if (regexpIndex(&quot;^[0-9]$&quot;,code) != 0) return code;
+    string name;
+    switch ((int)code) {
+        case DPATTR_VALUE_SMOOTH: name = genText(&quot;By value&quot;,&quot;По значению&quot;); break;
+        case DPATTR_TIME_SMOOTH: name = genText(&quot;By time&quot;,&quot;По времени&quot;); break;
+        case DPATTR_TIME_AND_VALUE_SMOOTH: name = genText(&quot;Value AND time&quot;,&quot;Значение И время&quot;); break;
+        case DPATTR_TIME_OR_VALUE_SMOOTH: name = genText(&quot;Value OR time&quot;,&quot;Значение ИЛИ время&quot;); break;
+        case DPATTR_COMPARE_OLD_NEW: name = genText(&quot;Old/new comparison&quot;,&quot;Сравнение значений&quot;); break;
+        case DPATTR_OLD_NEW_AND_TIME_SMOOTH: name = genText(&quot;Comparison AND time&quot;,&quot;Сравнение И время&quot;); break;
+        case DPATTR_OLD_NEW_OR_TIME_SMOOTH: name = genText(&quot;Comparison OR time&quot;,&quot;Сравнение ИЛИ время&quot;); break;
+        case DPATTR_VALUE_REL_SMOOTH: name = genText(&quot;Relative value (%)&quot;,&quot;Отклонение (%)&quot;); break;
+        case DPATTR_TIME_AND_VALUE_REL_SMOOTH: name = genText(&quot;Relative (%) AND time&quot;,&quot;Отклонение (%) И время&quot;); break;
+        case DPATTR_TIME_OR_VALUE_REL_SMOOTH: name = genText(&quot;Relative (%) OR time&quot;,&quot;Отклонение (%) ИЛИ время&quot;); break;
+        default: return code;
+    }
+    return code + &quot; · &quot; + name;
+}
+
+string uiChosenMode;
+bool uiWideModes;
+
+void uiChooseArchiveMode() {
+    if (uiBusy || uiMode != &quot;edit&quot; || !EditorArchiveMode.visible()) return;
+    if (!genSystemReady(uiSystem,uiSystemId)) { EditorStatus.text = genOffline(uiSystem); return; }
+    dyn_string labels;
+    for (int code = 0; code &lt;= 9; code++) labels.append(uiArchiveModeLabel((string)code));
+    int choice = uiPickValue(labels);
+    if (!choice) return;
+    uiCancelRange();
+    uiChosenMode = (string)(choice-1);
+    EditorFillValue.text = labels[choice];
+    EditorStatus.text = labels[choice] + genText(&quot;. Select archive smoothing type cells and click Fill.&quot;,
+                                               &quot;. Выделите ячейки типа сглаживания архива и нажмите «Заполнить».&quot;);
+}
+
+void uiChoosePollGroup() {
+    if (uiBusy || uiMode != &quot;edit&quot; || !EditorPollGroup.visible()) return;
+    if (!genSystemReady(uiSystem,uiSystemId)) { EditorStatus.text = genOffline(uiSystem); return; }
+    dyn_string groups;
+    string reason = cePollGroups(uiSystem,groups);
+    if (reason != &quot;&quot;) { EditorStatus.text = reason; return; }
+    if (!dynlen(groups)) {
+        EditorStatus.text = genText(&quot;No poll groups in &quot;, &quot;Нет групп опроса в &quot;) + uiSystem;
+        return;
+    }
+    int choice = uiPickValue(groups);
+    if (!choice) return;
+    uiCancelRange();
+    EditorFillValue.text = groups[choice];
+    EditorStatus.text = genText(&quot;Select poll group cells and click Fill.&quot;, &quot;Выделите ячейки группы опроса и нажмите «Заполнить».&quot;);
+}
+
+void uiChooseArchiving() {
+    if (uiBusy || uiMode != &quot;edit&quot; || !EditorArchiving.visible()) return;
+    if (!genSystemReady(uiSystem,uiSystemId)) { EditorStatus.text = genOffline(uiSystem); return; }
+    int choice = uiPickValue(makeDynString(genText(&quot;1 · Enable archiving&quot;,&quot;1 · Включить архивацию&quot;),
+                                           genText(&quot;0 · Disable archiving&quot;,&quot;0 · Отключить архивацию&quot;)));
+    if (!choice) return;
+    uiCancelRange();
+    EditorFillValue.text = choice == 1 ? &quot;1&quot; : &quot;0&quot;;
+    EditorStatus.text = genText(&quot;Select Archiving cells and click Fill.&quot;, &quot;Выделите ячейки «Архивация» и нажмите «Заполнить».&quot;);
+}
+
 // Подсказки одинаковы в дереве атрибутов, таблице и предпросмотре.
 string uiFieldTip(string field) {
+    if (ceAlarmField(field)) {
+        string hint = field + genText(&quot;\nEdit an existing, disabled alert with no outstanding alerts.&quot;,
+                                       &quot;\nДля правки обработчик должен быть выключен, все тревоги завершены и квитированы.&quot;);
+        if (ceAttribute(field) == &quot;_class&quot;)
+            return hint + genText(&quot;\nEnter a class in the selected system, e.g. warning. Leave out the system prefix. Clearing a class is disabled.&quot;,
+                                  &quot;\nВведите имя класса в выбранной системе, например warning, без префикса системы. Снять класс нельзя.&quot;);
+        return hint + genText(&quot;\nText language: &quot;,&quot;\nЯзык текста: &quot;) + getLocale(getActiveLang()) +
+            genText(&quot;. Other translations are preserved. Clear the cell manually to remove this translation.&quot;,
+                    &quot;. Остальные переводы сохранятся. Для удаления этого перевода очистите ячейку вручную.&quot;);
+    }
     if (field == ceAliasField) return field + genText(&quot;\nEnter an alias unique in the selected system. Clear the cell to remove the alias.&quot;,
         &quot;\nВведите уникальный псевдоним в выбранной системе. Чтобы снять псевдоним, очистите ячейку.&quot;);
     if (field == ceDescriptionField) return field + genText(&quot;\nEdit the description in the current interface language. An empty cell means this DPE has no text in this language.&quot;,
         &quot;\nИзменяется описание на текущем языке интерфейса. Пустая ячейка означает, что у DPE нет собственного текста на этом языке.&quot;);
     if (field == ceFormatField) return field + genText(&quot;\nEnter the display format for the current interface language. Examples: INT %6d, UINT %10u, LONG %20ld, ULONG %20lu, FLOAT %8.2f or %9.3e, STRING %20s. Clear the cell to remove this language's own format.&quot;,
         &quot;\nВведите формат отображения на текущем языке интерфейса. Примеры: INT %6d, UINT %10u, LONG %20ld, ULONG %20lu, FLOAT %8.2f или %9.3e, STRING %20s. Очистите ячейку, чтобы снять собственный формат на этом языке.&quot;);
+    if (field == cePollField) return field + genText(&quot;\nUse Poll… to select a group on the target system. Only inactive MODBUS addresses with polling can be edited.&quot;,
+        &quot;\nВыберите группу кнопкой «Опрос…». Изменить группу можно только у отключённого адреса MODBUS с опросом.&quot;);
     if (field == ceReferenceField) return field + genText(&quot;\nEnter the reference for an inactive MODBUS address, e.g. M.1.4.9998. The PLC must exist on the selected system and the function code must match the address direction.&quot;,
         &quot;\nВведите строку отключённого адреса MODBUS, например M.1.4.9998. ПЛК должен существовать в выбранной системе, а код функции — соответствовать направлению адреса.&quot;);
+    if (field == ceArchiveSwitch) return field + genText(&quot;\n1 = enable, 0 = disable for all groups on this DPE. Group settings are retained.&quot;,
+        &quot;\n1 — включить, 0 — отключить для всех групп этого DPE. Настройки групп сохранятся.&quot;);
     if (!ceArchiveField(field) &amp;&amp; !ceSmoothFields.contains(field)) return field;
     string attr = ceAttribute(field), help;
-    if (attr == &quot;_class&quot;)
-        help = genText(&quot;Enter a value archive group on the selected system, without a system prefix.&quot;,
-                       &quot;Укажите группу архива значений выбранной системы без префикса системы.&quot;);
+    if (uiArchiveMode(field))
+        help = genText(&quot;Use Smoothing… or enter a code from 0 to 9. Changing the mode does not turn smoothing on.&quot;,
+                       &quot;Нажмите «Сглаживание…» или введите код от 0 до 9. Выбор режима сам по себе не включает сглаживание.&quot;);
+    else if (attr == &quot;_class&quot;)
+        help = genText(&quot;Groups… shows the database group name and node. To enter a value manually, use the group DP name without the system prefix.&quot;,
+                       &quot;Кнопка «Группы…» показывает имя группы в БД и узел. Для ручного ввода укажите имя DP группы без префикса системы.&quot;);
     else if (attr == &quot;_std_time&quot;)
         help = genText(&quot;Interval in seconds, e.g. 9.25.&quot;, &quot;Интервал в секундах, например 9,25.&quot;);
     else if (field == &quot;_smooth.._std_tol&quot;)
@@ -349,7 +510,7 @@ void uiPaint(int row,string field,string value,bool changed) {
     EditorGrid.cellValueRC(row,col,value);
     string id = uiCellId(uiRows[row+1],field);
     bool failed = mappingHasKey(uiProblems,id);
-    string tip = uiFieldTip(field) + &quot;\n&quot; + (value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : value);
+    string tip = uiFieldTip(field) + &quot;\n&quot; + (value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : uiReviewValue(field,value));
     if (failed) tip += &quot;\n&quot; + (string)uiProblems[id][&quot;error&quot;];
     EditorGrid.cellBackColRC(row,col,failed ? &quot;{255,218,218}&quot; : (changed ? &quot;{255,235,184}&quot; : &quot;_Window&quot;));
     EditorGrid.cellForeColRC(row,col,failed ? &quot;{121,21,21}&quot; : (changed ? &quot;{86,54,4}&quot; : &quot;_WindowText&quot;));
@@ -364,7 +525,7 @@ void uiFillCell(int row,string field,mapping cell) {
     if (value == &quot;&quot; &amp;&amp; mappingHasKey(cell,&quot;unavailable&quot;) &amp;&amp; (bool)cell[&quot;unavailable&quot;])
         display = mappingHasKey(cell,&quot;offline&quot;) &amp;&amp; (bool)cell[&quot;offline&quot;] ? genText(&quot;Offline&quot;, &quot;Нет связи&quot;) : genText(&quot;Unavailable&quot;, &quot;Недоступно&quot;);
     else if (present &amp;&amp; reason != &quot;&quot; &amp;&amp; value == &quot;&quot;) display = genText(&quot;Read-only&quot;, &quot;Только чтение&quot;);
-    string hint = uiFieldTip(field) + &quot;\n&quot; + (present &amp;&amp; reason == &quot;&quot; &amp;&amp; value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : display);
+    string hint = uiFieldTip(field) + &quot;\n&quot; + (present &amp;&amp; reason == &quot;&quot; &amp;&amp; value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : uiReviewValue(field,display));
     if (reason != &quot;&quot;) hint += &quot;\n&quot; + reason;
     EditorGrid.cellValueRC(row,col,display);
     EditorGrid.cellEditableRC(row,col,present &amp;&amp; reason == &quot;&quot;);
@@ -418,7 +579,7 @@ void uiClickCell(int row,string col,string value) {
     string field = uiFieldByColumn[col];
     mapping cell = uiSnapshot[tag][&quot;cells&quot;][field];
     string reason = cell[&quot;reason&quot;];
-    string detail = value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : value;
+    string detail = value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : uiReviewValue(field,value);
     if (reason != &quot;&quot;) detail += &quot;\n&quot; + reason;
     EditorDetail.text = tag + &quot; · &quot; + field + &quot;\n&quot; + detail;
     if (!(bool)cell[&quot;present&quot;] || reason != &quot;&quot;) return;
@@ -473,6 +634,19 @@ void uiCopyRange(dyn_int rows, dyn_string cols) {
 // Защищённые и пустые ячейки при вставке занимают своё место в исходной матрице.
 // Следующее значение остаётся в соответствующем ему столбце, даже если предыдущее пропущено.
 void uiFillRange(dyn_int rows, dyn_string cols, string value, dyn_dyn_string &amp;data) {
+    // В строке заполнения видны код и название. Режим из меню не должен
+    // попасть в соседний столбец, например выключить архивацию кодом 0.
+    // Прямой ввод и вставка из Excel обрабатываются как раньше.
+    if (!dynlen(data) &amp;&amp; uiChosenMode != &quot;&quot; &amp;&amp; value == uiArchiveModeLabel(uiChosenMode)) {
+        for (int j = 1; j &lt;= dynlen(cols); j++) {
+            if (!mappingHasKey(uiFieldByColumn,cols[j]) || !uiArchiveMode(uiFieldByColumn[cols[j]])) {
+                EditorStatus.text = genText(&quot;Select only archive smoothing type cells.&quot;,
+                                            &quot;Выделите только ячейки типа сглаживания архива.&quot;);
+                return;
+            }
+        }
+        value = uiChosenMode;
+    }
     int skipped = 0, empty = 0, changes = 0;
     for (int i = 1; i &lt;= dynlen(rows); i++) {
         int row = rows[i];
@@ -573,15 +747,24 @@ dyn_mapping uiGridChanges() {
     for (int i = 1; i &lt;= dynlen(uiRows); i++) {
         string tag = uiRows[i];
         mapping cells = uiSnapshot[tag][&quot;cells&quot;];
+        dyn_mapping edits;
+        mapping enableArchive;
         for (int j = 1; j &lt;= dynlen(uiFields); j++) {
             string field = uiFields[j];
             mapping cell = cells[field];
             if (!(bool)cell[&quot;present&quot;] || (string)cell[&quot;reason&quot;] != &quot;&quot;) continue;
             string before = cell[&quot;text&quot;], after;
             getValue(&quot;EditorGrid&quot;,&quot;cellValueRC&quot;,i-1,(string)uiColumnByField[field],after);
-            if (after != before)
-                changes.append(makeMapping(&quot;row&quot;,i-1,&quot;tag&quot;,tag,&quot;field&quot;,field,&quot;before&quot;,before,&quot;after&quot;,after));
+            if (after == before) continue;
+            mapping edit = makeMapping(&quot;row&quot;,i-1,&quot;tag&quot;,tag,&quot;field&quot;,field,&quot;before&quot;,before,&quot;after&quot;,after);
+            // При отключении сначала останавливаем архивацию. При включении
+            // сначала записываем назначения групп. Порядок виден в предпросмотре.
+            if (field != ceArchiveSwitch) edits.append(edit);
+            else if (before == &quot;0&quot;) enableArchive = edit;
+            else changes.append(edit);
         }
+        for (int j = 1; j &lt;= dynlen(edits); j++) changes.append(edits[j]);
+        if (mappinglen(enableArchive)) changes.append(enableArchive);
     }
     return changes;
 }
@@ -647,7 +830,7 @@ void uiFillFields() {
             uiAddBranch(id,parent,group);
             parent = id;
         }
-        string example = info[&quot;sample&quot;];
+        string example = uiReviewValue(field,info[&quot;sample&quot;]);
         EditorFieldTree.appendItemNC(parent,field,(string)info[&quot;label&quot;]);
         EditorFieldTree.setText(field,1,(string)info[&quot;count&quot;] + &quot; / &quot; + (string)uiCatalogRows);
         EditorFieldTree.setText(field,2,example == &quot;&quot; ? genText(&quot;(empty)&quot;, &quot;(пусто)&quot;) : example);
@@ -709,6 +892,7 @@ void uiLoadFields(dyn_string fields) {
         uiRows = mappingKeys(uiSnapshot);
         dynSort(uiRows);
         uiReadScope = uiScopeKey(types,mask,fields);
+        uiChosenMode = &quot;&quot;;
         EditorFillValue.text = &quot;&quot;;
         uiDirty.clear();
         uiClearFilters();
@@ -790,6 +974,22 @@ void uiToggleProblems() {
     else uiProblemButton(uiProblemCount);
 }
 
+string uiReviewValue(string field, string value) {
+    if (uiArchiveMode(field)) return uiArchiveModeLabel(value);
+    if (field == ceArchiveSwitch) {
+        if (value == &quot;1&quot;) return genText(&quot;1 · On&quot;,&quot;1 · Вкл.&quot;);
+        if (value == &quot;0&quot;) return genText(&quot;0 · Off&quot;,&quot;0 · Выкл.&quot;);
+    }
+    return value;
+}
+
+// У группы без сглаживания код сохраняется, но обработка архива не меняется.
+string uiArchiveModeNote(string field, mapping cell) {
+    if (uiArchiveMode(field) &amp;&amp; cell[&quot;slotType&quot;] == DPATTR_ARCH_PROC_VALARCH)
+        return genText(&quot; · smoothing off&quot;,&quot; · без сглаживания&quot;);
+    return &quot;&quot;;
+}
+
 void uiReview() {
     if (uiBusy || uiMode != &quot;edit&quot;) return;
     if (uiReadScope != uiScopeKey(uiSelectedTypes(),EditorMask.text,uiFields)) {
@@ -804,7 +1004,16 @@ void uiReview() {
     EditorChanges.columnHeader(2,genText(&quot;Before&quot;, &quot;Было&quot;));
     EditorChanges.columnHeader(3,genText(&quot;After&quot;, &quot;Станет&quot;));
     EditorChanges.columnHeader(4,genText(&quot;Validation&quot;, &quot;Проверка&quot;));
-    mapping activityRows, changedBounds, boundFields, smoothModes;
+    // Под длинные названия режимов отдаём больше места колонкам «Было» и «Станет».
+    bool showModes = false;
+    for (int i = 1; i &lt;= dynlen(uiPlan); i++)
+        if (uiArchiveMode(uiPlan[i][&quot;field&quot;])) { showModes = true; break; }
+    if (showModes != uiWideModes) {
+        dyn_int widths = showModes ? makeDynInt(175,165,222,222,191) : makeDynInt(215,205,130,130,287);
+        for (int i = 1; i &lt;= dynlen(widths); i++) EditorChanges.columnWidth(i-1,widths[i]);
+        uiWideModes = showModes;
+    }
+    mapping activityRows, alarmChanges, normalRanges, boundFields, smoothModes;
     dyn_int smoothParams;
     int errors = 0, changeCount = 0, hiddenEdits = 0;
     uiProblems.clear();
@@ -816,6 +1025,15 @@ void uiReview() {
         string why = ceEdit(uiSnapshot,tag,field,desired,false,actual);
         if (why == &quot;&quot; &amp;&amp; field == ceAliasField &amp;&amp; mappingHasKey(duplicateAliases,desired))
             why = duplicateAliases[desired];
+        // По отдельности несколько назначений допустимы, но после их применения
+        // у одного DPE может не остаться ни одного диапазона нормы.
+        if (why == &quot;&quot; &amp;&amp; ceAlarmField(field) &amp;&amp; ceDetail(field) &gt; 0 &amp;&amp;
+            ceAttribute(field) == &quot;_class&quot; &amp;&amp; edit[&quot;before&quot;] == &quot;&quot; &amp;&amp; actual != &quot;&quot;) {
+            if (!mappingHasKey(normalRanges,tag))
+                normalRanges[tag] = ceNormalRanges(uiSnapshot[tag][&quot;cells&quot;][field][&quot;alarm&quot;]);
+            normalRanges[tag] = (int)normalRanges[tag] - 1;
+            if ((int)normalRanges[tag] &lt; 1) why = ceNormalRangeRequired();
+        }
         bool skip = why == &quot;&quot; &amp;&amp; actual == (string)edit[&quot;before&quot;];
         uiPlan[i][&quot;skip&quot;] = skip;
         uiPlan[i][&quot;error&quot;] = why;
@@ -823,24 +1041,26 @@ void uiReview() {
         else if (!skip) changeCount++;
         string status = why != &quot;&quot; ? why : (skip ? genText(&quot;Already matches&quot;, &quot;Уже совпадает&quot;) : genText(&quot;Ready to write&quot;, &quot;К записи&quot;));
         mapping cell = uiSnapshot[tag][&quot;cells&quot;][field];
+        if (why == &quot;&quot; &amp;&amp; !skip) status += uiArchiveModeNote(field,cell);
         string statusHint = status;
         if (why == &quot;&quot; &amp;&amp; !skip) {
             if (field == &quot;_smooth.._std_type&quot;) smoothModes[tag] = (int)actual;
             else if (ceSmoothFields.contains(field)) smoothParams.append(i);
             if (field == &quot;_alert_hdl.._active&quot;) activityRows[tag] = i-1;
+            if (ceAlarmField(field)) alarmChanges[tag] = true;
             if (mappingHasKey(cell,&quot;coupled&quot;) &amp;&amp; (string)cell[&quot;coupled&quot;] != &quot;&quot;) {
-                changedBounds[tag] = true;
+                alarmChanges[tag] = true;
                 boundFields[jsonEncode(makeDynString(tag,field))] = true;
                 string other = cell[&quot;coupled&quot;];
                 status += &quot; · &quot; + ceLeafLabel(other) + &quot; &quot; + (string)ceDetail(other) + &quot; → &quot; + actual;
                 statusHint = status + &quot;\n&quot; + other;
             }
         }
-        EditorChanges.appendLine(&quot;tag&quot;,tag,&quot;field&quot;,(string)uiFieldTitles[field],&quot;before&quot;,(string)edit[&quot;before&quot;],
-                                 &quot;after&quot;,why == &quot;&quot; ? actual : desired,&quot;status&quot;,status);
+        string was = uiReviewValue(field,edit[&quot;before&quot;]), next = uiReviewValue(field,why == &quot;&quot; ? actual : desired);
+        EditorChanges.appendLine(&quot;tag&quot;,tag,&quot;field&quot;,(string)uiFieldTitles[field],&quot;before&quot;,was,&quot;after&quot;,next,&quot;status&quot;,status);
         EditorChanges.cellToolTipRC(i-1,&quot;field&quot;,ceFieldLabel(field) + &quot;\n&quot; + uiFieldTip(field));
-        EditorChanges.cellToolTipRC(i-1,&quot;before&quot;,(string)edit[&quot;before&quot;]);
-        EditorChanges.cellToolTipRC(i-1,&quot;after&quot;,why == &quot;&quot; ? actual : desired);
+        EditorChanges.cellToolTipRC(i-1,&quot;before&quot;,was);
+        EditorChanges.cellToolTipRC(i-1,&quot;after&quot;,next);
         EditorChanges.cellToolTipRC(i-1,&quot;status&quot;,statusHint);
     }
     // Если параметр выключается новым режимом, обнаруживаем это до первой записи
@@ -855,12 +1075,12 @@ void uiReview() {
         changeCount--;
         errors++;
     }
-    // Доступность границ меняется вместе с активностью этого аларма.
+    // Активация не должна сделать остальные запланированные поля недоступными посреди записи.
     for (int n = 1; n &lt;= mappinglen(activityRows); n++) {
         string tag = mappingGetKey(activityRows,n);
-        if (!mappingHasKey(changedBounds,tag)) continue;
+        if (!mappingHasKey(alarmChanges,tag)) continue;
         int index = activityRows[tag];
-        string why = genText(&quot;Change the active flag separately from the limit for this DPE.&quot;, &quot;Измените активность отдельно от границы этого DPE.&quot;);
+        string why = genText(&quot;Change the active flag separately from alert limits, classes and texts for this DPE.&quot;, &quot;Измените активность отдельно от границ, классов и текстов тревоги этого DPE.&quot;);
         uiSetPlanError(index,why);
         changeCount--;
         errors++;
@@ -912,6 +1132,7 @@ void uiApply() {
 }
 
 void uiWritePlan() {
+    mapping archiveErrors;
     int writes = 0, errors = 0, pending = 0, total = 0;
     for (int i = 1; i &lt;= dynlen(uiPlan); i++)
         if (!uiPlan[i][&quot;skip&quot;]) total++;
@@ -935,7 +1156,16 @@ void uiWritePlan() {
             pending++;
             continue;
         }
-        string why = ceEdit(uiSnapshot,tag,field,(string)edit[&quot;after&quot;],true,actual);
+        // Если правка архива не прошла, не включаем его с прежней группой.
+        // Не записанные в Para правки остаются в таблице для повторной проверки.
+        bool archive = ceArchiveField(ceNativeKey(field));
+        string why;
+        if (archive &amp;&amp; mappingHasKey(archiveErrors,tag))
+            why = genText(&quot;Not written after an error in &quot;, &quot;Не записано из-за ошибки в поле &quot;) + (string)archiveErrors[tag];
+        else {
+            why = ceEdit(uiSnapshot,tag,field,(string)edit[&quot;after&quot;],true,actual);
+            if (archive &amp;&amp; why != &quot;&quot;) archiveErrors[tag] = ceFieldLabel(field);
+        }
         string status = why == &quot;&quot; ? genText(&quot;Written&quot;, &quot;Записано&quot;) : why;
         if (why == &quot;&quot;) {
             writes++;
@@ -943,6 +1173,7 @@ void uiWritePlan() {
             uiPaint(rowIndex,field,actual,false);
             // Para одновременно изменяет верхний порог соседнего диапазона.
             mapping cells = uiSnapshot[tag][&quot;cells&quot;], cell = cells[field];
+            status += uiArchiveModeNote(field,cell);
             if (mappingHasKey(cell,&quot;coupled&quot;)) {
                 string other = cell[&quot;coupled&quot;];
                 if (uiFields.contains(other)) uiFillCell(rowIndex,other,cells[other]);
@@ -1182,7 +1413,7 @@ void uiBack() {
   <shape Name="EditorFillValue" shapeType="TEXT_FIELD" layerId="0">
    <properties>
     <prop name="serialId">28</prop>
-    <prop name="Location">90 596</prop>
+    <prop name="Location">496 596</prop>
     <prop name="Size">202 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_WindowText</prop>
@@ -1192,24 +1423,129 @@ void uiBack() {
     <prop name="ToolTipText"><prop name="ru_RU.utf8">Значение для выделенных ячеек.</prop><prop name="en_US.utf8">Value for the selected cells.</prop><prop name="de_AT.utf8">Value for the selected cells.</prop></prop>
     <prop name="minimumSize">58 34</prop>
     <prop name="layoutAlignment">AlignNone</prop>
-    <prop name="maximumSize">202 34</prop>
+    <prop name="maximumSize">224 34</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
    </properties>
+  </shape>
+  <shape Name="EditorAlertClass" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">36</prop>
+    <prop name="Location">12 596</prop>
+    <prop name="Size">78 34</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Классы…</prop><prop name="en_US.utf8">Classes…</prop><prop name="de_AT.utf8">Classes…</prop></prop>
+    <prop name="Visible">False</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Выбрать класс тревоги в системе, из которой прочитана таблица.</prop><prop name="en_US.utf8">Pick an alert class from the system used to read the table.</prop><prop name="de_AT.utf8">Pick an alert class from the system used to read the table.</prop></prop>
+    <prop name="minimumSize">78 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">78 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiChooseAlertClass(); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorArchiveGroup" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">37</prop>
+    <prop name="Location">96 596</prop>
+    <prop name="Size">80 34</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Группы…</prop><prop name="en_US.utf8">Groups…</prop><prop name="de_AT.utf8">Groups…</prop></prop>
+    <prop name="Visible">False</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Группы NGA выбранной системы. Узел 2 — резервный узел пары. В таблицу подставляется имя DP группы.</prop><prop name="en_US.utf8">NGA groups on the selected system. Node 2 is the redundant peer. The table uses the group DP name.</prop><prop name="de_AT.utf8">NGA groups on the selected system. Node 2 is the redundant peer. The table uses the group DP name.</prop></prop>
+    <prop name="minimumSize">80 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">80 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiChooseArchiveGroup(); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorPollGroup" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">39</prop>
+    <prop name="Location">422 596</prop>
+    <prop name="Size">68 34</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Опрос…</prop><prop name="en_US.utf8">Poll…</prop><prop name="de_AT.utf8">Poll…</prop></prop>
+    <prop name="Visible">False</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Группы опроса отключённых адресов MODBUS в выбранной системе.</prop><prop name="en_US.utf8">Poll groups for inactive MODBUS addresses on the selected system.</prop><prop name="de_AT.utf8">Poll groups for inactive MODBUS addresses on the selected system.</prop></prop>
+    <prop name="minimumSize">68 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">68 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiChoosePollGroup(); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorArchiving" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">38</prop>
+    <prop name="Location">184 596</prop>
+    <prop name="Size">104 34</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Архивация…</prop><prop name="en_US.utf8">Archiving…</prop><prop name="de_AT.utf8">Archiving…</prop></prop>
+    <prop name="Visible">False</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Подставить 1 для включения или 0 для отключения архивации всех групп элемента.</prop><prop name="en_US.utf8">Select 1 to enable or 0 to disable archiving for all groups on a DPE.</prop><prop name="de_AT.utf8">Select 1 to enable or 0 to disable archiving for all groups on a DPE.</prop></prop>
+    <prop name="minimumSize">104 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">104 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiChooseArchiving(); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorArchiveMode" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">40</prop>
+    <prop name="Location">293 596</prop>
+    <prop name="Size">122 34</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Сглаживание…</prop><prop name="en_US.utf8">Smoothing…</prop><prop name="de_AT.utf8">Smoothing…</prop></prop>
+    <prop name="Visible">False</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Выбрать режим для столбца «Тип сглаживания» архивной группы.</prop><prop name="en_US.utf8">Choose a smoothing type for an archive group.</prop><prop name="de_AT.utf8">Choose a smoothing type for an archive group.</prop></prop>
+    <prop name="minimumSize">122 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">122 34</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiChooseArchiveMode(); }
+]]></script>
+   </events>
   </shape>
   <shape Name="EditorFill" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">29</prop>
-    <prop name="Location">298 596</prop>
-    <prop name="Size">136 34</prop>
+    <prop name="Location">704 596</prop>
+    <prop name="Size">124 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Заполнить</prop><prop name="en_US.utf8">Fill</prop><prop name="de_AT.utf8">Fill</prop></prop>
     <prop name="Visible">False</prop>
     <prop name="ToolTipText"><prop name="ru_RU.utf8">Применить введённое значение к выделенным ячейкам таблицы.</prop><prop name="en_US.utf8">Set the selected editable cells to the value entered here.</prop><prop name="de_AT.utf8">Set the selected editable cells to the value entered here.</prop></prop>
-    <prop name="minimumSize">136 34</prop>
+    <prop name="minimumSize">124 34</prop>
     <prop name="layoutAlignment">AlignNone</prop>
-    <prop name="maximumSize">136 34</prop>
+    <prop name="maximumSize">124 34</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
@@ -1493,7 +1829,10 @@ void uiBack() {
     string state;
     getValue(&quot;EditorChanges&quot;,&quot;cellValueRC&quot;,row,&quot;status&quot;,state);
     mapping edit = uiPlan[row+1];
-    EditorDetail.text = (string)edit[&quot;tag&quot;] + &quot; · &quot; + ceFieldLabel((string)edit[&quot;field&quot;]) + &quot;\n&quot; + (string)edit[&quot;before&quot;] + &quot; → &quot; + (string)edit[&quot;after&quot;] + &quot;\n&quot; + state;
+    string was, next;
+    getValue(&quot;EditorChanges&quot;,&quot;cellValueRC&quot;,row,&quot;before&quot;,was);
+    getValue(&quot;EditorChanges&quot;,&quot;cellValueRC&quot;,row,&quot;after&quot;,next);
+    EditorDetail.text = (string)edit[&quot;tag&quot;] + &quot; · &quot; + ceFieldLabel((string)edit[&quot;field&quot;]) + &quot;\n&quot; + was + &quot; → &quot; + next + &quot;\n&quot; + state;
 }
 ]]></script>
    </events>
@@ -1624,7 +1963,7 @@ void uiBack() {
   <shape Name="EditorReset" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">19</prop>
-    <prop name="Location">623 596</prop>
+    <prop name="Location">837 52</prop>
     <prop name="Size">175 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
@@ -1664,16 +2003,16 @@ void uiBack() {
   <shape Name="EditorReview" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">21</prop>
-    <prop name="Location">804 596</prop>
-    <prop name="Size">208 34</prop>
+    <prop name="Location">846 596</prop>
+    <prop name="Size">166 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Показать изменения</prop><prop name="en_US.utf8">Preview changes</prop><prop name="de_AT.utf8">Preview changes</prop></prop>
     <prop name="Visible">True</prop>
-    <prop name="minimumSize">208 34</prop>
+    <prop name="minimumSize">166 34</prop>
     <prop name="layoutAlignment">AlignNone</prop>
-    <prop name="maximumSize">208 34</prop>
+    <prop name="maximumSize">166 34</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
@@ -1715,9 +2054,9 @@ void uiBack() {
    <properties>
     <prop name="serialId">24</prop>
     <prop name="Location">440 605</prop>
-    <prop name="Size">179 15</prop>
+    <prop name="Size">1 15</prop>
     <prop name="minimumSize">1 1</prop>
-    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Preferred" vertical="Fixed"/></prop>
     <prop name="Orientation">horizontal</prop>
    </properties>
   </shape>
@@ -1726,14 +2065,18 @@ void uiBack() {
   <layout parentSerial="0" Name="EditorActions" serial="4">
    <properties>
     <prop idx="0" name="shapeSerial">27</prop>
-    <prop idx="1" name="shapeSerial">28</prop>
-    <prop idx="2" name="shapeSerial">29</prop>
-    <prop idx="3" name="shapeSerial">24</prop>
-    <prop idx="4" name="shapeSerial">19</prop>
-    <prop idx="5" name="shapeSerial">20</prop>
-    <prop idx="6" name="shapeSerial">9</prop>
-    <prop idx="7" name="shapeSerial">21</prop>
-    <prop idx="8" name="shapeSerial">22</prop>
+    <prop idx="1" name="shapeSerial">36</prop>
+    <prop idx="2" name="shapeSerial">37</prop>
+    <prop idx="3" name="shapeSerial">38</prop>
+    <prop idx="4" name="shapeSerial">40</prop>
+    <prop idx="5" name="shapeSerial">39</prop>
+    <prop idx="6" name="shapeSerial">28</prop>
+    <prop idx="7" name="shapeSerial">29</prop>
+    <prop idx="8" name="shapeSerial">24</prop>
+    <prop idx="9" name="shapeSerial">20</prop>
+    <prop idx="10" name="shapeSerial">9</prop>
+    <prop idx="11" name="shapeSerial">21</prop>
+    <prop idx="12" name="shapeSerial">22</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>
@@ -1762,7 +2105,8 @@ void uiBack() {
     <prop idx="2" name="shapeSerial">23</prop>
     <prop idx="3" name="shapeSerial">25</prop>
     <prop idx="4" name="shapeSerial">26</prop>
-    <prop idx="5" name="shapeSerial">35</prop>
+    <prop idx="5" name="shapeSerial">19</prop>
+    <prop idx="6" name="shapeSerial">35</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>
