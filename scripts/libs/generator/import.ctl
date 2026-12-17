@@ -188,6 +188,7 @@ string retryOriginalAfterError(string address, anytype before, time originalTime
     // При потере ответа неизвестно, дошла ли команда до Event. Новый запрос в этом случае не посылаем.
     if (!mappinglen(rejected))
         return genText("Para returned no per-DPE acknowledgement. Review this field again. ", "Para не подтвердила результат по DPE. Повторите предпросмотр. ") + batchError;
+    if (isFunctionDefined("genJobCancelled") && genJobCancelled()) return batchError;
     return writeScalarOriginal(address,wanted);
 }
 
@@ -195,6 +196,9 @@ void flushOriginalWrites(dyn_string &addresses, dyn_anytype &values, dyn_string 
                          mapping &handled, dyn_string &issues, bool report, string prefix, int sysId) {
     int count = dynlen(addresses);
     if (!count) return;
+    // Буфер ещё не отправлен. Не выдаём его содержимое за записанные значения.
+    bool tracked = isFunctionDefined("genJobCancelled");
+    if (tracked && genJobCancelled()) return;
     dyn_anytype before;
     bool sent = false;
     string batchError;
@@ -213,6 +217,7 @@ void flushOriginalWrites(dyn_string &addresses, dyn_anytype &values, dyn_string 
             if (getType(before[i]) != getType(values[i]) || getType(before[count+i]) != TIME_VAR) complete = false;
         // Все адреса собраны с одним префиксом. После чтения перепроверяем владельца через Dist.
         if (complete && (!remote || genSystemReady(prefix,sysId))) {
+            if (tracked && genJobCancelled()) return;
             sent = true;
             rc = dpSetWait(addresses,values);
             errors = getLastError();
@@ -225,6 +230,8 @@ void flushOriginalWrites(dyn_string &addresses, dyn_anytype &values, dyn_string 
     }
     for (int i = 1; i <= count; i++) {
         string reason = "";
+        // Уже отправленный пакет разбираем до конца, одиночную запись не начинаем.
+        if (!sent && tracked && genJobCancelled()) return;
         // При недоступном получателе фиксируем ошибку именно на поле, не повторяя запрос.
         if (remote && (!sent || batchError != "") && !genSystemReady(prefix,sysId)) reason = genOffline(prefix);
         else if (!sent) {
@@ -249,6 +256,7 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
                                       mapping &handled, mapping &unread, bool report = true,
                                       string prefix = getSystemName(), int expectedId = 0) {
     dyn_string issues, ready;
+    bool tracked = isFunctionDefined("genJobStep");
     if (!genSystemReady(prefix,expectedId)) {
         importIssue("Para",genOffline(prefix),issues);
         return issues;
@@ -264,6 +272,7 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
         }
         for (int i = 1; i <= mappinglen(selected); i++) {
             string name = mappingGetKey(selected, i);
+            if (tracked && !genJobStep("DPT",i-1,mappinglen(selected),name)) return issues;
             if (isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars, pLoadBarMain, 0);
             string reason = importPointType(name, definitions, selected, typeResults, visiting, prefix);
             // Учитываем также ссылочные типы, созданные вместе с выбранным DPT.
@@ -291,6 +300,7 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
     }
     for (int i = 1; i <= dynlen(names); i++) {
         string name = names[i];
+        if (tracked && !genJobStep("DP",i-1,dynlen(names),name)) return issues;
         if (prefix != getSystemName() && !genSystemReady(prefix,sysId)) {
             importIssue("Para",genOffline(prefix),issues);
             return issues;
@@ -308,6 +318,7 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
         }
         dynAppend(ready, name);
         if (loadPoints && mappingHasKey(points[name], CONFIG_COMMON_NAME)) {
+            if (tracked && genJobCancelled()) return issues;
             string group = "DP " + name + " / _common";
             if (mappingHasKey(unread, group)) reason = unread[group];
             else if (getType(points[name][CONFIG_COMMON_NAME]) != MAPPING_VAR)
@@ -336,10 +347,12 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
         if (getBit(configMask,k-1)) enabled.append(k);
     for (int i = 1; dynlen(enabled) && i <= dynlen(ready); i++) {
         string name = ready[i];
+        if (tracked && !genJobStep(genText("DP configs","Конфиги DP"),i-1,dynlen(ready),name)) return issues;
         mapping row = points[name];
         for (int j = 1; j <= mappinglen(row); j++) {
             string dpe = mappingGetKey(row, j);
             if (dpe == DP_DPTYPE || dpe == DP_NUMBER || dpe == CONFIG_COMMON_NAME) continue;
+            if (tracked && j % 16 == 0 && !genJobStep(genText("DP configs","Конфиги DP"),i-1,dynlen(ready),dpe)) return issues;
             // Проверяем владельца по записи файла: ошибочный путь не должен изменить соседнюю DP.
             if (!genRelativeName(dpe) || (dpe != name && strpos(dpe, name + ".") != 0) || getType(row[dpe]) != MAPPING_VAR) {
                 if (dynlen(addresses)) flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
@@ -359,6 +372,8 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
                 string declared = k == 1 && mappingHasKey(values,DPE_ELEMENTTYPE) ? (string)values[DPE_ELEMENTTYPE] : "";
                 bool scalar = !blocked && declared != "" && importScalarVarType(declared) != ANYTYPE_VAR;
                 if (!scalar && dynlen(addresses)) flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
+                // _address и _distrib, как и замена конфига, должны завершаться целиком.
+                if (tracked && genJobCancelled()) return issues;
                 if (blocked) reason = unread[group];
                 else if (scalar) {
                     string tag = prefix + dpe;
@@ -372,6 +387,7 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
                         if (reason == "" && writeValue) {
                             string address = tag + ":_original.._value";
                             // При строгой загрузке следующему DPE нужен положительный ответ от Event.
+                            if (tracked && genJobCancelled()) return issues;
                             if (stopOnError) {
                                 // Проверка номера защищает от смены назначения. Подтверждение записи приходит от Event получателя.
                                 if (!local && getSystemId(prefix) != sysId) reason = genOffline(prefix);

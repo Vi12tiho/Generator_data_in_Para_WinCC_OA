@@ -339,7 +339,18 @@ string prepareOriginalValue(mapping attrs, int elementType, bool namedDpid, mapp
         case DPEL_STRUCT:
         case DPEL_TYPEREF: return genText("Set the original value on a child element", "Укажите Original value у дочернего элемента");
         case DPEL_BOOL: value = (bool)raw; break;
-        case DPEL_INT: value = (int)raw; break;
+        case DPEL_INT: {
+            if (getType(raw) == INT_VAR) { value = raw; break; }
+            // Прямое (int) превращает нечисловую строку в 0 и скрывает ошибку
+            // даже в строгом режиме. Проверяем целое до сужения до 32 бит.
+            anytype number;
+            string reason = prepareOriginalInt64(raw,DPEL_LONG,number);
+            if (reason != "" || (long)number < (long)"-2147483648" || (long)number > (long)"2147483647")
+                return genText("Expected an integer from -2147483648 to 2147483647",
+                               "Ожидается целое число от -2147483648 до 2147483647");
+            value = (int)number;
+            break;
+        }
         case DPEL_LONG:
         case DPEL_ULONG:
         case DPEL_BIT64: {
@@ -992,7 +1003,9 @@ void getDpCommonConfig(mapping &dp, int numConfig = -1, string prefix = "") {
 
     isGood = true;
 
+    bool tracked = isFunctionDefined("genJobStep");
     for (int i = 1; i <= mappinglen(dp); i++) {
+        if (tracked && !genJobStep("DP · _common",i-1,mappinglen(dp),mappingGetKey(dp,i))) return;
 
         if (isFunctionDefined("onProgressBars"))
             onProgressBars(pUploadBars, pUploadBarMain, 1);
@@ -1034,7 +1047,9 @@ void getOriginalConfig(mapping &dpes, int numConfig = -1, bool portable = false,
     string   dpe;
     int      elementType, err;
 
+    bool tracked = isFunctionDefined("genJobStep");
     for (int j = 1; j <= mappinglen(dpes); j++) {
+        if (tracked && !genJobStep("_original",j-1,mappinglen(dpes),mappingGetKey(dpes,j))) return;
 
         if (isFunctionDefined("onProgressBars"))
             onProgressBars(pUploadBars, pUploadBarMain, numConfig);
@@ -1145,7 +1160,9 @@ void getCommonConfig(mapping &dpes, int numConfig = -1, string prefix = ""){
       string      alias, desc, dpe;
       int         elementType, err;
 
+      bool tracked = isFunctionDefined("genJobStep");
       for (int j = 1; j <= mappinglen(dpes); j++) {
+          if (tracked && !genJobStep("_common",j-1,mappinglen(dpes),mappingGetKey(dpes,j))) return;
 
           if (isFunctionDefined("onProgressBars"))
               onProgressBars(pUploadBars, pUploadBarMain, numConfig);
@@ -1203,7 +1220,9 @@ void getDistribConfig(mapping &dpes, int numConfig = -1, string prefix = "") {
       int         distribDriver, distribType;//
       string      dpe, dpPattern;
 
+      bool tracked = isFunctionDefined("genJobStep");
       for (int j = 1; j <= mappinglen(dpes); j++) {
+          if (tracked && !genJobStep("_distrib",j-1,mappinglen(dpes),mappingGetKey(dpes,j))) return;
 
           if (isFunctionDefined("onProgressBars"))
               onProgressBars(pUploadBars, pUploadBarMain, numConfig);
@@ -1260,7 +1279,9 @@ void getAddressConfig(mapping &dpes, int numConfig = -1, string prefix = "") {
           int rc = dpGet(prefix + "_Connections.Driver.ManNums",connected);
           if (!importConfigIoOk("dpGet",prefix + "_Connections.Driver.ManNums",rc,getLastError())) return;
       }
+      bool tracked = isFunctionDefined("genJobStep");
       for (int j = 1; j <= mappinglen(dpes); j++) {
+          if (tracked && !genJobStep("_address",j-1,mappinglen(dpes),mappingGetKey(dpes,j))) return;
 
           if (isFunctionDefined("onProgressBars"))
               onProgressBars(pUploadBars, pUploadBarMain, numConfig);
@@ -1355,7 +1376,9 @@ void getArchiveConfig(mapping &dpes, int numConfig = -1, string prefix = "") {
     bool            archiveArchive, archiveRoundInv, ignoreCase;
 
 
+    bool tracked = isFunctionDefined("genJobStep");
     for (int j = 1; j <= mappinglen(dpes); j++) {
+        if (tracked && !genJobStep("_archive",j-1,mappinglen(dpes),mappingGetKey(dpes,j))) return;
 
         if (isFunctionDefined("onProgressBars"))
             onProgressBars(pUploadBars, pUploadBarMain, numConfig);
@@ -1473,7 +1496,9 @@ void getAlertHdlConfig(mapping &dpes, int numConfig = -1, string prefix = "") {
     string          alerthdlPanel, alerthdlStatus64Match, dpe;
     bool            alerthdlActive, alerthdlDiscreteStates, alerthdlMultiInstance, alerthdlOrigHdl; // maybe alerthdlOrigHdl
 
+    bool tracked = isFunctionDefined("genJobStep");
     for (int j = 1; j <= mappinglen(dpes); j++) {
+        if (tracked && !genJobStep("_alert_hdl",j-1,mappinglen(dpes),mappingGetKey(dpes,j))) return;
 
         if (isFunctionDefined("onProgressBars"))
             onProgressBars(pUploadBars, pUploadBarMain, numConfig);

@@ -98,7 +98,7 @@ string reviewMark(string op, string value) {
     return safe;
 }
 
-string reviewDetailHtml(string tag, string field, string before, string after, string status, bool result, string note) {
+string reviewDetailHtml(string tag, string field, string before, string after, string status, bool result, string note, bool comparing = false) {
     string left, right;
     bool coarse = false;
     if (status == "~" && before != after) {
@@ -113,8 +113,9 @@ string reviewDetailHtml(string tag, string field, string before, string after, s
         right = reviewMark(status == "+" ? "+" : "=",after);
     }
     string html = "<b>" + reviewEscape(tag) + "</b> &nbsp; " + reviewEscape(field);
-    html += "<table cellspacing='3'><tr><td valign='top'><b>" + genText("Before", "Было") + "</b></td><td style='white-space:pre-wrap'>" + left + "</td></tr>";
-    string caption = status == "!" ? genText("Reason", "Причина") : (result ? genText("Result", "Результат") : genText("After", "Станет"));
+    html += "<table cellspacing='3'><tr><td valign='top'><b>" + (comparing ? genText("In Para", "В Para") : genText("Before", "Было")) + "</b></td><td style='white-space:pre-wrap'>" + left + "</td></tr>";
+    string caption = status == "!" ? genText("Reason", "Причина") :
+                     (comparing ? genText("In JSON", "В JSON") : (result ? genText("Result", "Результат") : genText("After", "Станет")));
     html += "<tr><td valign='top'><b>" + caption + "</b></td><td style='white-space:pre-wrap'>" + right + "</td></tr></table>";
     if (note != "") html += "<div>" + reviewEscape(note) + "</div>";
     if (coarse) html += genText("<div>Long sections are shown in full.</div>", "<div>Длинные фрагменты показаны целиком.</div>");

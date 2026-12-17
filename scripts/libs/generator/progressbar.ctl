@@ -1,4 +1,5 @@
 #uses "classes/Log.ctl"
+#uses "generator/locale.ctl"
 /**
  * \file            progressbar.ctl
  */
@@ -102,37 +103,12 @@ void startThreadInProgressBars(dyn_anytype &pBars, anytype &pBarMain, shape chec
  */
 void setMaxValueToProgressBars(dyn_anytype &pBars, anytype &pBarMain, shape checkBox, bool isalldata, int dp = 1, int dpe = 1, int dpt = 1) {
 
-    dyn_string ds;
-    int        value, sum;
-    string     text;
-
-    for (uint i = checkBox.itemCount() - 1; i >= 0; i--) {
-
-        value  = 0;
-        text   = checkBox.text(i);
-        ds     = stringToDynString(text, " ");
-
-        switch (ds[ds.count()])
-        {
-            case "_original":
-            case "_common":
-            case "_alert_hdl":
-            case "_archive":
-              value = dpe;
-              break;
-            case "dpt":
-              value = dpt;
-              break;
-            case "dp":
-              value = 2 * dp;
-              break;
-            case "_address":
-              if (ds[1] == "Upload")
-                value = 2 * dpe;
-              else
-                value = dpe;
-              break;
-        }
+    // Номер категории одинаков во всех переводах. Адрес и драйвер читаются отдельно.
+    int sum = 0;
+    bool upload = pBarMain.getShapeName() == "ProgressBarUpload";
+    for (int i = 0; i < checkBox.itemCount(); i++) {
+        int value = i == 0 ? dpt : (i == 1 ? 2 * dp : dpe);
+        if (i == 4 && upload) value *= 2;
 
         if (isalldata || checkBox.state(i)) {
 
@@ -192,7 +168,7 @@ void initProgressBars(dyn_anytype &pBars, anytype &pBarMain, shape checkBox, boo
  */
 void resetProgressBars(dyn_anytype &pBars, anytype &pBarMain, shape checkBox) {
 
-    for (int i = 1; i < checkBox.itemCount(); i++) {
+    for (int i = 1; i <= checkBox.itemCount(); i++) {
 
         pBars[i].setMaxValue(1);
         pBars[i].setMinValue(0);
@@ -206,3 +182,73 @@ void resetProgressBars(dyn_anytype &pBars, anytype &pBarMain, shape checkBox) {
 /***********************************************************/
 /*              End of the  function block                 */
 /***********************************************************/
+
+// Библиотека используется несколькими панелями Vision. У каждой операции
+// свой владелец, чтобы нажатие «Остановить» не затронуло другое окно.
+mapping genJobs;
+
+string genJobKey() {
+    return myModuleName() + "|" + myPanelName();
+}
+
+void genJobBegin() {
+    genJobs[genJobKey()] = makeMapping("stop",false,"allow",true,"part","","phase","","last","","step","","stamp",getCurrentTime());
+    setValue("StopWorkBtn","visible",true,"enabled",true);
+}
+
+bool genJobCancelled() {
+    string key = genJobKey();
+    return mappingHasKey(genJobs,key) && (bool)genJobs[key]["stop"];
+}
+
+void genJobRequestStop() {
+    string key = genJobKey();
+    if (!mappingHasKey(genJobs,key) || !genJobs[key]["allow"] || genJobs[key]["stop"]) return;
+    genJobs[key]["stop"] = true;
+    setValue("StopWorkBtn","enabled",false);
+    setValue("MainScope","text",genText("Stopping after the current operation…","Остановка после текущей операции…"));
+}
+
+// После отправки запроса ждём ответ и проверяем результат. В этот момент
+// уже нельзя отменить запрос, как и прервать запись открытого файла.
+void genJobPhase(string phase, bool allow = true, string part = "") {
+    string key = genJobKey();
+    if (!mappingHasKey(genJobs,key)) return;
+    genJobs[key]["allow"] = allow;
+    if (part != "") genJobs[key]["part"] = part + " · ";
+    genJobs[key]["phase"] = (string)genJobs[key]["part"] + phase;
+    genJobs[key]["step"] = "";
+    setValue("StopWorkBtn","enabled",allow && !genJobCancelled());
+    if (allow) genJobs[key]["last"] = genJobs[key]["phase"];
+    setValue("MainScope","text",(string)genJobs[key]["phase"]);
+}
+
+// done — число пройденных объектов этапа, а не число подтверждённых записей.
+// Даём обработчику кнопки время между запросами, не замедляя каждую строку.
+bool genJobStep(string unit, int done, int total, string tag = "") {
+    string key = genJobKey();
+    if (!mappingHasKey(genJobs,key)) return true;
+    bool allow = genJobs[key]["allow"];
+    bool stopping = allow && (bool)genJobs[key]["stop"];
+    time now = getCurrentTime();
+    time stamp = genJobs[key]["stamp"];
+    if (!stopping && unit == genJobs[key]["step"] && done < total && (float)(now - stamp) < 0.10) return true;
+    string line = (string)genJobs[key]["phase"] + " · " + unit + " " + (string)done + "/" + (string)total;
+    if (tag != "") line += " · " + tag;
+    genJobs[key]["step"] = unit;
+    genJobs[key]["stamp"] = now;
+    if (allow) genJobs[key]["last"] = line;
+    // При остановке уточняем число пройденных объектов даже между обновлениями экрана.
+    if (stopping) return false;
+    setValue("MainScope","text",line);
+    delay(0,1);
+    return !allow || !genJobCancelled();
+}
+
+string genJobEnd() {
+    string key = genJobKey(), result;
+    if (genJobCancelled()) result = genText("Stopped · ", "Остановлено · ") + (string)genJobs[key]["last"];
+    genJobs.remove(key);
+    setValue("StopWorkBtn","enabled",false,"visible",false);
+    return result;
+}

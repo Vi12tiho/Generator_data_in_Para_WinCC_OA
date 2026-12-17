@@ -23,6 +23,7 @@
 #uses &quot;generator/consts.ctl&quot;
 #uses &quot;generator/helper.ctl&quot;
 #uses &quot;generator/preview.ctl&quot;
+#uses &quot;generator/compare.ctl&quot;
 #uses &quot;generator/jsonPages.ctl&quot;
 #uses &quot;generator/batchImport.ctl&quot;
 #uses &quot;generator/distOperations.ctl&quot;
@@ -165,6 +166,7 @@ void clearAll() {
     clearSelList(SELECTION_LIST_FILE_DP);
     clearSelList(SELECTION_LIST_FILE_DPT);
     LoadDataToParaBtn.enabled(false);
+    CompareBtn.enabled(false);
 }
 
 void createMappingDataPointTypeDataPointsFile() {
@@ -273,15 +275,26 @@ void checkDataSize() {
 /***********************************************************/
 
 // Выбор файла и выбор в Para независимы. Выгрузка и обслуживание используют одни списки Para.
-const int MODE_IMPORT = 0, MODE_EXPORT = 1, MODE_SERVICE = 2;
+const int MODE_IMPORT = 0, MODE_EXPORT = 1, MODE_SERVICE = 2, MODE_COMPARE = 3;
 int mainPage;
+
+// У сравнения собственная система и набор флажков. Выбор другой системы
+// для проверки не перенаправляет последующую запись из раздела загрузки.
+string compareSystem;
+int compareSystemId;
+
+bool filePage() {
+    return mainPage == MODE_IMPORT || mainPage == MODE_COMPARE;
+}
+
 bool showLog, updatingLists, mainReady, reviewOpen;
 string sourceName, appliedMask;
 dyn_string sourcePages;
 dyn_int pageSizes;
 string pagesPath;
 int sourcePart;
-bool pageReading, cancelPageRead, batchRunning, batchStop;
+bool pageReading, cancelPageRead, batchRunning, batchStop, transferBusy;
+dyn_string transferControls;
 
 string pageLabel(int part) {
     return genText(&quot;Part &quot;, &quot;Часть &quot;) + (string)part + &quot;/&quot; + (string)dynlen(sourcePages);
@@ -311,6 +324,7 @@ string readSystem, writeSystem;
 int readSystemId, writeSystemId;
 
 string currentSystemPrefix() {
+    if (mainPage == MODE_COMPARE) return compareSystem;
     return mainPage == MODE_IMPORT ? writeSystem : readSystem;
 }
 
@@ -329,6 +343,7 @@ void updateSystemButton() {
     string prefix = currentSystemPrefix();
     string caption = mainPage == MODE_IMPORT ? genText(&quot;Write to&quot;, &quot;Запись в&quot;) :
                      (mainPage == MODE_EXPORT ? genText(&quot;Read from&quot;, &quot;Чтение из&quot;) : genText(&quot;System&quot;, &quot;Система&quot;));
+    if (mainPage == MODE_COMPARE) caption = genText(&quot;Compare with&quot;,&quot;Сравнить с&quot;);
     SystemBtn.text(caption + &quot; · &quot; + systemLabel(prefix) + &quot;  ▾&quot;);
     SystemBtn.toolTipText(caption + &quot; &quot; + systemLabel(prefix) + &quot; (#&quot; + (string)getSystemId(prefix) + &quot;)&quot;);
     SystemBtn.enabled(!reviewOpen &amp;&amp; !updatingLists);
@@ -338,7 +353,10 @@ void updateSystemButton() {
 void selectGeneratorSystem(string prefix, int sysId) {
     if (reviewOpen || updatingLists || !requireSystem(prefix,sysId)) return;
     ActivateDelBtns.checked = false;
-    if (mainPage == MODE_IMPORT) {
+    if (mainPage == MODE_COMPARE) {
+        compareSystem = prefix;
+        compareSystemId = sysId;
+    } else if (mainPage == MODE_IMPORT) {
         bool local = prefix == getSystemName();
         CheckBoxLoadConfig.text(0,local ? genText(&quot;Data point types · DPT&quot;,&quot;Типы точек · DPT&quot;) :
                                            genText(&quot;Verify DPTs&quot;,&quot;Проверить DPT&quot;));
@@ -352,9 +370,11 @@ void selectGeneratorSystem(string prefix, int sysId) {
     showMainPage(mainPage);
 }
 
-bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool result, string notice, string prefix, string button = &quot;&quot;, bool strict = false) {
+bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool result, string notice, string prefix, string button = &quot;&quot;, bool strict = false,
+                          bool comparison = false, int same = 0, int skipped = 0) {
     string title = result ? genText(&quot;Import results&quot;, &quot;Результат загрузки в Para&quot;) : genText(&quot;Import preview&quot;, &quot;Предпросмотр загрузки в Para&quot;);
-    if (button != &quot;&quot;) title = button;
+    if (comparison) title = genText(&quot;JSON vs Para · Read only&quot;,&quot;Сравнение JSON с Para · Только чтение&quot;);
+    else if (button != &quot;&quot;) title = button;
     title += &quot; — &quot; + systemLabel(prefix);
     mapping pointTypes, elementTypes;
     for (int i = 1; i &lt;= dynlen(rows); i++) {
@@ -371,11 +391,12 @@ bool showParaImportReview(dyn_dyn_string &amp;rows, mapping &amp;points, bool re
             }
         }
     }
-    string data = jsonEncode(makeMapping(&quot;system&quot;,prefix,&quot;rows&quot;,rows,&quot;pointTypes&quot;,pointTypes,&quot;elementTypes&quot;,elementTypes,&quot;result&quot;,result,&quot;notice&quot;,notice,&quot;button&quot;,button,&quot;strict&quot;,strict),true);
+    string data = jsonEncode(makeMapping(&quot;system&quot;,prefix,&quot;rows&quot;,rows,&quot;pointTypes&quot;,pointTypes,&quot;elementTypes&quot;,elementTypes,&quot;result&quot;,result,&quot;notice&quot;,notice,&quot;button&quot;,button,&quot;strict&quot;,strict,
+                                         &quot;comparison&quot;,comparison,&quot;same&quot;,same,&quot;skipped&quot;,skipped),true);
     dyn_anytype answer;
     int rc = childPanel(makeDynAnytype(myModuleName(),&quot;InfoTabs/importPreview.xml&quot;,myPanelName(),title,
                        35,45,1.0,false,makeDynString(&quot;$review:&quot; + data),true),answer);
-    return rc == 0 &amp;&amp; dynlen(answer) == 1 &amp;&amp; (string)answer[1] == &quot;apply&quot;;
+    return !comparison &amp;&amp; rc == 0 &amp;&amp; dynlen(answer) == 1 &amp;&amp; (string)answer[1] == &quot;apply&quot;;
 }
 
 // Выбор системы уже задаёт получателя. Служебные действия не меняют
@@ -448,7 +469,7 @@ void openDptTransfer(int task) {
 }
 
 void runDptTransfer(int task) {
-    if (!mainReady || reviewOpen || updatingLists) return;
+    if (!mainReady || mainPage == MODE_COMPARE || reviewOpen || updatingLists) return;
     reviewOpen = true;
     ActivateDelBtns.checked = false;
     try { openDptTransfer(task); }
@@ -485,7 +506,7 @@ void chooseGeneratorSystem() {
         menu.append(&quot;PUSH_BUTTON,&quot; + label + &quot;,&quot; + (string)i + &quot;,1&quot;);
     }
     int n = dynlen(systems);
-    if (currentSystemPrefix()!=getSystemName()) {
+    if (mainPage != MODE_COMPARE &amp;&amp; currentSystemPrefix()!=getSystemName()) {
         if (mainPage==MODE_IMPORT)
             menu.append(&quot;PUSH_BUTTON,&quot;+genText(&quot;Send selected DPTs…&quot;,&quot;Передать выбранные DPT…&quot;)+&quot;,&quot;+(string)(n+1)+&quot;,1&quot;);
         menu.append(&quot;PUSH_BUTTON,&quot;+genText(&quot;DPT request status&quot;,&quot;Статус запроса DPT&quot;)+&quot;,&quot;+(string)(n+3)+&quot;,1&quot;);
@@ -496,7 +517,7 @@ void chooseGeneratorSystem() {
     }
     int answer;
     popupMenu(menu,answer);
-    if (answer &gt; n) { runDptTransfer(answer-n); return; }
+    if (answer &gt; n &amp;&amp; mainPage != MODE_COMPARE) { runDptTransfer(answer-n); return; }
     if (answer &gt; 0 &amp;&amp; answer &lt;= dynlen(systems)) selectGeneratorSystem(systems[answer],ids[answer]);
 }
 
@@ -587,9 +608,9 @@ void fillParaSummary(dyn_string types) {
 }
 
 void updateMainSummary() {
-    if (!mainReady || updatingLists || batchRunning) return;
-    bool fromFile = mainPage == MODE_IMPORT;
-    AllPartsBtn.visible(fromFile &amp;&amp; dynlen(sourcePages) &gt; 1 &amp;&amp; !pageReading);
+    if (!mainReady || updatingLists || batchRunning || transferBusy) return;
+    bool fromFile = filePage();
+    AllPartsBtn.visible(mainPage == MODE_IMPORT &amp;&amp; dynlen(sourcePages) &gt; 1 &amp;&amp; !pageReading);
     dyn_string types = fromFile ? dfile.dsseldpt : dpara.dsseldpt;
     dyn_string points = selectedPoints(fromFile);
     int picked = fromFile ? dynlen(dfile.dsseldp) : dynlen(dpara.dsseldp);
@@ -610,12 +631,14 @@ void updateMainSummary() {
     if (fromFile &amp;&amp; appliedMask != &quot;&quot; &amp;&amp; !picked) {
         int matches = dynlen(DpFileSelList.items());
         status = genText(&quot;Matching DPs — &quot;, &quot;Найдено DP — &quot;) + (string)matches + (matches &gt; 200 ? genText(&quot; (showing the first 200)&quot;, &quot; (показаны первые 200)&quot;) : &quot;&quot;)
-               + genText(&quot;. Select the points to import or clear the filter and press Enter.&quot;, &quot;. Отметьте нужные DP или очистите маску и нажмите Enter.&quot;);
+               + genText(&quot;. Select the points or clear the filter and press Enter.&quot;, &quot;. Отметьте нужные DP или очистите маску и нажмите Enter.&quot;);
     }
     if (fromFile &amp;&amp; dynlen(sourcePages)&gt;1 &amp;&amp; !pageReading)
         status = pageLabel(sourcePart) + genText(&quot; · Current selection. &quot;, &quot; · Текущая выборка. &quot;) + status;
     MainScope.text(status);
-    if (fromFile &amp;&amp; sourceName != &quot;&quot; &amp;&amp; !reviewOpen) LoadDataToParaBtn.enabled(appliedMask == &quot;&quot; || picked &gt; 0);
+    bool ready = sourceName != &quot;&quot; &amp;&amp; !reviewOpen &amp;&amp; !pageReading &amp;&amp; (appliedMask == &quot;&quot; || picked &gt; 0);
+    LoadDataToParaBtn.enabled(mainPage == MODE_IMPORT &amp;&amp; ready);
+    CompareBtn.enabled(mainPage == MODE_COMPARE &amp;&amp; ready);
     if (mainPage == MODE_SERVICE) {
         if (readSystem != getSystemName()) {
             int chosen = dynlen(dpara.dsseldpt);
@@ -686,8 +709,8 @@ void markSection(string button, bool active) {
 
 void showMainDetail(bool logView) {
     showLog = logView;
-    FileSummary.visible(mainPage == MODE_IMPORT);
-    ParaSummary.visible(mainPage != MODE_IMPORT);
+    FileSummary.visible(filePage());
+    ParaSummary.visible(!filePage());
     int page = logView ? 1 : 0;
     if (DetailsTab.activeRegister() != page) DetailsTab.activeRegister(page);
     else updateMainSummary();
@@ -735,27 +758,41 @@ bool chooseSourcePart(string path) {
     return true;
 }
 
-// Все части открытого JSON. Выбор на экране сохраняем до конца операции.
-void setBatchBusy(bool busy) {
-    batchRunning = busy;
-    reviewOpen = busy;
-    dyn_string controls = makeDynString(&quot;ImportPageBtn&quot;,&quot;ExportPageBtn&quot;,&quot;ServicePageBtn&quot;,&quot;SystemBtn&quot;,&quot;OpenConfigEditorBtn&quot;,
-        &quot;UpdateCataloglsBtn&quot;,&quot;DptFileSelList&quot;,&quot;DpFileSelList&quot;,&quot;MaskTextField&quot;,&quot;CheckBoxLoadConfig&quot;,
-        &quot;StopOnImportError&quot;,&quot;NamedDpid&quot;,&quot;LoadDataToParaBtn&quot;,&quot;AllPartsBtn&quot;,TAB_FILE);
-    for (int i = 1; i &lt;= dynlen(controls); i++) setValue(controls[i],&quot;enabled&quot;,!busy);
-    if (busy) {
-        batchStop = false;
-        ReadDataFromFileBtn.text(genText(&quot;Stop&quot;, &quot;Остановить&quot;));
-        resetProgressBars(pLoadBars,pLoadBarMain,loadBox);
-        ProgressBarLoad.minimum = 0;
-        ProgressBarLoad.maximum = dynlen(sourcePages);
-        ProgressBarLoad.progress = 0;
-        ProgressBarLoad.visible(true);
-    } else {
-        ReadDataFromFileBtn.text(pageLabel(sourcePart) + genText(&quot; · Select…&quot;,&quot; · Выбрать…&quot;));
-        ReadDataFromFileBtn.enabled(true);
-        updateSystemButton();
-        updateMainSummary();
+// Во время delay() Vision обслуживает и другие события. Блокируем смену
+// системы и выборки, запоминаем, какие кнопки были доступны до запуска.
+void beginTransfer(string phase) {
+    transferBusy = true;
+    reviewOpen = true;
+    dyn_string controls = makeDynString(&quot;ImportPageBtn&quot;,&quot;ComparePageBtn&quot;,&quot;ExportPageBtn&quot;,&quot;ServicePageBtn&quot;,&quot;SystemBtn&quot;,
+        &quot;OpenConfigEditorBtn&quot;,&quot;UpdateCataloglsBtn&quot;,&quot;ReadDataFromFileBtn&quot;,&quot;DptFileSelList&quot;,&quot;DpFileSelList&quot;,
+        &quot;DptParaSelList&quot;,&quot;DpParaSelList&quot;,&quot;MaskTextField&quot;,&quot;CheckBoxLoadConfig&quot;,&quot;CheckBoxUploadConfig&quot;,&quot;PortableExport&quot;,
+        &quot;StopOnImportError&quot;,&quot;NamedDpid&quot;,&quot;LoadDataToParaBtn&quot;,&quot;AllPartsBtn&quot;,&quot;UploadDataFromParaBtn&quot;,&quot;SaveDataToFileBtn&quot;,
+        &quot;CompareMask&quot;,&quot;CompareConfig&quot;,&quot;CompareOptions&quot;,&quot;CompareBtn&quot;,TAB_FILE);
+    transferControls.clear();
+    for (int i = 1; i &lt;= dynlen(controls); i++) {
+        bool enabled;
+        getValue(controls[i],&quot;enabled&quot;,enabled);
+        if (!enabled) continue;
+        transferControls.append(controls[i]);
+        setValue(controls[i],&quot;enabled&quot;,false);
+    }
+    genJobBegin();
+    genJobPhase(phase);
+}
+
+void endTransfer() {
+    string stopped = genJobEnd();
+    for (int i = 1; i &lt;= dynlen(transferControls); i++) setValue(transferControls[i],&quot;enabled&quot;,true);
+    transferControls.clear();
+    reviewOpen = false;
+    transferBusy = false;
+    isalldata = false;
+    updateSystemButton();
+    updateMainSummary();
+    if (stopped != &quot;&quot;) {
+        if (mainPage == MODE_EXPORT) stopped += genText(&quot; · File unchanged&quot;,&quot; · Файл не изменён&quot;);
+        MainScope.text(stopped);
+        addLogEntry(stopped);
     }
 }
 
@@ -807,8 +844,15 @@ void runBatchImport() {
     int total = dynlen(sourcePages);
     bool confirmed = false;
     string message;
-    setBatchBusy(true);
+    batchRunning = true;
+    batchStop = false;
+    beginTransfer(genText(&quot;Checking parts&quot;,&quot;Проверка частей&quot;));
     try {
+        resetProgressBars(pLoadBars,pLoadBarMain,loadBox);
+        ProgressBarLoad.minimum = 0;
+        ProgressBarLoad.maximum = total;
+        ProgressBarLoad.progress = 0;
+        ProgressBarLoad.visible(true);
         // До единственного подтверждения ничего не записываем, включая DPT.
         for (int pass = 1; pass &lt;= 2; pass++) {
             bool write = pass == 2;
@@ -820,8 +864,8 @@ void runBatchImport() {
                     message = pageLabel(i) + &quot; · &quot; + genOffline(prefix);
                     break;
                 }
-                MainScope.text((write ? genText(&quot;Importing&quot;, &quot;Загрузка&quot;) : genText(&quot;Checking&quot;, &quot;Проверка&quot;)) +
-                               &quot; · &quot; + pageLabel(i) + &quot; · &quot; + systemLabel(prefix) + &quot; · &quot; + sourceName);
+                genJobPhase(write ? genText(&quot;Rechecking&quot;, &quot;Повторная проверка&quot;) : genText(&quot;Preview&quot;, &quot;Предпросмотр&quot;),
+                            true,pageLabel(i));
                 mapping info;
                 dyn_string issues;
                 string expected = write ? (string)plan[key][&quot;signature&quot;] : &quot;&quot;;
@@ -836,6 +880,10 @@ void runBatchImport() {
                     addLogEntry(pageLabel(i) + genText(&quot; · Written &quot;, &quot; · Записано &quot;) + (string)info[&quot;writes&quot;] +
                                 genText(&quot; · Errors &quot;, &quot; · Ошибок &quot;) + (string)info[&quot;errors&quot;]);
                     for (int j = 1; j &lt;= dynlen(issues); j++) addLogEntry(pageLabel(i) + &quot; · &quot; + issues[j]);
+                    if (batchStop) {
+                        message = pageLabel(i) + genText(&quot; · Stopped by user&quot;, &quot; · Остановлено пользователем&quot;);
+                        break;
+                    }
                     if (strict &amp;&amp; (dynlen(issues) || (int)info[&quot;errors&quot;] &gt; 0)) {
                         message = pageLabel(i) + genText(&quot; · Stopped on error&quot;, &quot; · Прервано при ошибке&quot;);
                         break;
@@ -844,11 +892,13 @@ void runBatchImport() {
                     plan[key] = info;
                     batchAdd(counts,info);
                 }
+                genJobPhase(genText(&quot;Part complete&quot;,&quot;Часть обработана&quot;));
                 ProgressBarLoad.progress = i;
                 delay(0,1);
             }
             if (message != &quot;&quot; || write) break;
             if (batchStop) { message = genText(&quot;Stopped before writing&quot;, &quot;Остановлено до записи&quot;); break; }
+            genJobPhase(genText(&quot;Review parts&quot;,&quot;Подтверждение загрузки&quot;),false);
             if (!showBatchReport(plan,counts,options,false,&quot;&quot;) || (int)counts[&quot;writes&quot;] &lt; 1 ||
                 (strict &amp;&amp; (int)counts[&quot;errors&quot;] &gt; 0)) break;
             confirmed = true;
@@ -859,10 +909,11 @@ void runBatchImport() {
         message = genText(&quot;Import interrupted. Check the current part in Para.&quot;,
                           &quot;Загрузка прервана. Проверьте текущую часть в Para.&quot;);
     } finally {
-        setBatchBusy(false);
+        batchRunning = false;
+        endTransfer();
     }
     // Не выходим из try через return. В CTRL 3.18 это оставляло кнопки выключенными.
-    if (!confirmed &amp;&amp; message == &quot;&quot;) return;
+    if (!confirmed &amp;&amp; (message == &quot;&quot; || batchStop)) return;
     if (confirmed &amp;&amp; (options[&quot;types&quot;] || options[&quot;points&quot;]) &amp;&amp; prefix == readSystem) refreshParaLists();
     if (message == &quot;&quot;) message = (int)actual[&quot;errors&quot;] ? genText(&quot;Completed with errors&quot;,&quot;Завершено с ошибками&quot;) :
                                                         genText(&quot;Import complete&quot;,&quot;Загрузка завершена&quot;);
@@ -870,11 +921,82 @@ void runBatchImport() {
     showBatchReport(results,actual,options,true,message);
 }
 
+// Здесь нет перехода к импорту, в том числе после ответа дочерней панели.
+void compareSelectedJson() {
+    string prefix = compareSystem;
+    int sysId = compareSystemId;
+    if (!requireSystem(prefix,sysId)) return;
+    // Событие Changed может прийти позже клика. Не расширяем устаревший
+    // выбор одной DP до всех экземпляров типа.
+    dyn_string picked = DpFileSelList.selectedItems();
+    if (DptFileSelList.selectedItems() != dfile.dsseldpt || (!dynlen(picked) &amp;&amp; dynlen(dfile.dsseldp))) {
+        MainScope.text(genText(&quot;The selection changed. Check the DPTs and DPs and compare again.&quot;,
+                               &quot;Выбор изменился. Проверьте DPT и DP и повторите сравнение.&quot;));
+        return;
+    }
+    dfile.dsseldp = picked;
+    if (MaskTextField.text() != appliedMask || (appliedMask != &quot;&quot; &amp;&amp; !dynlen(picked))) {
+        MainScope.text(genText(&quot;Press Enter in the DP filter and select the points to compare.&quot;,
+                               &quot;Нажмите Enter в маске DP и отметьте точки для сравнения.&quot;));
+        return;
+    }
+    bool types = CompareConfig.state(0), points = CompareConfig.state(1);
+    bit32 mask;
+    for (int i = 0; i &lt; 5; i++) setBit(mask,i,CompareConfig.state(i+2));
+    if (!types &amp;&amp; !points &amp;&amp; mask == 0) {
+        MainScope.text(genText(&quot;Select what to compare.&quot;, &quot;Отметьте, что сравнить.&quot;));
+        return;
+    }
+    string pattern = strrtrim(strltrim(CompareMask.text()));
+    bool onlyDiff = CompareOptions.state(0);
+    mapping selected;
+    if (types) selected = createMappingOfSelectedDataPointTypesFromFileList();
+    dyn_string names = selectedPoints(true);
+    string scope = (dynlen(sourcePages) &gt; 1 ? pageLabel(sourcePart) + &quot; · &quot; : &quot;&quot;) + sourceName;
+    if (pattern != &quot;&quot; &amp;&amp; pattern != &quot;*&quot;) scope += &quot; · DPE &quot; + pattern;
+    beginTransfer(genText(&quot;Compare&quot;,&quot;Сравнение&quot;));
+    MainScope.text(genText(&quot;Comparing with &quot;, &quot;Сравнение с &quot;) + systemLabel(prefix) + &quot;…&quot;);
+    dyn_dyn_string allRows = buildJsonComparison(prefix,sysId,selected,dfile.mdp,names,types,points,mask,pattern,CompareOptions.state(1));
+    if (genJobCancelled()) return;
+    dyn_dyn_string rows;
+    int same = 0, skipped = 0;
+    for (int i = 1; i &lt;= dynlen(allRows); i++) {
+        if (i % 128 == 1 &amp;&amp; !genJobStep(genText(&quot;Fields&quot;,&quot;Поля&quot;),i-1,dynlen(allRows))) return;
+        string status = allRows[i][1];
+        if (status == &quot;Совпадает&quot;) same++;
+        else if (status == &quot;Пропустить&quot;) skipped++;
+        if (!onlyDiff || (status != &quot;Совпадает&quot; &amp;&amp; status != &quot;Пропустить&quot;)) rows.append(allRows[i]);
+    }
+    // Даже при пустом дереве различаем отсутствие полей, пропуски и полное совпадение.
+    if (genJobCancelled()) return;
+    genJobPhase(genText(&quot;Comparison complete&quot;,&quot;Сравнение завершено&quot;),false);
+    showParaImportReview(rows,dfile.mdp,false,scope,prefix,&quot;&quot;,false,true,same,skipped);
+    updateMainSummary();
+}
+
+void runJsonComparison() {
+    if (mainPage != MODE_COMPARE || !mainReady || reviewOpen || pageReading || updatingLists || sourceName == &quot;&quot;) return;
+    try { compareSelectedJson(); }
+    finally { if (transferBusy) endTransfer(); }
+}
+
 void showMainPage(int page) {
+    if (reviewOpen || batchRunning) return;
     mainPage = page;
-    bool fromFile = page == MODE_IMPORT, exporting = page == MODE_EXPORT, service = page == MODE_SERVICE;
+    bool comparing = page == MODE_COMPARE, importing = page == MODE_IMPORT;
+    if (comparing &amp;&amp; compareSystem == &quot;&quot;) {
+        compareSystem = writeSystem;
+        compareSystemId = writeSystemId;
+        bool picked = false;
+        for (int i = 0; i &lt; 7; i++) if (CheckBoxLoadConfig.state(i)) picked = true;
+        if (picked) for (int i = 0; i &lt; 7; i++) CompareConfig.state(i,CheckBoxLoadConfig.state(i));
+        CompareOptions.state(1,NamedDpid.state(0));
+    }
+    bool fromFile = filePage(), exporting = page == MODE_EXPORT, service = page == MODE_SERVICE;
     updateSystemButton();
-    markSection(&quot;ImportPageBtn&quot;,fromFile);
+    markSection(&quot;ImportPageBtn&quot;,importing);
+    markSection(&quot;ComparePageBtn&quot;,comparing);
+    OpenConfigEditorBtn.visible(!comparing);
     markSection(&quot;ExportPageBtn&quot;,exporting);
     markSection(&quot;ServicePageBtn&quot;,service);
     // Переключение не перечитывает файл и не сбрасывает выделение в скрытых списках.
@@ -891,20 +1013,25 @@ void showMainPage(int page) {
     DpParaText.visible(!fromFile);
     DptParaSelList.visible(!fromFile);
     DpParaSelList.visible(!fromFile);
-    CheckBoxLoadConfig.visible(fromFile);
+    CompareConfig.visible(comparing);
+    CompareMaskLabel.visible(comparing);
+    CompareMask.visible(comparing);
+    CompareOptions.visible(comparing);
+    CompareBtn.visible(comparing);
+    CheckBoxLoadConfig.visible(importing);
     CheckBoxUploadConfig.visible(exporting);
-    StopOnImportError.visible(fromFile);
-    NamedDpid.visible(!service);
+    StopOnImportError.visible(importing);
+    NamedDpid.visible(importing || exporting);
     PortableExport.visible(exporting);
-    LoadDataToParaBtn.visible(fromFile);
+    LoadDataToParaBtn.visible(importing);
     UploadDataFromParaBtn.visible(exporting);
     SaveDataToFileBtn.visible(exporting);
-    IndicatorLoad.visible(fromFile);
+    IndicatorLoad.visible(importing);
     IndicatorUpload.visible(exporting);
-    ProgressBarLoad.visible(fromFile);
+    ProgressBarLoad.visible(importing);
     ProgressBarUpload.visible(exporting);
     for (int i = 0; i &lt; 7; i++) {
-        setValue(PROGRESS_BAR_LOAD + &quot;_&quot; + (string)i,&quot;visible&quot;,fromFile);
+        setValue(PROGRESS_BAR_LOAD + &quot;_&quot; + (string)i,&quot;visible&quot;,importing);
         setValue(PROGRESS_BAR_UPLOAD + &quot;_&quot; + (string)i,&quot;visible&quot;,exporting);
     }
     // После выхода из обслуживания удаление снова заблокировано.
@@ -922,7 +1049,12 @@ void showMainPage(int page) {
         genText(&quot;With no selection, all types and points are included. Full export ignores the selection and category filters.&quot;, &quot;Без выделения берутся все DPT и DP. Полная выгрузка игнорирует выбор и состав конфигов.&quot;)));
     if (service &amp;&amp; readSystem != getSystemName())
         MainHint.text(genText(&quot;Select DPs to delete. Empty DPTs are removed by request.&quot;, &quot;Удаляются только отмеченные DP. Для пустых DPT отправляется запрос на удаление.&quot;));
-    if (fromFile &amp;&amp; writeSystem != getSystemName())
+    if (comparing) {
+        OptionsTitle.text(genText(&quot;Compare · read only&quot;, &quot;Что сравнить · только чтение&quot;));
+        MainHint.text(genText(&quot;Select DPTs and DPs from JSON. Without a selection, the current file or part is compared. No data is written.&quot;,
+                              &quot;Выберите DPT и DP из JSON. Без выделения сравнивается весь файл или открытая часть. Запись отключена.&quot;));
+    }
+    if (importing &amp;&amp; writeSystem != getSystemName())
         MainHint.text(genText(&quot;To create or extend types, select DPTs and use Write to → Send selected DPTs.&quot;, &quot;Для создания или расширения типов отметьте DPT и откройте «Запись в» → «Передать выбранные DPT».&quot;));
     showMainDetail(false);
 }
@@ -984,6 +1116,38 @@ void showMainPage(int page) {
 ]]></script>
    </events>
   </shape>
+  <shape Name="ComparePageBtn" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">332</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">614 12</prop>
+    <prop name="Location">614 12</prop>
+    <prop name="Size">199 36</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">True</prop>
+    <prop name="TabOrder">2</prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Font">
+     <prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+    </prop>
+    <prop name="BorderStyle">Styled</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Сравнение</prop><prop name="en_US.utf8">Compare</prop><prop name="de_AT.utf8">Compare</prop></prop>
+    <prop name="minimumSize">115 35</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">160 35</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked"><![CDATA[main(mapping event)
+{
+    showMainPage(MODE_COMPARE);
+}
+]]></script>
+   </events>
+  </shape>
   <shape Name="ExportPageBtn" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">311</prop>
@@ -993,7 +1157,7 @@ void showMainPage(int page) {
     <prop name="Size">199 36</prop>
     <prop name="Enable">True</prop>
     <prop name="Visible">True</prop>
-    <prop name="TabOrder">2</prop>
+    <prop name="TabOrder">3</prop>
     <prop name="ForeColor">_ButtonText</prop>
     <prop name="BackColor">_Button</prop>
     <prop name="Font">
@@ -1025,7 +1189,7 @@ void showMainPage(int page) {
     <prop name="Size">186 36</prop>
     <prop name="Enable">True</prop>
     <prop name="Visible">True</prop>
-    <prop name="TabOrder">3</prop>
+    <prop name="TabOrder">4</prop>
     <prop name="ForeColor">_ButtonText</prop>
     <prop name="BackColor">_Button</prop>
     <prop name="Font">
@@ -1057,7 +1221,7 @@ void showMainPage(int page) {
     <prop name="Size">248 36</prop>
     <prop name="Enable">True</prop>
     <prop name="Visible">True</prop>
-    <prop name="TabOrder">45</prop>
+    <prop name="TabOrder">5</prop>
     <prop name="ForeColor">_ButtonText</prop>
     <prop name="BackColor">_Button</prop>
     <prop name="Font">
@@ -1092,7 +1256,7 @@ void showMainPage(int page) {
     <prop name="Size">226 36</prop>
     <prop name="Enable">True</prop>
     <prop name="Visible">True</prop>
-    <prop name="TabOrder">4</prop>
+    <prop name="TabOrder">6</prop>
     <prop name="ForeColor">_ButtonText</prop>
     <prop name="BackColor">_Button</prop>
     <prop name="Font">
@@ -1114,6 +1278,7 @@ void showMainPage(int page) {
    <events>
     <script name="Clicked"><![CDATA[main(mapping event)
 {
+    if (mainPage == MODE_COMPARE || reviewOpen) return;
     string prefix = currentSystemPrefix();
     int sysId = mainPage == MODE_IMPORT ? writeSystemId : readSystemId;
     if (!requireSystem(prefix,sysId)) return;
@@ -1269,12 +1434,7 @@ void showMainPage(int page) {
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event)
 {
-    if (batchRunning) {
-        batchStop = true;
-        this.enabled(false);
-        MainScope.text(genText(&quot;Stopping after this part…&quot;,&quot;Остановка после текущей части…&quot;));
-        return;
-    }
+    if (batchRunning) return;
     if (pageReading) { cancelPageRead = true; return; }
     if (reviewOpen) return;
     shape jsonFilesList, tree;
@@ -1378,7 +1538,6 @@ void showMainPage(int page) {
     dyn_string parts = strsplit(path,&quot;/&quot;);
     sourceName = parts[dynlen(parts)];
     updatingLists = false;
-    LoadDataToParaBtn.enabled(true);
     showMainDetail(false);
 }
 ]]></script>
@@ -1623,7 +1782,7 @@ void showMainPage(int page) {
     <prop name="ForeColor">_WindowText</prop>
     <prop name="BackColor">_Window</prop>
     <prop name="TabOrder">17</prop>
-    <prop name="ToolTipText"><prop name="ru_RU.utf8">Например, NPS1_*. Нажмите Enter, затем отметьте нужные DP. Маска меняет только список.</prop><prop name="en_US.utf8">Enter a pattern such as NPS1_* and press Enter. Select the points to import from the filtered list.</prop><prop name="de_AT.utf8">Enter a pattern such as NPS1_* and press Enter. Select the points to import from the filtered list.</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Например, NPS1_*. Нажмите Enter, затем отметьте нужные DP. Маска меняет только список.</prop><prop name="en_US.utf8">Enter a pattern such as NPS1_* and press Enter. Select the required points from the filtered list.</prop><prop name="de_AT.utf8">Enter a pattern such as NPS1_* and press Enter. Select the required points from the filtered list.</prop></prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
      <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop>
@@ -1646,6 +1805,179 @@ void showMainPage(int page) {
     <script name="Command" isEscaped="1"><![CDATA[main()
 {
     rebuildPointList(true);
+}
+]]></script>
+   </events>
+  </shape>
+  <shape Name="CompareConfig" shapeType="CHECK_BOX" layerId="0">
+   <properties>
+    <prop name="serialId">333</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">917 88</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_Transparent</prop>
+    <prop name="TabOrder">44</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+    </prop>
+    <prop name="Location">917 88</prop>
+    <prop name="Size">232 161</prop>
+    <prop name="Listitems">
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Типы точек · DPT</prop><prop name="en_US.utf8">Data point types · DPT</prop><prop name="de_AT.utf8">Data point types · DPT</prop></prop>
+      <prop name="Select">True</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Тип точки · DP</prop><prop name="en_US.utf8">Point type · DP</prop><prop name="de_AT.utf8">Point type · DP</prop></prop>
+      <prop name="Select">True</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Значения · _original</prop><prop name="en_US.utf8">Values · _original</prop><prop name="de_AT.utf8">Values · _original</prop></prop>
+      <prop name="Select">True</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Общие · _common</prop><prop name="en_US.utf8">General · _common</prop><prop name="de_AT.utf8">General · _common</prop></prop>
+      <prop name="Select">True</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Адрес и драйвер</prop><prop name="en_US.utf8">Address and driver</prop><prop name="de_AT.utf8">Address and driver</prop></prop>
+      <prop name="Select">True</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Алармы · _alert_hdl</prop><prop name="en_US.utf8">Alarms · _alert_hdl</prop><prop name="de_AT.utf8">Alarms · _alert_hdl</prop></prop>
+      <prop name="Select">True</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Архивы · _archive</prop><prop name="en_US.utf8">Archives · _archive</prop><prop name="de_AT.utf8">Archives · _archive</prop></prop>
+      <prop name="Select">True</prop>
+     </prop>
+    </prop>
+    <prop name="minimumSize">268 154</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">336 154</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CompareMaskLabel" shapeType="PRIMITIVE_TEXT" layerId="0">
+   <properties>
+    <prop name="serialId">335</prop>
+    <prop name="Visible">False</prop>
+    <prop name="Location">648 357</prop>
+    <prop name="Size">265 21</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="Fit">False</prop>
+    <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Маска DPE · например Speed</prop><prop name="en_US.utf8">DPE pattern · e.g. Speed</prop><prop name="de_AT.utf8">DPE pattern · e.g. Speed</prop></prop>
+    <prop name="minimumSize">265 21</prop>
+    <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
+    <prop name="maximumSize">265 21</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CompareMask" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">336</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">748 358</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="TabOrder">46</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Путь внутри DP или полный тег, например NPS1_*.Speed. Пустая маска включает все DPE.</prop><prop name="en_US.utf8">A path within the DP or a full tag such as NPS1_*.Speed. A blank pattern includes all DPEs.</prop><prop name="de_AT.utf8">A path within the DP or a full tag such as NPS1_*.Speed. A blank pattern includes all DPEs.</prop></prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">748 358</prop>
+    <prop name="Size">149 32</prop>
+    <prop name="BorderStyle">Normal</prop>
+    <prop name="Editable">True</prop>
+    <prop name="ClearButtonEnabled">False</prop>
+    <prop name="TextFormat">[0s,,,AlignLeft]</prop>
+    <prop name="ulcClientSideWidget">False</prop>
+    <prop name="minimumSize">268 30</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">336 30</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CompareOptions" shapeType="CHECK_BOX" layerId="0">
+   <properties>
+    <prop name="serialId">334</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">917 275</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_Transparent</prop>
+    <prop name="TabOrder">47</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Снимите первый флажок, чтобы увидеть совпадения и пропуски.</prop><prop name="en_US.utf8">Clear the first option to include matches and skipped fields.</prop><prop name="de_AT.utf8">Clear the first option to include matches and skipped fields.</prop></prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+    </prop>
+    <prop name="Location">917 275</prop>
+    <prop name="Size">317 46</prop>
+    <prop name="Listitems">
+     <prop name="Item"><prop name="Text"><prop name="ru_RU.utf8">Только различия и ошибки</prop><prop name="en_US.utf8">Differences and errors only</prop><prop name="de_AT.utf8">Differences and errors only</prop></prop><prop name="Select">True</prop></prop>
+     <prop name="Item"><prop name="Text"><prop name="ru_RU.utf8">Сравнивать DPID по имени</prop><prop name="en_US.utf8">Compare DPID links by name</prop><prop name="de_AT.utf8">Compare DPID links by name</prop></prop><prop name="Select">False</prop></prop>
+    </prop>
+    <prop name="minimumSize">280 46</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">336 46</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CompareBtn" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">337</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">917 346</prop>
+    <prop name="Enable">False</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="TabOrder">50</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+    </prop>
+    <prop name="Location">917 346</prop>
+    <prop name="Size">317 44</prop>
+    <prop name="BorderStyle">Styled</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Сравнить JSON с Para…</prop><prop name="en_US.utf8">Compare JSON with Para…</prop><prop name="de_AT.utf8">Compare JSON with Para…</prop></prop>
+    <prop name="minimumSize">280 38</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">336 38</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked"><![CDATA[main(mapping event)
+{
+    runJsonComparison();
 }
 ]]></script>
    </events>
@@ -2525,15 +2857,14 @@ void showMainPage(int page) {
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event)
 {
-    if (!this.enabled) return;
-    reviewOpen = true;
-    SystemBtn.enabled(false);
-    this.enabled(false);
+    if (mainPage != MODE_IMPORT || reviewOpen || pageReading || !this.enabled) return;
+    beginTransfer(genText(&quot;Preview&quot;,&quot;Предпросмотр&quot;));
     try { reviewAndLoad(); }
-    finally { reviewOpen = false; this.enabled(true); updateSystemButton(); updateMainSummary(); }
+    finally { endTransfer(); }
 }
 
 void reviewAndLoad() {
+    if (mainPage != MODE_IMPORT) return;
     // Снимок выбора общий для сравнения и записи, даже если файл на диске изменится.
     string prefix = writeSystem;
     int sysId = writeSystemId;
@@ -2552,18 +2883,23 @@ void reviewAndLoad() {
     if (dynlen(sourcePages)&gt;1) policy = pageLabel(sourcePart) + &quot; · &quot; + policy;
     string notice = policy;
     while (true) {
+        if (genJobCancelled()) return;
+        genJobPhase(genText(&quot;Confirm import&quot;,&quot;Подтверждение загрузки&quot;),false);
         if (!showParaImportReview(rows,points,false,notice,prefix,&quot;&quot;,strict)) return;
         // Проверяем и на стороне записи. Ответ дочерней панели не отменяет политику импорта.
         if (strict &amp;&amp; reviewHasErrors(rows)) return;
         if (prefix != writeSystem || sysId != writeSystemId || !requireSystem(prefix,sysId)) return;
         // При изменении значений, типов или конфигов снова показываем актуальные данные.
+        genJobPhase(genText(&quot;Rechecking&quot;,&quot;Повторная проверка&quot;));
         dyn_dyn_string fresh = buildImportReview(definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread,prefix,sysId);
+        if (genJobCancelled()) return;
         if (fresh == rows) break;
         rows = fresh;
         notice = genText(&quot;Data in Para has changed. &quot;, &quot;Данные в Para изменились. &quot;) + policy;
     }
 
     if (!requireSystem(prefix,sysId)) return;
+    genJobPhase(genText(&quot;Preparing&quot;,&quot;Подготовка&quot;));
     addLogEntry(genText(&quot;Import to &quot;, &quot;Загрузка в &quot;) + systemLabel(prefix));
     isalldata = false;
     mapping chosenPoints, elements;
@@ -2572,17 +2908,36 @@ void reviewAndLoad() {
     setMaxValueToProgressBars(pLoadBars, pLoadBarMain, loadBox, false, mappinglen(chosenPoints), mappinglen(elements), mappinglen(selected));
     setMinValueToProgressBars(pLoadBars, pLoadBarMain, loadBox, false);
     initProgressBars(pLoadBars, pLoadBarMain, loadBox, false);
-    startThreadInProgressBars(pLoadBars, pLoadBarMain, loadBox, false, loadCircle);
     mapping changes = changedImportPoints(points,rows);
-    dyn_string issues = importParaSelectionRecorded(definitions,selected,changes,pointsToLoad,loadTypes,loadPoints,
-                                                    configs,strict,namedDpid,handled,unread,true,prefix,sysId);
-    stopThreadInProgressBars(pLoadBars, pLoadBarMain, loadBox, false, loadCircle);
+    if (genJobCancelled()) return;
+    genJobPhase(genText(&quot;Writing&quot;,&quot;Запись&quot;));
+    dyn_string issues;
+    startThreadInProgressBars(pLoadBars, pLoadBarMain, loadBox, false, loadCircle);
+    try {
+        issues = importParaSelectionRecorded(definitions,selected,changes,pointsToLoad,loadTypes,loadPoints,
+                                             configs,strict,namedDpid,handled,unread,true,prefix,sysId);
+    } finally {
+        stopThreadInProgressBars(pLoadBars, pLoadBarMain, loadBox, false, loadCircle);
+    }
+    genJobPhase(genText(&quot;Verifying writes&quot;,&quot;Контроль записи&quot;),false);
     if ((loadTypes || loadPoints) &amp;&amp; prefix == readSystem) refreshParaLists();
     if (!CheckBoxMessage.state(2))
         for (int i = 1; i &lt;= dynlen(issues); i++) addLogEntry(issues[i]);
-    dyn_dyn_string observed = buildImportReviewAfterWrite(rows,definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread,prefix,sysId);
-    dyn_dyn_string result = importReviewResults(rows,handled,issues,observed);
-    showParaImportReview(result,points,true,strict &amp;&amp; dynlen(issues) ? genText(&quot;Import stopped at the first error&quot;, &quot;Загрузка остановлена при первой ошибке&quot;) : &quot;&quot;,prefix);
+    dyn_dyn_string observed;
+    if (genJobCancelled())
+        observed = verifyStoppedImport(rows,handled,definitions,selected,points,loadTypes,loadPoints,configs,namedDpid,unread,prefix,sysId);
+    else
+        observed = buildImportReviewAfterWrite(rows,definitions,selected,points,pointsToLoad,loadTypes,loadPoints,configs,namedDpid,unread,prefix,sysId);
+    dyn_dyn_string result = importReviewResults(rows,handled,issues,observed,genJobCancelled());
+    string outcome;
+    if (genJobCancelled()) {
+        outcome = genText(&quot;Stopped. Earlier writes remain in Para&quot;, &quot;Остановлено. Сделанные записи остаются в Para&quot;);
+        mapping totals = batchDescribe(result,dynlen(pointsToLoad),true);
+        addLogEntry(outcome + genText(&quot; · Written &quot;, &quot; · Записано &quot;) + (string)totals[&quot;writes&quot;] +
+                    genText(&quot; · Skipped &quot;, &quot; · Пропущено &quot;) + (string)totals[&quot;skipped&quot;] +
+                    genText(&quot; · Errors &quot;, &quot; · Ошибок &quot;) + (string)totals[&quot;errors&quot;]);
+    } else if (strict &amp;&amp; dynlen(issues)) outcome = genText(&quot;Import stopped at the first error&quot;, &quot;Загрузка остановлена при первой ошибке&quot;);
+    showParaImportReview(result,points,true,outcome,prefix);
 }
 
 ]]></script>
@@ -2618,7 +2973,7 @@ void reviewAndLoad() {
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event)
 {
     /**/
-    if (updatingLists || !requireSystem(readSystem,readSystemId)) return;
+    if (reviewOpen || pageReading || updatingLists || !requireSystem(readSystem,readSystemId)) return;
     if (dynlen(dpara.dsdpt) == 0) {
 
         messagelist.addMessage(Message((string)getCurrentTime() + &quot;|&quot; + &quot;Clicked&quot; + &quot;|&quot; + &quot;UploadDataFromParaBtn&quot; + &quot;|&quot; + genText(&quot;No data point types found in Para&quot;, &quot;Нет ни одного DpType в Para&quot;), MessageType::error));
@@ -2633,8 +2988,13 @@ void reviewAndLoad() {
     for (int i = 0; i &lt; 5; i++)
         setBit(configs, i, CheckBoxUploadConfig.state(i + 2));
 
-    writeSelectedParaJson(dpts, dps, CheckBoxUploadConfig.state(0), CheckBoxUploadConfig.state(1), configs,
-                          PortableExport.state(0), NamedDpid.state(0) &amp;&amp; getBit(configs, 0),readSystem,readSystemId);
+    beginTransfer(genText(&quot;Export&quot;,&quot;Выгрузка&quot;));
+    try {
+        writeSelectedParaJson(dpts, dps, CheckBoxUploadConfig.state(0), CheckBoxUploadConfig.state(1), configs,
+                              PortableExport.state(0), NamedDpid.state(0) &amp;&amp; getBit(configs, 0),readSystem,readSystemId);
+    } finally {
+        endTransfer();
+    }
 }
 
 void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, bool includePoints, bit32 configs,
@@ -2659,6 +3019,7 @@ void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, b
     }
 
     dpara.mdpe  = createMappingOfDataPointElementsFromSelectedDataPointsFromParaList(dps,prefix);
+    if (genJobCancelled()) return;
 
     resetProgressBars(pUploadBars, pUploadBarMain, uploadBox);
     setMaxValueToProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, dynlen(dps), mappinglen(dpara.mdpe), dynlen(dpts));
@@ -2666,9 +3027,13 @@ void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, b
     initProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata);
     startThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
 
-    dpara.mdata = buildParaExport(dpts, dps, dpara.mdpe, includeTypes, includePoints, configs, portable, namedDpid,prefix);
+    try {
+        dpara.mdata = buildParaExport(dpts, dps, dpara.mdpe, includeTypes, includePoints, configs, portable, namedDpid,prefix);
+    } finally {
+        stopThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
+    }
+    if (genJobCancelled()) return;
     if (includePoints) filename += &quot;_dp_common&quot;;
-    stopThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
 
     /*Добавить расчет размера файла который получится при заливке в него всех полученных данных*/
     /*checkDataSize();*/
@@ -2684,6 +3049,8 @@ void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, b
     filepath += filename + fileformat;
 
     if (!requireSystem(prefix,sysId) || !mappinglen(dpara.mdata)) return;
+    if (genJobCancelled()) return;
+    genJobPhase(genText(&quot;Saving JSON&quot;,&quot;Сохранение JSON&quot;),false);
     datatojson.setFilePath(filepath);
 
     datatojson.setData(dpara.mdata);
@@ -2724,8 +3091,13 @@ void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, b
    <events>
     <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event)
 {
-    if (updatingLists || !requireSystem(readSystem,readSystemId)) return;
-    writeFullParaJson(dpara.dsdpt, dpara.dsdp, PortableExport.state(0), NamedDpid.state(0),readSystem,readSystemId);
+    if (reviewOpen || pageReading || updatingLists || !requireSystem(readSystem,readSystemId)) return;
+    beginTransfer(genText(&quot;Export&quot;,&quot;Выгрузка&quot;));
+    try {
+        writeFullParaJson(dpara.dsdpt, dpara.dsdp, PortableExport.state(0), NamedDpid.state(0),readSystem,readSystemId);
+    } finally {
+        endTransfer();
+    }
 }
 
 void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool namedDpid, string prefix, int sysId) synchronized (paraExportLock)
@@ -2755,6 +3127,7 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     if (fileformat == FILE_FORMAT_JSON) {
 
       dpara.mdpe  = createMappingOfDataPointElementsFromSelectedDataPointsFromParaList(dps,prefix);
+      if (genJobCancelled()) return;
 
       resetProgressBars(pUploadBars, pUploadBarMain, uploadBox);
       setMaxValueToProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, dynlen(dps), mappinglen(dpara.mdpe), dynlen(dpts));
@@ -2762,13 +3135,19 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
       initProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata);
       startThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
 
-      dpara.mdata = buildParaExport(dpts, dps, dpara.mdpe, true, true, (bit32)31, portable, namedDpid,prefix);
-      stopThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
+      try {
+          dpara.mdata = buildParaExport(dpts, dps, dpara.mdpe, true, true, (bit32)31, portable, namedDpid,prefix);
+      } finally {
+          stopThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
+      }
+      if (genJobCancelled()) return;
 
       /*Добавить расчет размера файла который получится при заливке в него всех полученных данных*/
       /*checkDataSize();*/
 
       if (!requireSystem(prefix,sysId) || !mappinglen(dpara.mdata)) return;
+      if (genJobCancelled()) return;
+      genJobPhase(genText(&quot;Saving JSON&quot;,&quot;Сохранение JSON&quot;),false);
       datatojson.setFilePath(filepath);
 
       datatojson.setData(dpara.mdata);
@@ -2999,6 +3378,40 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
   </shape>
+  <shape Name="StopWorkBtn" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">338</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1092 429</prop>
+    <prop name="Enable">False</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="TabOrder">52</prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+    </prop>
+    <prop name="Location">1092 429</prop>
+    <prop name="Size">142 30</prop>
+    <prop name="BorderStyle">Styled</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Остановить</prop><prop name="en_US.utf8">Stop</prop><prop name="de_AT.utf8">Stop</prop></prop>
+    <prop name="minimumSize">140 30</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">172 30</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) {
+    if (!this.enabled || !transferBusy) return;
+    genJobRequestStop();
+    if (batchRunning &amp;&amp; genJobCancelled()) batchStop = true;
+}
+]]></script>
+   </events>
+  </shape>
   <shape Name="MainScope" shapeType="PRIMITIVE_TEXT" layerId="0">
    <properties>
     <prop name="serialId">321</prop>
@@ -3009,10 +3422,10 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop name="Fit">False</prop>
     <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
     <prop name="Text"><prop name="ru_RU.utf8"></prop><prop name="en_US.utf8"></prop><prop name="de_AT.utf8"></prop></prop>
-    <prop name="minimumSize">835 23</prop>
-    <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
-    <prop name="maximumSize">835 23</prop>
-    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+    <prop name="minimumSize">520 23</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 23</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
    </properties>
   </shape>
   <shape Name="LogTitle" shapeType="PRIMITIVE_TEXT" layerId="0">
@@ -3217,6 +3630,14 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
   </shape>
  </shapes>
  <groups>
+  <layout parentSerial="0" Name="Operation" serial="16">
+   <properties>
+    <prop idx="0" name="shapeSerial">321</prop>
+    <prop idx="1" name="shapeSerial">338</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
   <layout parentSerial="14" Name="Messages" serial="15">
    <properties>
     <prop idx="0" name="shapeSerial">324</prop>
@@ -3245,8 +3666,9 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
   <layout parentSerial="8" Name="Transfer" serial="12">
    <properties>
     <prop idx="0" name="shapeSerial">230</prop>
-    <prop idx="1" name="shapeSerial">274</prop>
-    <prop idx="2" name="shapeSerial">95</prop>
+    <prop idx="1" name="shapeSerial">337</prop>
+    <prop idx="2" name="shapeSerial">274</prop>
+    <prop idx="3" name="shapeSerial">95</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>
@@ -3284,8 +3706,9 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
   <layout parentSerial="8" Name="ConfigSelection" serial="9">
    <properties>
     <prop idx="0" name="shapeSerial">228</prop>
-    <prop idx="1" name="shapeSerial">273</prop>
-    <prop idx="2" name="groupSerial">10</prop>
+    <prop idx="1" name="shapeSerial">333</prop>
+    <prop idx="2" name="shapeSerial">273</prop>
+    <prop idx="3" name="groupSerial">10</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>
@@ -3294,17 +3717,20 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
    <properties>
     <prop idx="0" name="shapeSerial">313</prop>
     <prop idx="1" name="groupSerial">9</prop>
-    <prop idx="2" name="shapeSerial">240</prop>
-    <prop idx="3" name="shapeSerial">284</prop>
-    <prop idx="4" name="shapeSerial">301</prop>
-    <prop idx="5" name="groupSerial">11</prop>
-    <prop idx="6" name="groupSerial">12</prop>
-    <prop idx="7" name="groupSerial">13</prop>
-    <prop idx="8" name="shapeSerial">316</prop>
-    <prop idx="9" name="shapeSerial">317</prop>
-    <prop idx="10" name="shapeSerial">173</prop>
-    <prop idx="11" name="shapeSerial">174</prop>
-    <prop idx="12" name="shapeSerial">329</prop>
+    <prop idx="2" name="shapeSerial">335</prop>
+    <prop idx="3" name="shapeSerial">336</prop>
+    <prop idx="4" name="shapeSerial">334</prop>
+    <prop idx="5" name="shapeSerial">240</prop>
+    <prop idx="6" name="shapeSerial">284</prop>
+    <prop idx="7" name="shapeSerial">301</prop>
+    <prop idx="8" name="groupSerial">11</prop>
+    <prop idx="9" name="groupSerial">12</prop>
+    <prop idx="10" name="groupSerial">13</prop>
+    <prop idx="11" name="shapeSerial">316</prop>
+    <prop idx="12" name="shapeSerial">317</prop>
+    <prop idx="13" name="shapeSerial">173</prop>
+    <prop idx="14" name="shapeSerial">174</prop>
+    <prop idx="15" name="shapeSerial">329</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">VBox</prop>
    </properties>
@@ -3368,11 +3794,12 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
   <layout parentSerial="0" Name="Navigation" serial="1">
    <properties>
     <prop idx="0" name="shapeSerial">310</prop>
-    <prop idx="1" name="shapeSerial">311</prop>
-    <prop idx="2" name="shapeSerial">312</prop>
-    <prop idx="3" name="shapeSerial">327</prop>
-    <prop idx="4" name="shapeSerial">330</prop>
-    <prop idx="5" name="shapeSerial">302</prop>
+    <prop idx="1" name="shapeSerial">332</prop>
+    <prop idx="2" name="shapeSerial">311</prop>
+    <prop idx="3" name="shapeSerial">312</prop>
+    <prop idx="4" name="shapeSerial">327</prop>
+    <prop idx="5" name="shapeSerial">330</prop>
+    <prop idx="6" name="shapeSerial">302</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>
@@ -3382,7 +3809,7 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop idx="0" name="groupSerial">1</prop>
     <prop idx="1" name="groupSerial">2</prop>
     <prop idx="2" name="shapeSerial">318</prop>
-    <prop idx="3" name="shapeSerial">321</prop>
+    <prop idx="3" name="groupSerial">16</prop>
     <prop idx="4" name="groupSerial">14</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">VBox</prop>

@@ -76,7 +76,8 @@ int readParaBlock(file inputFile, int wanted, string &chunk) {
     return bytes;
 }
 
-string scanParaPages(file inputFile, dyn_string &pages, dyn_int &sizes, mapping &types, string &warning, bool &cancel, shape progress) {
+string scanParaPages(file inputFile, dyn_string &pages, dyn_int &sizes, mapping &types, string &warning, bool &cancel, shape progress, int total = 0) {
+    int readBytes = 0;
     string rest;
     mapping seen, header;
     int partCount;
@@ -98,6 +99,12 @@ string scanParaPages(file inputFile, dyn_string &pages, dyn_int &sizes, mapping 
             if (!bytes) break;
             chunks.append(chunk);
             length += bytes;
+            readBytes += bytes;
+            if (total > 0) progress.text(genText("Reading JSON · ","Чтение JSON · ") +
+                (string)((readBytes-1) / PARA_READ_BLOCK_BYTES + 1) + "/" +
+                (string)((total-1) / PARA_READ_BLOCK_BYTES + 1) + genText(" MiB"," МиБ"));
+            delay(0,1);
+            if (cancel) return genText("Reading cancelled","Чтение отменено");
         }
         string text = strjoin(chunks,"");
         chunks.clear();
@@ -135,7 +142,7 @@ string readParaPages(string path, dyn_string &pages, dyn_int &sizes, mapping &ty
     if (!inputFile) return genText("Cannot open file", "Не удалось открыть файл");
     string reason;
     try {
-        reason = scanParaPages(inputFile,pages,sizes,types,warning,cancel,progress);
+        reason = scanParaPages(inputFile,pages,sizes,types,warning,cancel,progress,getFileSize(path));
     } finally {
         fclose(inputFile);
     }

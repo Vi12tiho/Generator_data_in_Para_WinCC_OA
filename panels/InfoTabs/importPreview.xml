@@ -15,7 +15,8 @@ mapping nodes, parents, branches, details, actions, totals, elementTypes;
 dyn_string topLevels, errorsInTree, writtenInTree;
 int resultIndex;
 string systemNode;
-bool showingResult;
+bool showingResult, comparing;
+dyn_string differences;
 const dyn_string statusOrder = makeDynString(&quot;+&quot;,&quot;~&quot;,&quot;-&quot;,&quot;!&quot;,&quot;skip&quot;,&quot;=&quot;);
 
 string statusMark(string status) {
@@ -77,7 +78,7 @@ string rowNode(dyn_string row,mapping &amp;types,mapping &amp;meta,int index) {
     int dot = strpos(tag,&quot;.&quot;);
     string dp = dot &lt; 0 ? tag : substr(tag,0,dot);
     if (!mappingHasKey(types,dp)) {
-        string messages = treeNode(systemNode,&quot;messages&quot;,&quot;&quot;,genText(&quot;Import messages&quot;, &quot;Сообщения загрузки&quot;),&quot;config&quot;);
+        string messages = treeNode(systemNode,&quot;messages&quot;,&quot;&quot;,comparing ? genText(&quot;Comparison messages&quot;,&quot;Сообщения сравнения&quot;) : genText(&quot;Import messages&quot;, &quot;Сообщения загрузки&quot;),&quot;config&quot;);
         return treeNode(messages,&quot;message&quot;,(string)index,tag,&quot;configattr&quot;);
     }
     string dpt = types[dp];
@@ -99,6 +100,8 @@ string rowNode(dyn_string row,mapping &amp;types,mapping &amp;meta,int index) {
 
 // Коды действий остаются общими для всех языков. Переводим только то, что видит оператор.
 string rowStatus(string action, string planned) {
+    if (action == &quot;Только JSON&quot;) return &quot;+&quot;;
+    if (action == &quot;Только Para&quot;) return &quot;-&quot;;
     if (action == &quot;Ошибка&quot;) return &quot;!&quot;;
     if (action == &quot;Совпадает&quot; || (action == &quot;Пропущено&quot; &amp;&amp; planned == &quot;Совпадает&quot;)) return &quot;=&quot;;
     if (action == &quot;Пропустить&quot; || action == &quot;Пропущено&quot;) return &quot;skip&quot;;
@@ -109,6 +112,13 @@ string rowStatus(string action, string planned) {
 
 string statusLabel(string status, string planned) {
     string mark = statusMark(status) + &quot; &quot;;
+    if (comparing) {
+        if (status == &quot;+&quot;) return mark + genText(&quot;JSON only&quot;, &quot;Только JSON&quot;);
+        if (status == &quot;-&quot;) return mark + genText(&quot;Para only&quot;, &quot;Только Para&quot;);
+        if (status == &quot;~&quot;) return mark + genText(&quot;Different&quot;, &quot;Различие&quot;);
+        if (status == &quot;skip&quot;) return mark + genText(&quot;Skipped&quot;, &quot;Пропуск&quot;);
+        if (status == &quot;=&quot;) return mark + genText(&quot;Match&quot;, &quot;Совпадает&quot;);
+    }
     if (status == &quot;=&quot;) return mark + genText(&quot;Unchanged&quot;, &quot;Без изменений&quot;);
     if (status == &quot;+&quot;) return mark + (showingResult ? genText(&quot;Added&quot;, &quot;Добавлено&quot;) : genText(&quot;Add&quot;, &quot;Добавить&quot;));
     if (status == &quot;-&quot;) return mark + (showingResult ? genText(&quot;Removed&quot;, &quot;Удалено&quot;) : genText(&quot;Remove&quot;, &quot;Удалить&quot;));
@@ -163,11 +173,13 @@ void addReviewItem(dyn_string row,mapping &amp;types,int index) {
     if (showingResult &amp;&amp; status != &quot;!&quot;)
         note = (row[1] == &quot;Применено&quot; ? genText(&quot;Applied&quot;, &quot;Применено&quot;) : genText(&quot;Skipped&quot;, &quot;Пропущено&quot;)) + &quot;.&quot;;
     if (!showingResult &amp;&amp; planned == &quot;Пересоздать конфиг&quot;) note = genText(&quot;The existing config will be removed and recreated from JSON.&quot;, &quot;Существующий конфиг будет снят и создан по параметрам JSON.&quot;);
-    if (strpos(row[3],&quot;DPT &quot;) == 0) note += genText(&quot; This change affects all points of the type.&quot;, &quot; Изменение структуры затрагивает все точки этого типа.&quot;);
+    if (comparing &amp;&amp; row[5] == &quot;$remove: true&quot;) note = genText(&quot;The file requests removal. Nothing is deleted.&quot;, &quot;В файле указан признак удаления. Конфиг остаётся в Para.&quot;);
+    if (!comparing &amp;&amp; strpos(row[3],&quot;DPT &quot;) == 0) note += genText(&quot; This change affects all points of the type.&quot;, &quot; Изменение структуры затрагивает все точки этого типа.&quot;);
     bool valueField = row[3] == &quot;_original.value&quot; || strpos(row[3],&quot;_common.&quot;) == 0;
     putValues(id,label,status,row[2],row[3],row[4],row[5],note,valueField);
     actions[id] = label;
     countStatus(parents[id],status);
+    if (comparing &amp;&amp; status != &quot;=&quot; &amp;&amp; status != &quot;skip&quot;) differences.append(id);
     if (status == &quot;!&quot;) errorsInTree.append(id);
     else if (row[1] == &quot;Применено&quot;) writtenInTree.append(id);
     if (!mappingHasKey(meta,&quot;before&quot;) || !mappingHasKey(meta,&quot;after&quot;)) return;
@@ -203,7 +215,7 @@ string countLegend(mapping &amp;counts,bool allStatuses) {
         int n = countOf(counts,code);
         if (!allStatuses &amp;&amp; n == 0) continue;
         string label = statusLabel(code,&quot;&quot;);
-        if (code == &quot;=&quot;) label = statusMark(code) + (showingResult ? genText(&quot; Already matched&quot;, &quot; Уже совпадало&quot;) : genText(&quot; Already matches&quot;, &quot; Уже совпадает&quot;));
+        if (code == &quot;=&quot; &amp;&amp; !comparing) label = statusMark(code) + (showingResult ? genText(&quot; Already matched&quot;, &quot; Уже совпадало&quot;) : genText(&quot; Already matches&quot;, &quot; Уже совпадает&quot;));
         words.append(label + &quot;: &quot; + (string)n);
     }
     return strjoin(words,allStatuses ? &quot;      &quot; : &quot;\n&quot;);
@@ -234,7 +246,9 @@ void showBatchOverview(mapping &amp;doc) {
     string policy = doc[&quot;strict&quot;] ? genText(&quot;Stop on first error&quot;,&quot;До первой ошибки&quot;) :
                                     genText(&quot;Continue on error&quot;,&quot;С пропуском ошибок&quot;);
     Summary.text = (showingResult ? (string)doc[&quot;notice&quot;] : policy) + &quot; · &quot; + (string)doc[&quot;scope&quot;];
-    Legend.text = genText(&quot;Parts &quot;,&quot;Части &quot;) + (string)mappinglen(parts) + &quot;/&quot; + (string)n +
+    int complete = mappinglen(parts);
+    if (complete &amp;&amp; mappingHasKey(parts[(string)complete],&quot;partial&quot;)) complete--;
+    Legend.text = genText(&quot;Parts &quot;,&quot;Части &quot;) + (string)complete + &quot;/&quot; + (string)n +
                   &quot;     DP &quot; + (string)counts[&quot;dp&quot;] + (showingResult ? genText(&quot;     Written &quot;,&quot;     Записано &quot;) : genText(&quot;     To write &quot;,&quot;     К записи &quot;)) +
                   (string)writes + genText(&quot;     Of which removals &quot;,&quot;     Из них удалений &quot;) + (string)counts[&quot;removed&quot;] +
                   genText(&quot;     Errors &quot;,&quot;     Ошибок &quot;) + (string)errors + genText(&quot;     Skipped &quot;,&quot;     Пропущено &quot;) + (string)counts[&quot;skipped&quot;] +
@@ -253,6 +267,7 @@ void showBatchOverview(mapping &amp;doc) {
             continue;
         }
         mapping part = parts[key];
+        if (mappingHasKey(part,&quot;partial&quot;)) title += genText(&quot; · Stopped&quot;,&quot; · Прервана&quot;);
         string id = treeNode(&quot;&quot;,&quot;part&quot;,key,title + &quot; · &quot; + (string)part[&quot;dp&quot;] + &quot; DP&quot;,&quot;struct&quot;);
         ReviewTree.setText(id,1,(string)part[&quot;writes&quot;]);
         ReviewTree.setText(id,2,(string)part[&quot;removed&quot;] + &quot; / &quot; + (string)part[&quot;errors&quot;]);
@@ -275,7 +290,7 @@ void showBatchOverview(mapping &amp;doc) {
     }
     Footer.visible(true);
     if (showingResult) {
-        Footer.text = mappinglen(parts) &lt; n ? genText(&quot;Earlier writes remain in Para.&quot;, &quot;Сделанные записи остаются в Para.&quot;) : policy;
+        Footer.text = complete &lt; n ? genText(&quot;Earlier writes remain in Para.&quot;, &quot;Сделанные записи остаются в Para.&quot;) : policy;
         Cancel.text = genText(&quot;Close&quot;,&quot;Закрыть&quot;);
         Apply.visible(errors &gt; 0);
         Apply.enabled(errors &gt; 0);
@@ -293,12 +308,13 @@ void showBatchOverview(mapping &amp;doc) {
 }
 
 void finishReview(string answer) {
+    if (comparing) answer = &quot;cancel&quot;;
     panelOff(makeDynAnytype(myModuleName(),myPanelName(),makeDynAnytype(answer)));
 }
 
 // После загрузки одной кнопкой переходим к полю с ошибкой или к подтверждённой записи.
 void nextResultItem() {
-    dyn_string items = dynlen(errorsInTree) ? errorsInTree : writtenInTree;
+    dyn_string items = comparing ? differences : (dynlen(errorsInTree) ? errorsInTree : writtenInTree);
     if (!dynlen(items)) return;
     resultIndex = resultIndex % dynlen(items) + 1;
     string id = items[resultIndex], parentId = parents[id];
@@ -312,16 +328,28 @@ void nextResultItem() {
 ]]></script>
   <script name="Initialize" isEscaped="1"><![CDATA[main() {
     mapping doc = jsonDecode(getDollarValue(&quot;$review&quot;));
-    if (mappingHasKey(doc,&quot;batch&quot;)) { showBatchOverview(doc); return; }
+    comparing = mappingHasKey(doc,&quot;comparison&quot;) &amp;&amp; (bool)doc[&quot;comparison&quot;];
+    if (comparing) {
+        Apply.enabled(false);
+        Apply.visible(false);
+        Cancel.text = genText(&quot;Close&quot;, &quot;Закрыть&quot;);
+    }
+    if (!comparing &amp;&amp; mappingHasKey(doc,&quot;batch&quot;)) { showBatchOverview(doc); return; }
     if (!mappingHasKey(doc,&quot;rows&quot;)) return;
     dyn_dyn_string rows = doc[&quot;rows&quot;];
     mapping types = doc[&quot;pointTypes&quot;];
     if (mappingHasKey(doc,&quot;elementTypes&quot;)) elementTypes = doc[&quot;elementTypes&quot;];
-    showingResult = doc[&quot;result&quot;];
+    showingResult = !comparing &amp;&amp; (bool)doc[&quot;result&quot;];
     ReviewTree.addColumn(genText(&quot;Tag / config / field&quot;, &quot;Тег / конфиг / поле&quot;));
-    ReviewTree.addColumn(showingResult ? genText(&quot;Status&quot;, &quot;Итог&quot;) : genText(&quot;Action&quot;, &quot;Действие&quot;));
-    ReviewTree.addColumn(genText(&quot;Before&quot;, &quot;Было&quot;));
-    ReviewTree.addColumn(showingResult ? genText(&quot;Result&quot;, &quot;Результат&quot;) : genText(&quot;After&quot;, &quot;Станет&quot;));
+    if (comparing) {
+        ReviewTree.addColumn(genText(&quot;Comparison&quot;, &quot;Сравнение&quot;));
+        ReviewTree.addColumn(genText(&quot;In Para&quot;, &quot;В Para&quot;));
+        ReviewTree.addColumn(genText(&quot;In JSON&quot;, &quot;В JSON&quot;));
+    } else {
+        ReviewTree.addColumn(showingResult ? genText(&quot;Status&quot;, &quot;Итог&quot;) : genText(&quot;Action&quot;, &quot;Действие&quot;));
+        ReviewTree.addColumn(genText(&quot;Before&quot;, &quot;Было&quot;));
+        ReviewTree.addColumn(showingResult ? genText(&quot;Result&quot;, &quot;Результат&quot;) : genText(&quot;After&quot;, &quot;Станет&quot;));
+    }
     // Ширину тега и действия можно менять вручную. Остаток делят «Было» и «Станет».
     ReviewTree.setColumnWidthMode(0,TREE_WIDTH_MANUAL);
     ReviewTree.setColumnWidth(0,300);
@@ -344,6 +372,25 @@ void nextResultItem() {
     // Итог окна берём из корня дерева. Так пропуск и уже совпавшее значение различаются и после записи.
     mapping counts;
     if (mappingHasKey(totals,systemNode)) counts = totals[systemNode];
+    if (comparing) {
+        // Счётчики совпадений и пропусков учитывают и скрытые строки.
+        counts[&quot;=&quot;] = doc[&quot;same&quot;];
+        counts[&quot;skip&quot;] = doc[&quot;skipped&quot;];
+        int errors = countOf(counts,&quot;!&quot;), diffs = dynlen(differences) - errors;
+        Legend.text = countLegend(counts,true);
+        string result;
+        if (diffs || errors)
+            result = genText(&quot;Differences: &quot;, &quot;Различий: &quot;) + (string)diffs + genText(&quot;. Errors: &quot;, &quot;. Ошибок: &quot;) + (string)errors;
+        else if (countOf(counts,&quot;=&quot;)) result = genText(&quot;Compared fields match&quot;, &quot;Проверенные поля совпадают&quot;);
+        else if (countOf(counts,&quot;skip&quot;)) result = genText(&quot;All selected fields skipped&quot;, &quot;Все выбранные поля пропущены&quot;);
+        else result = genText(&quot;No fields selected in this JSON&quot;, &quot;По этому выбору в JSON нет полей&quot;);
+        Summary.text = result + &quot; · &quot; + (string)doc[&quot;notice&quot;];
+        Footer.text = genText(&quot;Read only. No changes to Para.&quot;, &quot;Только чтение. Запись отключена.&quot;);
+        Footer.visible(true);
+        CompareNext.visible(dynlen(differences) &gt; 1);
+        nextResultItem();
+        return;
+    }
     int writes = countOf(counts,&quot;+&quot;) + countOf(counts,&quot;~&quot;) + countOf(counts,&quot;-&quot;);
     int noWrite = countOf(counts,&quot;skip&quot;) + countOf(counts,&quot;=&quot;);
     int errors = countOf(counts,&quot;!&quot;);
@@ -423,7 +470,7 @@ void nextResultItem() {
      <script name="selectionChanged" isEscaped="1"><![CDATA[selectionChanged(string id) {
     if (!mappingHasKey(details,id)) { ReviewDetail.text = &quot;&quot;; return; }
     dyn_string data = details[id];
-    ReviewDetail.text = reviewDetailHtml(data[1],data[2],data[3],data[4],data[5],showingResult,data[6]);
+    ReviewDetail.text = reviewDetailHtml(data[1],data[2],data[3],data[4],data[5],showingResult,data[6],comparing);
 }
 ]]></script>
     </extended>
@@ -502,6 +549,27 @@ void nextResultItem() {
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
   </shape>
+  <shape Name="CompareNext" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Font"><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="serialId">10</prop>
+    <prop name="Location">639 513</prop>
+    <prop name="Size">150 33</prop>
+    <prop name="Visible">False</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Следующая строка</prop><prop name="en_US.utf8">Next item</prop><prop name="de_AT.utf8">Next item</prop></prop>
+    <prop name="Enable">True</prop>
+    <prop name="minimumSize">150 33</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">150 33</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) {
+    if (comparing) nextResultItem();
+}
+]]></script></events>
+  </shape>
   <shape Name="Apply" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="ForeColor">_ButtonText</prop>
@@ -519,6 +587,7 @@ void nextResultItem() {
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) {
+    if (comparing) return;
     if (showingResult) nextResultItem();
     else finishReview(&quot;apply&quot;);
 }
@@ -561,7 +630,8 @@ void nextResultItem() {
     <prop idx="2" name="shapeSerial">8</prop>
     <prop idx="3" name="shapeSerial">9</prop>
     <prop idx="4" name="shapeSerial">6</prop>
-    <prop idx="5" name="shapeSerial">7</prop>
+    <prop idx="5" name="shapeSerial">10</prop>
+    <prop idx="6" name="shapeSerial">7</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>

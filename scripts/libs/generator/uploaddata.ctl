@@ -301,7 +301,9 @@ public void pasteDataPointElementsIntoDataPoints(mapping &paradp, mapping paradp
 
     string  dpe, dp;
 
+    bool tracked = isFunctionDefined("genJobStep");
     for(int j = 1; j <= mappinglen(paradpe); j++) {
+        if (tracked && j % 128 == 1 && !genJobStep("JSON · DPE",j-1,mappinglen(paradpe))) return;
 
         dpe  = mappingGetKey(paradpe, j);
         int dot = strpos(dpe,".");
@@ -342,7 +344,9 @@ public mapping createMappingOfSelectedDataPointTypesFromParaList(dyn_string dsda
     mapping         mdatapointtypes;
     int             err;
 
+    bool tracked = isFunctionDefined("genJobStep");
     for(int i = 1; i <= dsdatapointtypes.count(); i++) {
+        if (tracked && !genJobStep("DPT",i-1,dynlen(dsdatapointtypes),dsdatapointtypes[i])) return makeMapping();
 
         if(isFunctionDefined("onProgressBars"))
             onProgressBars(pUploadBars, pUploadBarMain, 0);
@@ -381,7 +385,9 @@ public mapping createMappingOfSelectedDataPointsFromParaList(dyn_string dsdatapo
             dynAppend(names, dpNames(prefix + "*", dsdatapointtypes[i], false));
     }
 
+    bool tracked = isFunctionDefined("genJobStep");
     for (int i = 1; i <= dynlen(names); i++) {
+        if (tracked && !genJobStep("DP",i-1,dynlen(names),names[i])) return makeMapping();
         if (isFunctionDefined("onProgressBars"))
             onProgressBars(pUploadBars, pUploadBarMain, 1);
 
@@ -431,7 +437,9 @@ public mapping createMappingOfDataPointElementsFromSelectedDataPointsFromParaLis
 
     pattern = ".**";
 
+    bool tracked = isFunctionDefined("genJobStep");
     for(int i = 1; i <= dpList.count(); i++) {
+        if (tracked && !genJobStep(genText("Listing DPEs · DP","Поиск DPE · DP"),i-1,dynlen(dpList),dpList[i])) return makeMapping();
 
         if (!genRelativeName(dpList[i])) continue;
         dpes = dpNames(prefix + dpList[i] + pattern);
@@ -440,6 +448,7 @@ public mapping createMappingOfDataPointElementsFromSelectedDataPointsFromParaLis
             continue;
 
         for(int j = 1; j <= dpes.count(); j++) {
+            if (tracked && j % 128 == 0 && !genJobStep(genText("Listing DPEs · DP","Поиск DPE · DP"),i-1,dynlen(dpList),dpes[j])) return makeMapping();
 
             type = dpElementType(dpes[j]);
             dpes[j] = dpSubStr(dpes[j], DPSUB_DP_EL);
@@ -459,12 +468,18 @@ public mapping buildParaExport(dyn_string typeNames, dyn_string pointNames, mapp
     if (!genSystemReady(prefix)) return makeMapping();
     if (includeTypes)
         types = createMappingOfSelectedDataPointTypesFromParaList(typeNames,prefix);
+    bool tracked = isFunctionDefined("genJobCancelled");
+    if (tracked && genJobCancelled()) return makeMapping();
     if (includePoints || configs != 0) {
         points = createMappingOfSelectedDataPointsFromParaList(typeNames, pointNames, portable, prefix);
+        if (tracked && genJobCancelled()) return makeMapping();
         if (includePoints) getDpCommonConfig(points,-1,prefix);
+        if (tracked && genJobCancelled()) return makeMapping();
         if (configs != 0) getConfig(elements, configs, portable, namedDpid,prefix);
+        if (tracked && genJobCancelled()) return makeMapping();
         pasteDataPointElementsIntoDataPoints(points, elements);
     }
+    if (tracked && genJobCancelled()) return makeMapping();
     return unionDataPointsAndDataPointTypes(types, points);
 }
 

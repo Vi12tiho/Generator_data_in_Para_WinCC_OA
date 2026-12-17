@@ -451,6 +451,7 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
                                  bool loadTypes, bool loadPoints, bit32 mask, bool namedDpid, mapping &unread,
                                  string prefix = getSystemName(), int expectedId = 0) {
     dyn_dyn_string rows;
+    bool tracked = isFunctionDefined("genJobStep");
     mapping states, visiting, schemas, scheduled, skipped, catalogs, requestedAliases;
     dyn_string ready;
     unread.clear();
@@ -461,13 +462,16 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
     if (loadTypes) {
         if (!mappinglen(selected))
             reviewRow(rows,"Ошибка","DPT",genText("Type selection", "Выбор типов"),"—",genText("The selection contains no type definitions", "В выбранных данных нет определений типов"),genText("DPT import", "Загрузка DPT"));
-        for (int i = 1; i <= mappinglen(selected); i++)
+        for (int i = 1; i <= mappinglen(selected); i++) {
+            if (tracked && !genJobStep("DPT",i-1,mappinglen(selected),mappingGetKey(selected,i))) return rows;
             reviewType(mappingGetKey(selected,i),defs,selected,states,visiting,schemas,rows,prefix);
+        }
     }
     if (!loadPoints && mask == 0) return rows;
     if (!dynlen(names)) reviewRow(rows,"Ошибка","DP",genText("Point selection", "Выбор точек"),"—",genText("The selection contains no points", "В выбранных данных нет точек"),genText("DP import", "Загрузка DP"));
     for (int i = 1; i <= dynlen(names); i++) {
         string name = names[i], group = "DP " + name, reason;
+        if (tracked && !genJobStep("DP",i-1,dynlen(names),name)) return rows;
         bool exists = genRelativeName(name) && dpExists(prefix + name);
         if (!mappingHasKey(points,name) || getType(points[name]) != MAPPING_VAR) reason = genText("Missing DP object in JSON", "Нет объекта DP в JSON");
         else reason = importPoint(name,points[name],loadPoints,states,getSystemId(prefix),true);
@@ -501,8 +505,10 @@ dyn_dyn_string buildImportReview(mapping &defs, mapping &selected, mapping &poin
         if (getBit(mask,k-1)) enabled.append(k);
     for (int i = 1; dynlen(enabled) && i <= dynlen(ready); i++) {
         string name = ready[i]; mapping point = points[name];
+        if (tracked && !genJobStep(genText("DP configs","Конфиги DP"),i-1,dynlen(ready),name)) return rows;
         for (int j = 1; j <= mappinglen(point); j++) {
             string dpe = mappingGetKey(point,j);
+            if (tracked && j % 16 == 0 && !genJobStep(genText("DP configs","Конфиги DP"),i-1,dynlen(ready),dpe)) return rows;
             if (dpe == DP_DPTYPE || dpe == DP_NUMBER || dpe == CONFIG_COMMON_NAME) continue;
             if (!genRelativeName(dpe) || (dpe != name && strpos(dpe,name + ".") != 0) || getType(point[dpe]) != MAPPING_VAR) {
                 reviewRow(rows,"Ошибка",dpe,"DPE","—",genText("Invalid data point element ", "Некорректная запись элемента DP ") + name,"DPE " + dpe);
@@ -597,6 +603,8 @@ bool readConfirmedOriginals(dyn_dyn_string &plan, mapping &points, string prefix
     dyn_string addresses;
     dyn_int indices;
     for (int i = 1; i <= dynlen(observed); i++) {
+        if (i % REVIEW_DIST_ORIGINAL_BATCH_SIZE == 1 && isFunctionDefined("genJobStep"))
+            genJobStep("DPE",i-1,dynlen(observed),observed[i][2]);
         observed[i][1] = "Изменить";
         addresses.append(prefix + observed[i][2] + ":_original.._value");
         indices.append(i);
@@ -615,10 +623,43 @@ dyn_dyn_string buildImportReviewAfterWrite(dyn_dyn_string &plan, mapping &defs, 
     return buildImportReview(defs,selected,points,names,loadTypes,loadPoints,mask,namedDpid,unread,prefix,sysId);
 }
 
+// После остановки не читаем весь файл через Dist заново. Оставляем только
+// типы и теги, для которых обработчик уже получил результат, включая ошибки.
+dyn_dyn_string verifyStoppedImport(dyn_dyn_string &plan, mapping &handled, mapping &defs, mapping &selected,
+                                  mapping &points, bool loadTypes, bool loadPoints, bit32 mask,
+                                  bool namedDpid, mapping &unread, string prefix, int sysId) {
+    mapping types, subset;
+    dyn_dyn_string sent;
+    for (int i = 1; i <= dynlen(plan); i++) {
+        dyn_string row = plan[i];
+        string group = row[6], tag = row[2];
+        if (strpos(group,"DPT ") == 0) {
+            string typeName = substr(group,4);
+            if (mappingHasKey(handled,"DPT") && mappingHasKey(handled["DPT"],typeName) && mappingHasKey(selected,typeName))
+                types[typeName] = selected[typeName];
+            continue;
+        }
+        if (!mappingHasKey(handled,group)) continue;
+        int dot = strpos(tag,".");
+        string dp = dot < 0 ? tag : substr(tag,0,dot);
+        if (!mappingHasKey(points,dp) || getType(points[dp]) != MAPPING_VAR || !mappingHasKey(points[dp],DP_DPTYPE)) continue;
+        if (!mappingHasKey(subset,dp)) subset[dp] = makeMapping(DP_DPTYPE,points[dp][DP_DPTYPE]);
+        if (strpos(group,"DPE ") == 0 && mappingHasKey(points[dp],tag)) subset[dp][tag] = points[dp][tag];
+        else if (mappingHasKey(points[dp],CONFIG_COMMON_NAME)) subset[dp][CONFIG_COMMON_NAME] = points[dp][CONFIG_COMMON_NAME];
+        sent.append(row);
+    }
+    if (!mappinglen(types) && !mappinglen(subset)) return sent;
+    dyn_string names = mappingKeys(subset);
+    return buildImportReviewAfterWrite(sent,defs,types,subset,names,loadTypes && mappinglen(types)>0,
+                                       loadPoints,mask,namedDpid,unread,prefix,sysId);
+}
+
 // Не отправляем повторную запись уже совпавших значений. Настройки адреса и драйвера образуют одну операцию.
 mapping changedImportPoints(mapping points, dyn_dyn_string &rows) {
     mapping active, pairs;
+    bool tracked = isFunctionDefined("genJobStep");
     for (int i = 1; i <= dynlen(rows); i++) {
+        if (tracked && i % 128 == 1 && !genJobStep(genText("Fields","Поля"),i-1,dynlen(rows))) return makeMapping();
         dyn_string row = rows[i];
         string tag = row[2], field = row[3], group = row[6];
         bool same = row[1] == "Совпадает" || row[1] == "Пропустить";
@@ -650,7 +691,7 @@ mapping changedImportPoints(mapping points, dyn_dyn_string &rows) {
 // Сохраняем очередность реального обработчика, включая остановку на первой ошибке.
 // Непосещённая операция не может появиться в результате как применённая.
 dyn_dyn_string importReviewResults(dyn_dyn_string rows, mapping &handled, dyn_string issues,
-                                  dyn_dyn_string &observed) {
+                                  dyn_dyn_string &observed, bool stopped = false) {
     dyn_dyn_string result; mapping reported, actual, actualAttrs;
     for (int i = 1; i <= dynlen(observed); i++) {
         dyn_string item = observed[i];
@@ -688,7 +729,10 @@ dyn_dyn_string importReviewResults(dyn_dyn_string rows, mapping &handled, dyn_st
         if (visited && reason != "" && (row[3] == "_original.value" || mappingHasKey(meta,"dist") || !(change && readBack && now == row[5]))) {
             row[1] = "Ошибка"; row[5] = reason + (readBack ? genText("\nIn Para: ", "\nВ Para: ") + now : ""); reported[group] = true;
         } else if (!visited || !change) {
-            row[1] = "Пропущено"; row[5] = readBack ? now : genText("Not written", "Без записи");
+            row[1] = "Пропущено";
+            if (stopped && !visited && change)
+                row[5] = genText("Not written · stopped by user", "Без записи · остановлено пользователем");
+            else row[5] = readBack ? now : genText("Not written", "Без записи");
         } else {
             row[1] = "Применено";
             if (readBack) row[5] = now;

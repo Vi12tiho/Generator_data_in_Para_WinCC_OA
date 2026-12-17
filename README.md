@@ -18,6 +18,17 @@ The panel follows the WinCC OA interface language. In a multilingual project, ch
 
 ![Preview of the proposed alias for NEDO_M2_FV109](pictures/import-preview-en.png)
 
+## Read-only JSON comparison
+
+1. Open **Compare**. The panel keeps the open JSON file and the selected DPTs and DPs. Use **Compare with** to choose the local system or a Dist peer. The initial system matches the import target. Changing the comparison system leaves the import target unchanged.
+2. Select DPTs and DPs. An empty selection includes the whole file or the current part of a large file. Press Enter to filter the DP list, then select the points you want to compare.
+3. Choose categories and optionally enter a DPE pattern. To check speed values alone, select only **Values · _original** and enter `Speed` or `NPS1_NA1.Speed`. A blank pattern includes all elements of the selected points.
+4. Click **Compare JSON with Para…**. The tree shows each path, its status and the values **In Para** and **In JSON**. Select a field to highlight text differences. **Next item** cycles through differences and errors. Clear **Differences and errors only** and compare again to include matches and skipped fields.
+
+The tree uses `+` for JSON only, `−` for Para only, `~` for different values, `!` for errors, `·` for skipped fields and `=` for matches. It compares DPT element paths and types, DP types and the fields supplied in the selected JSON configs. It ignores the local `dpNo`. Address comparison includes `_distrib`. Omitted fields in partial configs do not imply removal. An explicit `$remove` appears in the tree and leaves the config intact.
+
+The panel skips `null` in `_original.value`. Enable **Compare DPID links by name** to check non-empty targets. The comparison has no **Apply** button. To write data, open **Import to Para**, check the target and preview the import.
+
 ## Choosing a WinCC OA system
 
 Open the system menu next to **Config editor**. It lists the local system and systems connected through Dist, each with its system number. Import and export both start on the local system.
@@ -107,6 +118,15 @@ By default the import continues with valid items. With **Stop on first error** c
 
 Local imports skip matching alerts and archives, including trailing empty translations and zero smoothing defaults added by Para. Pending events block replacement and removal of the affected alert config. Check the alert screen and preview again after the events have cleared. The generator does not acknowledge events automatically.
 
+### Progress and stopping an operation
+
+The status line shows the current stage, the number of items processed in that stage and the total. For example, **DP configs 64/70** means the panel has gone through 64 points. The result window shows how many changes reached Para.
+
+- Click **Stop** during a preview, comparison or recheck to discard the incomplete result. No writes start for that selection.
+- During import, the panel finishes the current config or an already submitted batch, discards queued values and verifies the writes. Earlier changes remain in Para. Run the preview again to see what is left.
+- During export, **Stop** leaves the existing JSON file intact. The button is disabled once the panel starts saving the file.
+- In the config editor, **Stop** is available during **Apply**. Return to the table to review and apply the remaining edits.
+
 ### Opening a large JSON file
 
 1. Click **Open JSON**. For files larger than 12 MiB, the panel checks the syntax in parts before displaying any points. Use **Cancel reading** to stop the check. If the file is damaged, the panel blocks the import.
@@ -121,7 +141,7 @@ For manual imports, strict mode applies to the selected part. If the panel canno
 1. Open the file, choose the destination and check the categories. Select one or more DPTs to limit the entire run, or leave the type selection empty for all types. Clear individual DP selections and the mask, then press **Enter**.
 2. Click **Preview all parts…** below the file list. Checking starts at the first part regardless of the current view. The summary shows operations and removals for each part. Expand a row for examples. To inspect a complete tree, close the summary and preview that part separately.
 3. Click **Apply all**. In strict mode a preview error even in the last part blocks the entire run. Continue-on-error mode processes valid entries. The panel checks each part against Para again before writing. If the plan has changed, the run stops. Preview the file again.
-4. The progress bar tracks the check and then the write by part. **Stop** replaces the part selector during the run. A write already in progress finishes its part. The next part will not start. The report shows writes, matches, skips, errors and unprocessed parts. Earlier writes remain in Para.
+4. The progress bar tracks completed parts. **Stop** also works within a part. The report marks the interrupted part, shows its writes and skips, and lists later parts as unprocessed.
 
 Parts follow the order in the file. For DPID transfer by name the target must be available when its part is processed. If necessary, create the DPs first and import values in a second pass.
 

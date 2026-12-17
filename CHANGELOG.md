@@ -2,6 +2,14 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-17 — Comparison and transfer controls
+
+**Before** — Comparison required an import preview. Stopping an import still processed the rest of the JSON part. Invalid `DPEL_INT` input could turn into zero.
+
+**After** — Compare selected systems, tags and configs in a read-only view with a DPE filter. The panel shows progress and stops after the current operation or submitted batch. Cancellation preserves the export file and pending editor changes.
+
+Preview identifies the DPE for invalid or out-of-range `DPEL_INT` input. Strict mode blocks the selection. Continue-on-error mode keeps the previous field value.
+
 ## 2026-12-16 — Bulk DPE editing
 
 **Before** — The editor required cell-by-cell entry and a new field selection each time it opened.

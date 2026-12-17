@@ -84,12 +84,16 @@ string batchPart(string raw, int part, mapping &options, mapping &defs, mapping 
         string reason = batchRead(raw,types,points,names);
         if (reason != "") return reason;
     }
+    bool tracked = isFunctionDefined("genJobPhase");
+    string stopped = genText("Stopped before writing this part","Остановлено до записи части");
+    if (cancel) return stopped;
     bool withPoints = dynlen(names) > 0;
     dyn_dyn_string rows;
     if (withPoints || (part == 1 && loadTypes)) {
         rows = buildImportReview(defs,selected,points,names,loadTypes,withPoints && loadPoints,
                                  withPoints ? mask : (bit32)0,named,unread,prefix,sysId);
     }
+    if (cancel) return stopped;
     string changed = genText("Para data changed. Review the file again.", "Данные в Para изменились. Повторите предпросмотр.");
     if (loadTypes && part > 1) {
         dyn_dyn_string filtered;
@@ -111,18 +115,28 @@ string batchPart(string raw, int part, mapping &options, mapping &defs, mapping 
     }
     // Изменившийся план, включая новые удаления, требует нового решения пользователя.
     if (signature != expected || (strict && reviewHasErrors(rows))) return changed;
-    if (cancel) return genText("Stopped before writing", "Остановлено до записи части");
+    if (cancel) return stopped;
     if ((int)info["writes"] == 0) return "";
     mapping handled;
     mapping changes = changedImportPoints(points,rows);
+    if (cancel) return stopped;
+    if (tracked) genJobPhase(genText("Writing","Запись"));
     if (part > 1 && loadTypes) unread["_batchTypes"] = typeResults;
     issues = importParaSelectionRecorded(defs,selected,changes,names,part == 1 && loadTypes,
                                          withPoints && loadPoints,withPoints ? mask : (bit32)0,strict,named,
                                          handled,unread,true,prefix,sysId);
+    // Не теряем результат прерванной части. Проверяем уже отправленные операции.
+    if (tracked) genJobPhase(genText("Verifying writes","Контроль записи"),false);
     if (part == 1 && mappingHasKey(handled,"DPT")) typeResults = handled["DPT"];
-    dyn_dyn_string observed = buildImportReviewAfterWrite(rows,defs,selected,points,names,part == 1 && loadTypes,
+    dyn_dyn_string observed;
+    if (cancel)
+        observed = verifyStoppedImport(rows,handled,defs,selected,points,part == 1 && loadTypes,
+                                       withPoints && loadPoints,withPoints ? mask : (bit32)0,named,unread,prefix,sysId);
+    else
+        observed = buildImportReviewAfterWrite(rows,defs,selected,points,names,part == 1 && loadTypes,
                                                withPoints && loadPoints,withPoints ? mask : (bit32)0,named,unread,prefix,sysId);
-    dyn_dyn_string result = importReviewResults(rows,handled,issues,observed);
+    dyn_dyn_string result = importReviewResults(rows,handled,issues,observed,cancel);
     info = batchDescribe(result,dynlen(names),true);
+    if (cancel) info["partial"] = true;
     return "";
 }

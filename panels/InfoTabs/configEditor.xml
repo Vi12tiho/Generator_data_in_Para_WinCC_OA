@@ -15,7 +15,7 @@ mapping uiSnapshot, uiDirty, uiCatalog, uiBranches, uiColumnByField, uiFieldByCo
 dyn_string uiAvailableTypes, uiFields, uiRows, uiCatalogKeys;
 dyn_mapping uiPlan;
 int uiCatalogRows, uiColumnCount;
-bool uiBusy;
+bool uiBusy, uiWriting, uiStop;
 string uiMode = &quot;edit&quot;, uiReadScope, uiCatalogNotice, uiSystem;
 int uiSystemId;
 
@@ -899,13 +899,42 @@ void uiApply() {
     if (uiBusy || uiMode != &quot;review&quot; || !EditorApply.enabled()) return;
     uiBusy = true;
     EditorApply.enabled(false);
-    EditorBack.enabled(false);
-    int writes = 0, errors = 0;
+    uiStop = false;
+    uiWriting = true;
+    EditorBack.text = genText(&quot;Stop&quot;,&quot;Остановить&quot;);
+    try { uiWritePlan(); }
+    finally {
+        uiWriting = false;
+        uiBusy = false;
+        EditorBack.enabled(true);
+        EditorBack.text = genText(&quot;Back to table&quot;,&quot;Вернуться в таблицу&quot;);
+    }
+}
+
+void uiWritePlan() {
+    int writes = 0, errors = 0, pending = 0, total = 0;
+    for (int i = 1; i &lt;= dynlen(uiPlan); i++)
+        if (!uiPlan[i][&quot;skip&quot;]) total++;
+    time last = getCurrentTime();
     for (int i = 1; i &lt;= dynlen(uiPlan); i++) {
         mapping edit = uiPlan[i];
         if ((bool)edit[&quot;skip&quot;]) continue;
         string tag = edit[&quot;tag&quot;], field = edit[&quot;field&quot;], actual;
-        EditorStatus.text = genText(&quot;Writing &quot;, &quot;Запись &quot;) + (string)i + genText(&quot; of &quot;, &quot; из &quot;) + (string)dynlen(uiPlan);
+        int done = writes + errors;
+        if (!uiStop &amp;&amp; (!done || (float)(getCurrentTime() - last) &gt;= 0.10)) {
+            EditorStatus.text = genText(&quot;Writing · fields &quot;, &quot;Запись · полей &quot;) + (string)done + &quot;/&quot; + (string)total + &quot; · &quot; + tag;
+            last = getCurrentTime();
+            delay(0,1);
+        }
+        // Начатую правку завершаем с проверкой. Остальные оставляем в таблице
+        // для повторного предпросмотра, без вызова ceEdit и без ошибки в ячейке.
+        if (uiStop) {
+            string waiting = genText(&quot;Not written · stopped by user&quot;,&quot;Без записи · остановлено пользователем&quot;);
+            EditorChanges.cellValueRC(i-1,&quot;status&quot;,waiting);
+            EditorChanges.cellToolTipRC(i-1,&quot;status&quot;,waiting);
+            pending++;
+            continue;
+        }
         string why = ceEdit(uiSnapshot,tag,field,(string)edit[&quot;after&quot;],true,actual);
         string status = why == &quot;&quot; ? genText(&quot;Written&quot;, &quot;Записано&quot;) : why;
         if (why == &quot;&quot;) {
@@ -944,12 +973,18 @@ void uiApply() {
     EditorChanges.columnHeader(4,genText(&quot;Result&quot;, &quot;Результат&quot;));
     uiShow(&quot;result&quot;);
     uiProblemButton(errors);
-    EditorBack.enabled(true);
-    EditorStatus.text = genText(&quot;Written: &quot;, &quot;Записано: &quot;) + (string)writes + genText(&quot;. Errors: &quot;, &quot;. Ошибок: &quot;) + (string)errors + &quot;.&quot;;
-    uiBusy = false;
+    string result = genText(&quot;Written: &quot;, &quot;Записано: &quot;) + (string)writes + genText(&quot;. Errors: &quot;, &quot;. Ошибок: &quot;) + (string)errors + &quot;.&quot;;
+    if (pending) result = genText(&quot;Stopped. &quot;, &quot;Остановлено. &quot;) + result +
+                          genText(&quot; Pending edits: &quot;, &quot; Осталось правок: &quot;) + (string)pending + &quot;.&quot;;
+    EditorStatus.text = result;
 }
 
 void uiBack() {
+    if (uiWriting) {
+        uiStop = true;
+        EditorBack.enabled(false);
+        return;
+    }
     if (uiBusy || (uiMode != &quot;fields&quot; &amp;&amp; uiMode != &quot;review&quot; &amp;&amp; uiMode != &quot;result&quot;)) return;
     if (uiMode != &quot;fields&quot;) {
         // Проверка выполнялась по всем правкам. Возвращаем причины в их исходные
