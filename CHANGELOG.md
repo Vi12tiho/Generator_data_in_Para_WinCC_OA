@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-18 — DPT request recovery and status
+
+**Before** — The receiver rejected requests when it started without Dist. A restart after partial deletion could cause the entire request to fail.
+
+**After** — Trusted requests stay queued until Dist reconnects. In `extend-drop` mode the receiver checks completed steps and resumes interrupted removals. It stops if a deleted name has been reused. The live status window shows each DPT operation, including pending, completed and blocked items.
+
 ## 2026-12-18 — Signals, DP functions and driver conversions
 
 **Before** — JSON transfers left some signal settings behind. The examples had alias conflicts and an invalid BLOB.

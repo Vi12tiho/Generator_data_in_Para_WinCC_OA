@@ -409,6 +409,12 @@ void distNotice(string msg) {
 void openDptTransfer(int task) {
     string prefix = currentSystemPrefix();
     int sysId = mainPage == MODE_IMPORT ? writeSystemId : readSystemId;
+    // Окно следит за выбранной системой независимо от смены вкладки или файла.
+    if (task == 3) {
+        ChildPanelOnCentral(&quot;InfoTabs/dptStatus.xml&quot;,genText(&quot;DPT request status&quot;,&quot;Статус запроса DPT&quot;) + &quot; — &quot; + systemLabel(prefix),
+                            makeDynString(&quot;$genSystem:&quot; + prefix,&quot;$genSystemId:&quot; + (string)sysId));
+        return;
+    }
     if (!requireSystem(prefix,sysId)) return;
     string raw, err, answer;
     int source;
@@ -432,13 +438,6 @@ void openDptTransfer(int task) {
             pending==&quot;&quot; &amp;&amp; strpos(answer,genDptReceipt(raw,getSystemId()))==0)
             distNotice(prefix+&quot;  &quot;+genDptStatus(answer));
         else distNotice(genText(&quot;Request sent. Check DPT request status on &quot;,&quot;Запрос передан. Проверьте «Статус запроса DPT» для &quot;)+prefix);
-        return;
-    }
-    if (task == 3) {
-        err = genReadInbox(prefix,raw,source,answer);
-        if (err != &quot;&quot;) { distNotice(err); return; }
-        if (raw != &quot;&quot;) distNotice(genText(&quot;DPT request pending from system #&quot;,&quot;Ожидает обработки запрос DPT из системы №&quot;)+(string)source);
-        else distNotice(answer != &quot;&quot; ? genText(&quot;Last reply — &quot;,&quot;Последний ответ — &quot;)+genDptStatus(answer) : genText(&quot;No DPT requests&quot;,&quot;Нет запросов DPT&quot;));
         return;
     }
     if (prefix != getSystemName() || mainPage != MODE_SERVICE) return;
@@ -511,6 +510,7 @@ void chooseGeneratorSystem() {
             menu.append(&quot;PUSH_BUTTON,&quot;+genText(&quot;Send selected DPTs…&quot;,&quot;Передать выбранные DPT…&quot;)+&quot;,&quot;+(string)(n+1)+&quot;,1&quot;);
         menu.append(&quot;PUSH_BUTTON,&quot;+genText(&quot;DPT request status&quot;,&quot;Статус запроса DPT&quot;)+&quot;,&quot;+(string)(n+3)+&quot;,1&quot;);
     } else if (mainPage==MODE_SERVICE) {
+        menu.append(&quot;PUSH_BUTTON,&quot;+genText(&quot;DPT request status&quot;,&quot;Статус запроса DPT&quot;)+&quot;,&quot;+(string)(n+3)+&quot;,1&quot;);
         menu.append(&quot;PUSH_BUTTON,&quot;+genText(&quot;Set up DPT reception…&quot;,&quot;Подготовить приём DPT…&quot;)+&quot;,&quot;+(string)(n+4)+&quot;,1&quot;);
         menu.append(&quot;PUSH_BUTTON,&quot;+genText(&quot;Review incoming DPTs…&quot;,&quot;Входящий запрос DPT…&quot;)+&quot;,&quot;+(string)(n+5)+&quot;,1&quot;);
         menu.append(&quot;PUSH_BUTTON,&quot;+genText(&quot;Decline DPT request…&quot;,&quot;Отклонить запрос DPT…&quot;)+&quot;,&quot;+(string)(n+6)+&quot;,1&quot;);

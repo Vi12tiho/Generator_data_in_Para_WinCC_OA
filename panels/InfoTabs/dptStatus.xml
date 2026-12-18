@@ -1,0 +1,323 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<panel version="14">
+ <properties>
+  <prop name="Size">960 478</prop>
+  <prop name="BackColor">_3DFace</prop>
+  <prop name="DPI">96</prop>
+  <prop name="layoutType">VBox</prop>
+  <prop name="layoutSpacing">6</prop>
+ </properties>
+ <events>
+  <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/distOperations.ctl&quot;
+
+global MessageList messagelist = new MessageList();
+global string smsg;
+string targetSystem, shownKey, shownState;
+int targetId, selectedRow = -1, idleTicks;
+string lastStamps;
+bool refreshing;
+dyn_string fullDetails;
+string generalDetail;
+
+void statusDetail() {
+    if (selectedRow&gt;=0 &amp;&amp; selectedRow&lt;dynlen(fullDetails))
+        StatusDetail.text = fullDetails[selectedRow+1];
+    else StatusDetail.text = generalDetail;
+}
+
+void statusUnavailable(string reason) {
+    StatusInfo.text = reason;
+    StatusSummary.text = DptRows.lineCount()&gt;0 ?
+        genText(&quot;Showing the last available data. Waiting for connection.&quot;,&quot;Показаны последние доступные данные. Ожидание связи.&quot;) :
+        genText(&quot;No current data&quot;,&quot;Нет актуальных данных&quot;);
+    shownState = &quot;&quot;;
+    lastStamps = &quot;&quot;;
+}
+
+// Общий текст остаётся доступен и при работе со старым получателем.
+void statusMessage(string message, string detail) {
+    if (DptRows.lineCount()&gt;0) DptRows.deleteAllLines();
+    selectedRow = -1;
+    fullDetails = makeDynString();
+    shownKey = &quot;&quot;;
+    shownState = &quot;&quot;;
+    generalDetail = detail;
+    StatusInfo.text = targetSystem+&quot;  #&quot;+(string)targetId;
+    StatusSummary.text = message;
+    statusDetail();
+}
+
+void statusRows(string key, int source, string operation, dyn_string names, mapping trace, bool finished, string answer) {
+    int total = dynlen(names);
+    int done = 0;
+    bool waiting;
+    string problem, reason;
+    if (mappingHasKey(trace,&quot;done&quot;)) {
+        done = (int)trace[&quot;done&quot;];
+        if (done&lt;0 || done&gt;total) { statusMessage(genText(&quot;Invalid progress&quot;,&quot;Некорректный статус&quot;),answer); return; }
+        if (mappingHasKey(trace,&quot;waiting&quot;)) waiting = trace[&quot;waiting&quot;];
+        if (mappingHasKey(trace,&quot;problem&quot;)) problem = trace[&quot;problem&quot;];
+        if (mappingHasKey(trace,&quot;reason&quot;)) reason = trace[&quot;reason&quot;];
+    }
+    string signature = (string)done+&quot;|&quot;+(string)waiting+&quot;|&quot;+(string)finished+problem+reason;
+    if (shownKey==key &amp;&amp; shownState==signature) return;
+    bool rebuild = shownKey!=key || DptRows.lineCount()!=total;
+    if (rebuild) {
+        DptRows.deleteAllLines();
+        selectedRow = -1;
+    }
+    bool drop = operation==&quot;drop&quot;;
+    string action = drop ? genText(&quot;Removal&quot;,&quot;Удаление&quot;) : genText(&quot;Create / extend&quot;,&quot;Создание / расширение&quot;);
+    string title = finished ? genText(&quot;Last reply&quot;,&quot;Последний ответ&quot;) :
+                   (waiting ? genText(&quot;Waiting for Dist&quot;,&quot;Ожидание Dist&quot;) : genText(&quot;Pending request&quot;,&quot;Запрос в очереди&quot;));
+    StatusInfo.text = title+&quot;    ·    &quot;+genText(&quot;Source #&quot;,&quot;Отправитель №&quot;)+(string)source+&quot;    →    &quot;+targetSystem+&quot;  #&quot;+(string)targetId;
+    int blocked = finished ? total-done : 0;
+    StatusSummary.text = genText(&quot;Processed  &quot;,&quot;Обработано  &quot;)+(string)done+&quot; / &quot;+(string)total+
+        genText(&quot;       Pending  &quot;,&quot;       Ожидают  &quot;)+(string)(total-done-blocked)+
+        genText(&quot;       Needs attention  &quot;,&quot;       Требуют вмешательства  &quot;)+(string)blocked;
+    generalDetail = finished ? answer : genText(&quot;Select a DPT to see details. The table updates automatically.&quot;,
+                                               &quot;Выберите DPT, чтобы увидеть подробности. Таблица обновляется автоматически.&quot;);
+    fullDetails = makeDynString();
+    for (int i=1; i&lt;=total; i++) {
+        string name = names[i], state, detail, color;
+        if (i&lt;=done) {
+            state = genText(&quot;Processed&quot;,&quot;Обработан&quot;);
+            detail = drop ? genText(&quot;Removal confirmed&quot;,&quot;Удаление подтверждено&quot;) :
+                            genText(&quot;Structure verified&quot;,&quot;Структура подтверждена&quot;);
+            color = &quot;{215,239,218}&quot;;
+        } else if (!finished) {
+            state = genText(&quot;Pending&quot;,&quot;Ожидает&quot;);
+            detail = waiting ? genText(&quot;Waiting for the source system&quot;,&quot;Ожидание связи с отправителем&quot;) :
+                               genText(&quot;No confirmation yet&quot;,&quot;Подтверждение ещё не получено&quot;);
+            color = &quot;{255,238,193}&quot;;
+        } else {
+            state = genText(&quot;Needs attention&quot;,&quot;Требует вмешательства&quot;);
+            detail = (problem!=&quot;&quot; &amp;&amp; name!=problem) ?
+                genText(&quot;Request stopped at &quot;,&quot;Пакет остановлен на &quot;)+problem+genText(&quot;. Review and resubmit.&quot;,&quot;. Проверьте и отправьте заново.&quot;) : reason;
+            if (detail==&quot;&quot;) detail = answer;
+            color = &quot;{255,218,218}&quot;;
+        }
+        if (rebuild) DptRows.appendLine(&quot;dpt&quot;,name,&quot;op&quot;,action);
+        DptRows.cellValueRC(i-1,&quot;state&quot;,state);
+        DptRows.cellValueRC(i-1,&quot;detail&quot;,detail);
+        DptRows.cellBackColRC(i-1,&quot;state&quot;,color);
+        DptRows.cellToolTipRC(i-1,&quot;detail&quot;,detail);
+        DptRows.cellToolTipRC(i-1,&quot;dpt&quot;,name);
+        fullDetails.append(name+&quot;  ·  &quot;+action+&quot;  ·  &quot;+state+&quot;\n&quot;+detail);
+    }
+    shownKey = key;
+    shownState = signature;
+    statusDetail();
+}
+
+// На каждом такте передаём через Dist только время изменения четырёх строк.
+// Кнопка и периодическая полная сверка учитывают совпадающие метки времени.
+bool statusUnchanged(bool force) {
+    string box = targetSystem+GEN_INBOX, trace = targetSystem+GEN_STATUS;
+    if (!dpExists(trace+&quot;.Request&quot;) || !dpExists(trace+&quot;.Reply&quot;) || !dpExists(box+&quot;.Request&quot;) || !dpExists(box+&quot;.Reply&quot;)) return false;
+    time request, answer, progress, result;
+    int rc = dpGet(box+&quot;.Request:_original.._stime&quot;,request,box+&quot;.Reply:_original.._stime&quot;,answer,
+                   trace+&quot;.Request:_original.._stime&quot;,progress,trace+&quot;.Reply:_original.._stime&quot;,result);
+    if (rc!=0 || dynlen(getLastError())) return false;
+    string stamps = formatTimeUTC(&quot;ISO&quot;,request)+&quot;|&quot;+formatTimeUTC(&quot;ISO&quot;,answer)+&quot;|&quot;+
+                    formatTimeUTC(&quot;ISO&quot;,progress)+&quot;|&quot;+formatTimeUTC(&quot;ISO&quot;,result);
+    if (!force &amp;&amp; lastStamps==stamps &amp;&amp; idleTicks&lt;9) { idleTicks++; return true; }
+    lastStamps = stamps;
+    idleTicks = 0;
+    return false;
+}
+
+// При активном запросе не показываем результаты предыдущего пакета.
+// Для старых версий без детализации не угадываем имена из текста ответа.
+void statusRead(bool force) {
+    if (!genSystemReady(targetSystem,targetId)) { statusUnavailable(genOffline(targetSystem)); return; }
+    if (statusUnchanged(force)) return;
+    string raw, answer;
+    int source;
+    string err = genReadInbox(targetSystem,raw,source,answer);
+    if (err!=&quot;&quot;) { statusUnavailable(err); return; }
+    bool finished = raw==&quot;&quot;;
+    if (finished &amp;&amp; answer==&quot;&quot;) { statusMessage(genText(&quot;No DPT requests&quot;,&quot;Нет запросов DPT&quot;),&quot;&quot;); return; }
+    string key = finished ? cryptoHash(answer,&quot;SHA256&quot;) : genDptTraceKey(targetSystem,raw,source);
+    if (key==&quot;&quot;) { statusUnavailable(genOffline(targetSystem)); return; }
+    mapping trace = genReadDptTrace(targetSystem,finished,key);
+    string operation;
+    dyn_string names;
+    if (finished) {
+        if (!mappingHasKey(trace,&quot;names&quot;) || !mappingHasKey(trace,&quot;operation&quot;)) {
+            statusMessage(genText(&quot;Last reply without DPT details&quot;,&quot;Последний ответ без детализации по DPT&quot;),genDptStatus(answer));
+            return;
+        }
+        names = trace[&quot;names&quot;];
+        operation = trace[&quot;operation&quot;];
+        source = trace[&quot;source&quot;];
+    } else {
+        names = genStatusNames(raw,operation);
+    }
+    if (!dynlen(names)) { statusMessage(genText(&quot;No DPT details&quot;,&quot;Нет данных по отдельным DPT&quot;),finished ? genDptStatus(answer) : genText(&quot;Check the pending request&quot;,&quot;Проверьте запрос в очереди&quot;)); return; }
+    statusRows(key,source,operation,names,trace,finished,finished ? genDptStatus(answer) : &quot;&quot;);
+}
+
+void statusRefresh(bool force=true) {
+    if (refreshing) return;
+    refreshing = true;
+    try { statusRead(force); }
+    catch { statusUnavailable(genText(&quot;Could not read DPT status&quot;,&quot;Не удалось прочитать статус DPT&quot;)); DebugTN(&quot;DptStatus&quot;,getLastException()); }
+    finally { refreshing = false; }
+}
+
+void statusLoop() {
+    while (true) { delay(1); statusRefresh(false); }
+}
+
+void statusInit() {
+    targetSystem = isDollarDefined(&quot;$genSystem&quot;) ? getDollarValue(&quot;$genSystem&quot;) : getSystemName();
+    targetId = isDollarDefined(&quot;$genSystemId&quot;) ? (int)getDollarValue(&quot;$genSystemId&quot;) : getSystemId(targetSystem);
+    statusRefresh();
+    startThread(&quot;statusLoop&quot;);
+}
+]]></script>
+  <script name="Initialize" isEscaped="1"><![CDATA[main() { statusInit(); }
+]]></script>
+ </events>
+ <shapes>
+  <shape Name="StatusInfo" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">0</prop>
+    <prop name="Location">12 12</prop>
+    <prop name="Size">936 30</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,63,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,63,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,63,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ReadOnly">True</prop>
+    <prop name="minimumSize">500 30</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 30</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="StatusSummary" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">1</prop>
+    <prop name="Location">12 48</prop>
+    <prop name="Size">936 30</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ReadOnly">True</prop>
+    <prop name="minimumSize">500 30</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 30</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="DptRows" shapeType="TABLE" layerId="0">
+   <properties>
+    <prop name="serialId">2</prop>
+    <prop name="Location">12 84</prop>
+    <prop name="Size">936 268</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ShowColumnHeader">True</prop>
+    <prop name="ShowRowHeader">False</prop>
+    <prop name="SortOnClick">False</prop>
+    <prop name="RowHeight">26</prop>
+    <prop name="GridType">Cross</prop>
+    <prop name="VScrollBarMode">Auto</prop>
+    <prop name="HScrollBarMode">Auto</prop>
+    <prop name="Column"><prop name="Name">dpt</prop><prop name="Width">205</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">DPT</prop><prop name="en_US.utf8">DPT</prop><prop name="de_AT.utf8">DPT</prop></prop></prop>
+    <prop name="Column"><prop name="Name">op</prop><prop name="Width">188</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Операция</prop><prop name="en_US.utf8">Operation</prop><prop name="de_AT.utf8">Operation</prop></prop></prop>
+    <prop name="Column"><prop name="Name">state</prop><prop name="Width">190</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Статус</prop><prop name="en_US.utf8">Status</prop><prop name="de_AT.utf8">Status</prop></prop></prop>
+    <prop name="Column"><prop name="Name">detail</prop><prop name="Width">333</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Подробности</prop><prop name="en_US.utf8">Details</prop><prop name="de_AT.utf8">Details</prop></prop></prop>
+    <prop name="minimumSize">480 165</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Expanding"/></prop>
+   </properties>
+   <events>
+  <script name="Clicked" isEscaped="1"><![CDATA[main(int row,string column,string value) { selectedRow=row; statusDetail(); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="StatusDetail" shapeType="TEXT_EDIT" layerId="0">
+   <properties>
+    <prop name="serialId">3</prop>
+    <prop name="Location">12 358</prop>
+    <prop name="Size">936 68</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="ReadOnly">True</prop>
+    <prop name="TextFormat">PlainText</prop>
+    <prop name="minimumSize">455 62</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 90</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Preferred"/></prop>
+   </properties>
+  </shape>
+  <shape Name="RefreshStatus" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">4</prop>
+    <prop name="Location">12 434</prop>
+    <prop name="Size">130 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Обновить</prop><prop name="en_US.utf8">Refresh</prop><prop name="de_AT.utf8">Refresh</prop></prop>
+    <prop name="Visible">True</prop>
+    <prop name="minimumSize">130 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">130 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+  <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { statusRefresh(); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="CloseStatus" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">5</prop>
+    <prop name="Location">818 434</prop>
+    <prop name="Size">130 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Закрыть</prop><prop name="en_US.utf8">Close</prop><prop name="de_AT.utf8">Close</prop></prop>
+    <prop name="Visible">True</prop>
+    <prop name="minimumSize">130 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">130 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+  <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { panelOff(makeDynAnytype(myModuleName(),myPanelName(),makeDynAnytype())); }
+]]></script>
+   </events>
+  </shape>
+ </shapes>
+ <groups>
+  <layout parentSerial="0" Name="DptFooter" serial="1">
+   <properties>
+    <prop idx="0" name="shapeSerial">4</prop>
+    <prop idx="1" name="shapeSerial">5</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="-1" Name="DptLayout" serial="0">
+   <properties>
+    <prop idx="0" name="shapeSerial">0</prop>
+    <prop idx="1" name="shapeSerial">1</prop>
+    <prop idx="2" name="shapeSerial">2</prop>
+    <prop idx="3" name="shapeSerial">3</prop>
+    <prop idx="4" name="groupSerial">1</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">VBox</prop>
+   </properties>
+  </layout>
+ </groups>
+</panel>

@@ -87,16 +87,30 @@ Check **Addresses · `_address`**. For each DPE, supply `_address` with `_drv_id
 
 1. Add a **CTRL** manager in the project console. Choose automatic startup to run it with the project. For example, to accept requests from `ParaLab` (system 77) with manager number 87 available, use `-num 87 paraDptReceiver.ctl ParaLab:77 extend`.
 2. Replace `ParaLab:77` with the **source system** name and number. Separate multiple entries with commas and no spaces, for example `ParaLab:77,Plant:12`. The receiver checks the writing manager's system against this list and the request. Restrict write access to `_ParaGenDptInbox.Request` to trusted senders. Changes run with the destination CTRL manager's permissions.
-3. Start the manager and look for `ParaDptReceiver` and `ready` in the log. On first startup the receiver creates the service type and DP `_ParaGenDptInbox`. It also processes a request already waiting in `Request` at startup.
+3. Start the manager and look for `ParaDptReceiver` and `ready` in the log. On first startup the receiver creates the service type and DP `_ParaGenDptInbox`. It checks `Request` for a pending request at startup.
+
+If the trusted sender is offline at startup or disconnects before the write, the receiver logs `waiting for Dist` and keeps the request in the queue. Once the connection returns, it logs `Dist connected`, reads the current request again and checks the DPT structure. You do not need to resend the request. Check the next receiver log entry or the request status on the source system for the result.
 
 | Mode | Operations applied without approval on the destination |
 |---|---|
 | `extend` (default) | Create types and add DPEs while preserving existing names, types and order |
 | `extend-drop` | The same operations plus deletion of empty types with no references from other DPTs |
 
+**If removal is interrupted**, restart the receiver in `extend-drop` mode and leave the original request pending. On the first automatic removal the receiver creates a service DP named `_ParaGenDptDrop` of type `_ParaGenDptInbox` on the destination. Restrict write access to this DP to the local receiver. The existing inbox needs no changes.
+
+The receiver matches its progress record to the request, verifies earlier removals and rechecks the remaining types, their structures, DPs and references. A reply of `2 / 2` with “Already absent on restart — 1” means one type was removed before the interruption and one after. If a removed name reappears or the last removal is uncertain, the receiver declines the request. Review the types in Para before resubmitting. Do not replace pending types with identical copies while a request is queued. Name and structure checks cannot distinguish those copies.
+
 **On the source**, open the JSON under **Import to Para**, choose the destination under **Write to** and select the DPTs. Reopen **Write to → Send selected DPTs…**. Check the selection before clicking **Send request**. The receiver may apply changes immediately.
 
-The panel logs a quick reply as soon as it arrives. To check later, use **Write to → DPT request status**. The destination holds one pending request and the last reply. Wait for the result before sending another request. Resending the exact last packet returns its saved reply. If a request is rejected, fix the cause and send a new request.
+The panel logs a quick reply as soon as it arrives. The destination holds one pending request and the last reply. Wait for the result before sending another request. Resending the exact last packet returns its saved reply. If a request is rejected, fix the cause and send a new request.
+
+**DPT request status** opens a read-only table. On the source, use **Write to → DPT request status**. On the destination, select the local system under **Maintenance → System → DPT request status**. The window follows the selected system and updates automatically. Select a row to read the details.
+
+- **Processed** — the receiver verified the structure after creation or extension, or confirmed removal.
+- **Pending** — the request is still in the queue and the receiver has yet to confirm this DPT. The heading shows **Waiting for Dist** if the receiver is waiting for the source to reconnect.
+- **Needs attention** — the request ended without confirmation for this DPT. Check the reason in the row and review the types in Para before resubmitting.
+
+If the connection to the destination drops, the window marks the displayed data as stale and refreshes when it reconnects. The receiver stores details of the pending request and last reply in the service DP `_ParaGenDptStatus` of type `_ParaGenDptInbox`. Limit write access to the local receiver or the operator handling requests manually. For per-DPT details, update the libraries on both systems and restart the receiver with the new script. If details are unavailable, the window shows the overall reply for a completed request.
 
 After creating a type, import its first point with only **Data points · DP** checked and **Verify DPTs** off. Then import its settings.
 

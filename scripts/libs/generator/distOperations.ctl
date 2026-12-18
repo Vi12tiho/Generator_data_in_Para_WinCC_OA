@@ -1,4 +1,5 @@
 #uses "generator/preview.ctl"
+#uses "generator/dptStatus.ctl"
 
 // Удалённая DP всегда задаётся точным именем. Пустой выбор не расширяется
 // до всех точек, служебные и мастер-точки исключены.
@@ -58,10 +59,6 @@ string deleteReviewedDps(string prefix, int sysId, dyn_string names, dyn_dyn_str
 
 // В 3.18 функции dpType* меняют только свою систему. Через Dist передаём
 // только определения. Получатель проверяет их в CTRL или вручную в Vision.
-const string GEN_INBOX = "_ParaGenDptInbox";
-const string GEN_REQUEST = "_ParaGenDptInbox.Request";
-const string GEN_REPLY = "_ParaGenDptInbox.Reply";
-
 string genInboxCheck(string prefix) {
     string box = prefix+GEN_INBOX;
     if (!dpExists(box) || dpTypeName(box) != GEN_INBOX || !dpExists(prefix+GEN_REQUEST) || !dpExists(prefix+GEN_REPLY) ||
@@ -143,7 +140,9 @@ string genDptCheckFields(string name, mapping definition, dyn_dyn_string &el, dy
 }
 
 string genEmptyDpt(string name) {
-    if (!genUserObject(name) || !importTypeExists(name)) return distInvalid(name);
+    if (!genUserObject(name)) return distInvalid(name);
+    if (!importTypeExists(name))
+        return name+genText(" is missing without a matching removal record"," отсутствует без подтверждения удаления");
     dyn_string points = dpNames(getSystemName()+"*",name,false);
     string err = distIo(0,getLastError());
     if (err != "") return err;
@@ -218,17 +217,6 @@ string genDptOutgoing(string prefix, int sysId, dyn_string names, mapping defini
     return "";
 }
 
-// Получатель может успеть освободить Request ещё до проверки отправителем.
-// Отпечаток связывает ответ с конкретным пакетом. Источник проверяется отдельно.
-string genDptReceipt(string raw, int source) {
-    return "["+cryptoHash((string)source+"|"+raw,"SHA256")+"] ";
-}
-
-string genDptStatus(string answer) {
-    if (strlen(answer)>=67 && substr(answer,0,1)=="[" && substr(answer,65,2)=="] ") return substr(answer,67);
-    return answer;
-}
-
 string genDptSubmit(string prefix, int sysId, string raw) {
     if (prefix == getSystemName() || sysId <= 0 || !genSystemReady(prefix,sysId)) return genOffline(prefix);
     string current, answer;
@@ -247,7 +235,167 @@ string genDptSubmit(string prefix, int sysId, string raw) {
     return "";
 }
 
-string genDptIncoming(string &raw, mapping &job, dyn_dyn_string &rows) {
+// Локальная служебная точка того же типа, что и очередь. Отдельная DP
+// сохраняет совместимость со старой очередью и не затирает предыдущий Reply.
+const string GEN_DROP_LOG = "_ParaGenDptDrop";
+const string GEN_DROP_STATE = "_ParaGenDptDrop.Request";
+
+string genDropPresent(string name, bool &present) {
+    dyn_string matches = dpTypes(name,getSystemId(),true);
+    string err = distIo(0,getLastError());
+    present = matches.contains(name);
+    return err;
+}
+
+string genDropShape(string name, string &fingerprint, string &summary) {
+    string err = genEmptyDpt(name);
+    if (err!="") return err;
+    dyn_dyn_string old;
+    dyn_dyn_int codes;
+    int rc = dpTypeGet(name,old,codes,false);
+    err = distIo(rc,getLastError());
+    if (err!="") return err;
+    eraseDataFromEndInDynDyn(old,"");
+    eraseDataFromEndInDynDyn(codes,0);
+    fingerprint = cryptoHash(jsonEncode(old,true)+"|"+jsonEncode(codes,true),"SHA256");
+    summary = reviewConfig(reviewTypePaths(old,codes));
+    return "";
+}
+
+// Один и тот же JSON может прийти ещё раз. Метка времени относится именно
+// к текущей записи в Request, номер системы взят из реального _manager.
+string genDropToken(string raw, int source, string &token) {
+    time stamp;
+    int rc = dpGet(GEN_REQUEST+":_original.._stime",stamp);
+    string err = distIo(rc,getLastError());
+    if (err=="") token = genDptReceipt(raw,source)+formatTimeUTC("ISO",stamp);
+    return err;
+}
+
+string genReadDropState(string &state) {
+    state = "";
+    if (!dpExists(GEN_DROP_LOG)) return "";
+    if (dpTypeName(GEN_DROP_LOG)!=GEN_INBOX) return distInvalid(GEN_DROP_LOG);
+    int writer, sys;
+    char kind, num;
+    int rc = dpGet(GEN_DROP_STATE+":_original.._value",state,GEN_DROP_STATE+":_original.._manager",writer);
+    string err = distIo(rc,getLastError());
+    if (err!="") return err;
+    if (state!="" && (getManIdFromInt(writer,kind,num,sys)!=0 || sys!=getSystemId()))
+        return distInvalid(GEN_DROP_STATE);
+    return "";
+}
+
+// Запись о начатой операции сохраняется ДО удаления. На следующем запуске
+// она признаётся выполненной только после проверки отсутствия самого типа.
+string genMarkDrop(string token, string name, string remaining) {
+    if (!dpExists(GEN_DROP_LOG)) {
+        int rc = dpCreate(GEN_DROP_LOG,GEN_INBOX);
+        string err = distIo(rc,getLastError());
+        if (err!="") return err;
+    }
+    if (dpTypeName(GEN_DROP_LOG)!=GEN_INBOX) return distInvalid(GEN_DROP_LOG);
+    string state = jsonEncode(makeMapping("request",token,"through",name,"remaining",remaining),true);
+    int rc = dpSetWait(GEN_DROP_STATE+":_original.._value",state);
+    string err = distIo(rc,getLastError());
+    if (err!="") return err;
+    string actual;
+    err = genReadDropState(actual);
+    if (err!="") return err;
+    return state==actual ? "" : distInvalid(GEN_DROP_STATE);
+}
+
+// Порядок типов в пакете фиксирован. Для каждой позиции считаем отпечаток
+// оставшейся части справа налево. Размер записи в DP не зависит от числа типов.
+string genDropPlan(string raw, int source, dyn_string names, mapping &job, dyn_dyn_string &rows, bool recover) {
+    int through = 0;
+    string token, state, expected, err;
+    if (recover) {
+        err = genDropToken(raw,source,token);
+        if (err=="") err = genReadDropState(state);
+        if (err!="") return err;
+        if (state!="") {
+            anytype checkpoint = jsonDecode(state);
+            if (getType(checkpoint)!=MAPPING_VAR || !mappingHasKey(checkpoint,"request") ||
+                !mappingHasKey(checkpoint,"through") || !mappingHasKey(checkpoint,"remaining"))
+                return distInvalid(GEN_DROP_STATE);
+            if (checkpoint["request"]==token) {
+                through = dynContains(names,checkpoint["through"]);
+                if (through<=0) return distInvalid(GEN_DROP_STATE);
+                expected = checkpoint["remaining"];
+            }
+        }
+    }
+    mapping shapes, remaining, definitions=job["definitions"];
+    for (int i=1; i<=dynlen(names); i++) {
+        string name = names[i];
+        job["problemDpt"] = name;
+        if (!genUserObject(name) || getType(definitions[name])!=MAPPING_VAR || mappinglen(definitions[name]))
+            return distInvalid(name);
+        if (i<=through) {
+            bool present;
+            err = genDropPresent(name,present);
+            if (err!="") return err;
+            if (present) return name+genText(" exists again or removal was interrupted. Review before retrying",
+                                             " существует снова или удаление прервано. Проверьте тип перед повтором");
+            // В журнал попадают только проверенные отсутствующие типы.
+            job["dropThrough"] = i;
+            continue;
+        }
+        string fingerprint, summary;
+        err = genDropShape(name,fingerprint,summary);
+        if (err!="") return err;
+        shapes[name] = fingerprint;
+        reviewRow(rows,"Удалить DPT",name,"DPT",summary,genText("Missing","Отсутствует"),"DPT "+name);
+    }
+    job["problemDpt"] = "";
+    string suffix = "end";
+    for (int i=dynlen(names); i>through; i--) {
+        remaining[names[i]] = suffix;
+        suffix = cryptoHash(names[i]+"|"+shapes[names[i]]+"|"+suffix,"SHA256");
+    }
+    if (through>0 && suffix!=expected)
+        return genText("Remaining DPTs changed. Review before retrying","Оставшиеся DPT изменились. Проверьте типы перед повтором");
+    job["dropThrough"] = through;
+    job["dropShapes"] = shapes;
+    job["dropRemaining"] = remaining;
+    job["dropToken"] = token;
+    return "";
+}
+
+string genDropOne(string name, string raw, mapping &job, bool recover) {
+    string err;
+    if (recover) {
+        string current, last, token;
+        int source;
+        err = genMarkDrop(job["dropToken"],name,job["dropRemaining"][name]);
+        if (err!="") return err;
+        // За время сохранения отметки пакет могли отменить или заменить.
+        err = genReadInbox(getSystemName(),current,source,last);
+        if (err!="") return err;
+        if (current!=raw || source!=job["sourceId"]) return distInvalid(GEN_REQUEST);
+        err = genDropToken(current,source,token);
+        if (err!="") return err;
+        if (token!=job["dropToken"]) return distInvalid(GEN_REQUEST);
+    }
+    // Между сверкой всего пакета и этой операцией могли появиться DP или ссылки.
+    string fingerprint, summary;
+    err = genDropShape(name,fingerprint,summary);
+    if (err!="") return err;
+    if (fingerprint!=job["dropShapes"][name]) return distInvalid(name);
+    int rc = dpTypeDelete(name);
+    err = distIo(rc,getLastError());
+    if (err!="") return err;
+    bool present;
+    err = genDropPresent(name,present);
+    if (err!="") return err;
+    return present ? distInvalid(name) : "";
+}
+
+// Отдельный признак нужен фоновому приёмнику и при разборе, и при повторной
+// проверке перед записью. Режим панели по-прежнему возвращает текст ошибки.
+string genDptInspect(string &raw, mapping &job, dyn_dyn_string &rows, bool &sourceUnavailable, bool recoverDrop=false) {
+    sourceUnavailable = false;
     string answer;
     int source;
     string err = genReadInbox(getSystemName(),raw,source,answer);
@@ -256,57 +404,55 @@ string genDptIncoming(string &raw, mapping &job, dyn_dyn_string &rows) {
     if (strlen(raw)>1048576) return distInvalid(GEN_REQUEST);
     anytype decoded = jsonDecode(raw);
     if (getType(decoded)!=MAPPING_VAR) return distInvalid(GEN_REQUEST);
-    job = decoded;
     dyn_string required = makeDynString("version","source","sourceId","target","targetId","operation","definitions","sent");
-    for (int i=1; i<=dynlen(required); i++) if (!mappingHasKey(job,required[i])) return distInvalid(required[i]);
-    if (mappinglen(job)!=dynlen(required) || getType(job["sent"])!=STRING_VAR || getType(job["target"])!=STRING_VAR ||
+    if (mappinglen(decoded)!=dynlen(required)) return distInvalid(GEN_REQUEST);
+    for (int i=1; i<=dynlen(required); i++) if (!mappingHasKey(decoded,required[i])) return distInvalid(required[i]);
+    // Поля прогресса формирует только получатель, в пакете их быть не должно.
+    job = decoded;
+    if (getType(job["sent"])!=STRING_VAR || getType(job["target"])!=STRING_VAR ||
         getType(job["operation"])!=STRING_VAR || !distNumber(job["targetId"]) || !distNumber(job["sourceId"]) ||
         !distNumber(job["version"]) || job["version"]!=1 || job["target"]!=getSystemName() ||
         job["targetId"]!=getSystemId() || source==getSystemId() || job["sourceId"]!=source ||
-        getType(job["source"])!=STRING_VAR || !genSystemReady(job["source"],source) ||
+        getType(job["source"])!=STRING_VAR ||
         getType(job["definitions"])!=MAPPING_VAR || (job["operation"]!="extend" && job["operation"]!="drop"))
         return distInvalid(GEN_REQUEST);
+    if (!genSystemReady(job["source"],source)) {
+        sourceUnavailable = true;
+        return distInvalid(GEN_REQUEST);
+    }
     mapping definitions = job["definitions"];
     dyn_string names = mappingKeys(definitions);
     if (!dynlen(names)) return distInvalid("DPT");
     dynSort(names);
-    bool drop = job["operation"]=="drop";
+    if (job["operation"]=="drop") return genDropPlan(raw,source,names,job,rows,recoverDrop);
     for (int i=1; i<=dynlen(names); i++) {
         string name = names[i];
+        job["problemDpt"] = name;
         if (!genUserObject(name) || getType(definitions[name])!=MAPPING_VAR) return distInvalid(name);
-        if (drop) {
-            if (mappinglen(definitions[name])) return distInvalid(name);
-            err = genEmptyDpt(name);
-            if (err != "") return err;
-            dyn_dyn_string old;
-            dyn_dyn_int codes;
-            int rc = dpTypeGet(name,old,codes,false);
-            err = distIo(rc,getLastError());
-            if (err != "") return err;
-            eraseDataFromEndInDynDyn(old,"");
-            eraseDataFromEndInDynDyn(codes,0);
-            reviewRow(rows,"Удалить DPT",name,"DPT",reviewConfig(reviewTypePaths(old,codes)),genText("Missing","Отсутствует"),"DPT "+name);
-        } else {
-            dyn_dyn_string el;
-            dyn_dyn_int ty;
-            dyn_string refs;
-            err = genDptCheckFields(name,definitions[name],el,ty,refs);
-            if (err != "") return err;
-            err = genDptExtension(name,el,ty);
-            if (err != "") return err;
-        }
+        dyn_dyn_string el;
+        dyn_dyn_int ty;
+        dyn_string refs;
+        err = genDptCheckFields(name,definitions[name],el,ty,refs);
+        if (err != "") return err;
+        err = genDptExtension(name,el,ty);
+        if (err != "") return err;
     }
-    if (!drop) {
-        mapping points, unread;
-        rows = buildImportReview(definitions,definitions,points,makeDynString(),true,false,(bit32)0,false,unread);
-        for (int i=1; i<=dynlen(rows); i++) if (rows[i][1]=="Ошибка") return rows[i][2]+" — "+rows[i][5];
-    }
+    job["problemDpt"] = "";
+    mapping points, unread;
+    rows = buildImportReview(definitions,definitions,points,makeDynString(),true,false,(bit32)0,false,unread);
+    for (int i=1; i<=dynlen(rows); i++) if (rows[i][1]=="Ошибка") return rows[i][2]+" — "+rows[i][5];
     return "";
+}
+
+string genDptIncoming(string &raw, mapping &job, dyn_dyn_string &rows) {
+    bool sourceUnavailable;
+    return genDptInspect(raw,job,rows,sourceUnavailable);
 }
 
 // Ответ и освобождение места выполняем только для прочитанного пакета.
 // Отклонить можно и некорректный запрос, не интерпретируя его содержимое.
-string genDptReply(string raw, string status, bool repeat=false) {
+string genDptReply(string raw, string status, bool repeat=false, int confirmed=0,
+                   string problem="", string reason="") {
     string current, answer;
     int source;
     string err = genReadInbox(getSystemName(),current,source,answer);
@@ -318,36 +464,38 @@ string genDptReply(string raw, string status, bool repeat=false) {
         if (strpos(answer,receipt)!=0) return distInvalid(GEN_REPLY);
         result = answer;
     }
+    int sender = source;
     int rc = dpSetWait(GEN_REPLY+":_original.._value",result,
                        GEN_REQUEST+":_original.._value","");
     err = distIo(rc,getLastError());
     if (err != "") return err;
     err = genReadInbox(getSystemName(),current,source,answer);
     if (err != "") return err;
-    return answer==result ? "" : distInvalid(GEN_REPLY);
+    if (answer!=result) return distInvalid(GEN_REPLY);
+    if (!repeat) genDptFinish(raw,sender,result,confirmed,problem,reason=="" ? status : reason);
+    return "";
 }
 
 // Общая запись для фонового приёмника и ручного подтверждения. Повторно
 // сверяем запрос и актуальную структуру, не удаляем DP каскадно.
-string genDptApply(string raw, dyn_dyn_string reviewed, string &report) {
+string genDptApplyChecked(string raw, dyn_dyn_string reviewed, string &report, bool &sourceUnavailable, bool recoverDrop=false) {
     string fresh;
     mapping job;
     dyn_dyn_string rows;
-    string err = genDptIncoming(fresh,job,rows);
+    string err = genDptInspect(fresh,job,rows,sourceUnavailable,recoverDrop);
     if (err != "") return err;
     if (raw!=fresh || reviewed!=rows) return genText("The request or DPT changed. Review again","Запрос или DPT изменился. Повторите сравнение");
     mapping definitions = job["definitions"], results, visiting;
     dyn_string names = mappingKeys(definitions), done;
     dynSort(names);
+    int source = job["sourceId"];
+    int prior = job["operation"]=="drop" ? job["dropThrough"] : 0;
+    string progress = genDptTraceKey(getSystemName(),raw,source), problem;
+    if (!genDptProgress(progress,source,prior)) progress = "";
     for (int i=1; i<=dynlen(names); i++) {
         string name = names[i];
         if (job["operation"]=="drop") {
-            err = genEmptyDpt(name);
-            if (err=="") {
-                int rc = dpTypeDelete(name);
-                err = distIo(rc,getLastError());
-                if (err=="" && importTypeExists(name)) err = distInvalid(name);
-            }
+            if (i>job["dropThrough"]) err = genDropOne(name,raw,job,recoverDrop);
         } else {
             err = importPointType(name,definitions,definitions,results,visiting);
             if (err=="") {
@@ -362,12 +510,21 @@ string genDptApply(string raw, dyn_dyn_string reviewed, string &report) {
                 if (err=="" && (el!=actual || ty!=codes)) err = genText("DPT read-back mismatch","Структура DPT после записи не совпала");
             }
         }
-        if (err!="") { err = name+" — "+err; break; }
+        if (err!="") { problem = name; err = name+" — "+err; break; }
+        // Сначала подтверждаем фактический результат, затем двигаем счётчик.
+        if (progress!="" && i>prior && !genDptProgress(progress,source,i)) progress = "";
         done.append(name);
     }
     report = genText("Confirmed DPTs","Подтверждено DPT")+" — "+(string)dynlen(done)+" / "+(string)dynlen(names)+"  "+strjoin(done,", ");
     if (err!="") report += "  "+err;
-    string replyError = genDptReply(raw,report);
+    if (job["operation"]=="drop" && job["dropThrough"]>0)
+        report += genText("  Already absent on restart — ","  Уже отсутствовали при перезапуске — ")+(string)job["dropThrough"];
+    string replyError = genDptReply(raw,report,false,dynlen(done),problem,err);
     if (replyError!="") return report+"  "+replyError;
     return err;
+}
+
+string genDptApply(string raw, dyn_dyn_string reviewed, string &report) {
+    bool sourceUnavailable;
+    return genDptApplyChecked(raw,reviewed,report,sourceUnavailable);
 }
