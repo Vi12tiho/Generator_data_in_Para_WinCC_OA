@@ -922,6 +922,76 @@ string ceEditRange(mapping &snapshot, string tag, string address, string field, 
     return "";
 }
 
+// Форматы таблицы отделены от ceScalar: расширение Original value не меняет
+// допустимые типы границ, настроек драйвера или подстановки.
+bool ceOriginalEditable(int kind) {
+    return ceScalar(kind) || dvItemKind(kind)!=0 || kind==DPEL_LANGSTRING || kind==DPEL_TIME ||
+           kind==DPEL_BIT32 || kind==DPEL_BIT64 || kind==DPEL_CHAR || kind==DPEL_BLOB;
+}
+
+string ceKindLabel(int kind) {
+    int item = dvItemKind(kind);
+    string name = reviewTypeLabel((string)(item ? item : kind));
+    int pos = strpos(name," (");
+    if (pos>0) name=substr(name,0,pos);
+    return item ? name+"[]" : name;
+}
+
+string ceOriginalHint(int kind) {
+    if (kind==DPEL_TIME) return genText("UTC, e.g. 2026-12-16T12:30:00.000Z","Время UTC, например 2026-12-16T12:30:00.000Z");
+    if (kind==DPEL_BLOB) return genText("Hex bytes, e.g. 0x0012. Use 0x to clear.","HEX-байты, например 0x0012. Для очистки введите 0x.");
+    if (kind==DPEL_CHAR) return genText("One ASCII character or #0 to #255","Один символ ASCII или код от #0 до #255");
+    if (kind==DPEL_BIT32 || kind==DPEL_BIT64) return genText("Unsigned decimal integer","Беззнаковое целое в десятичной записи");
+    if (kind==DPEL_LANGSTRING) return genText("JSON array with one string per project language","Массив JSON из строк в порядке языков проекта. Укажите все переводы.");
+    if (dvItemKind(kind)) return genText("JSON array. Use [] to clear.","Массив JSON. Для очистки введите [].");
+    if (kind==DPEL_DPID) return genText("Link is read-only. Transfer links by name during JSON import.",
+                                       "Ссылка доступна для чтения. Для переноса по имени используйте импорт JSON.");
+    return "";
+}
+
+string ceOriginalText(int kind, anytype value) {
+    if (ceScalar(kind)) return ceScalarText(kind,value);
+    if (kind==DPEL_BIT32 || kind==DPEL_BIT64) return (string)(ulong)value;
+    if (kind==DPEL_CHAR) {
+        int n=(int)(char)value;
+        if (n<0) n+=256;
+        return n>=33 && n<=126 ? (string)(char)value : "#"+(string)n;
+    }
+    if (kind==DPEL_TIME) return formatTimeUTC("ISO",(time)value);
+    if (kind==DPEL_BLOB) return "0x"+(string)(blob)value;
+    if (kind==DPEL_LANGSTRING) return jsonEncode((dyn_string)value);
+    if (dvItemKind(kind)) {
+        return jsonEncode(value);
+    }
+    return ceDisplay(value);
+}
+
+string ceParseOriginal(int kind, string text, anytype &value) {
+    if (ceScalar(kind)) return ceParse(kind,text,value);
+    if (!ceOriginalEditable(kind)) return genText("Read-only","Только для просмотра");
+    if (kind==DPEL_BLOB) {
+        blob bytes;
+        string why=decodeOriginalBlob(text,bytes);
+        if (why=="") value=bytes;
+        return why;
+    }
+    if (kind==DPEL_CHAR) {
+        if (strlen(text)==1 && regexpIndex("^[ -~]$",text)==0) { value=(char)text; return ""; }
+        if (regexpIndex("^#[0-9]{1,3}$",text)!=0) return ceOriginalHint(kind);
+        text=substr(text,1);
+    }
+    anytype raw, parsed;
+    if (dvItemKind(kind) || kind==DPEL_LANGSTRING) {
+        raw=jsonDecode(text);
+        dyn_errClass errors=getLastError();
+        if (dynlen(errors) || getType(raw)!=DYN_ANYTYPE_VAR) return ceOriginalHint(kind);
+    } else raw=text;
+    string why=dvParse(kind,raw,parsed);
+    if (why!="") return why;
+    value=dvNative(kind,parsed);
+    return "";
+}
+
 mapping ceCell(string tag, int kind, string key) {
     tag = ceDpeTag(tag);
     string field = ceNativeKey(key);
@@ -965,8 +1035,8 @@ mapping ceCell(string tag, int kind, string key) {
         int rc = dpGet(tag + ":_original.._value",value);
         reason = ceError(rc,getLastError());
         if (reason != "") return ceUnreadField(reason);
-        shown = ceScalar(kind) ? ceScalarText(kind,value) : ceDisplay(value);
-        if (!ceScalar(kind)) reason = genText("Read-only", "Только для просмотра");
+        shown = ceOriginalText(kind,value);
+        if (!ceOriginalEditable(kind)) reason = genText("Read-only", "Только для просмотра");
     } else if (ceArchiveField(field)) {
         mapping layout;
         reason = ceArchiveLayout(tag,layout);
@@ -1246,7 +1316,7 @@ bool ceCanEdit(string field, string tag, int kind, mapping &layout, mapping &ale
     }
     if (cvConfig(ceConfig(field))) return ceConvParameter(field);
     if (isConstraint(ceConfig(field))) return ceAttribute(field)!="_type";
-    if (field == "_original.._value") return ceScalar(kind);
+    if (field == "_original.._value") return ceOriginalEditable(kind);
     if (ceConfig(field) == "_original") return sgSwitches.contains(ceAttribute(field));
     if (ceConfig(field) == CONFIG_DP_FCT_NAME) {
         mapping cell = ceNativeCell(ceDpeTag(tag),kind,field);
@@ -1292,7 +1362,8 @@ string ceDiscoverWithStatus(dyn_string dpts, string mask, mapping &catalog, int 
         for (int j = 1; j <= mappinglen(layout); j++) {
             string field = mappingGetKey(layout,j);
             if (!mappingHasKey(found,field)) {
-                string sample = ceAlarmField(field) ? ceAlarmDisplay(field,layout[field],prefix) :
+                string sample = field=="_original.._value" ? ceOriginalText(row["kind"],layout[field]) :
+                    ceAlarmField(field) ? ceAlarmDisplay(field,layout[field],prefix) :
                     ceSeparatedText(field) ? (string)layout[field] :
                     (ceArchiveField(field) || ceSmoothFields.contains(field) ? ceSettingText(field,layout[field]) : ceDisplay(layout[field]));
                 // Меняем только подпись ссылки. Само значение в layout остаётся DPID.
@@ -1573,7 +1644,12 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
         }
         return "";
     }
-    if (field == "_original.._value" || bound || active || signalFlag) {
+    if (field == "_original.._value") {
+        string why = ceParseOriginal(kind,proposed,value);
+        if (why != "") return why;
+        expected = ceOriginalText(kind,value);
+        target = address + ":" + field;
+    } else if (bound || active || signalFlag) {
         int valueKind = active || signalFlag ? DPEL_BOOL : kind;
         string reason = ceParse(valueKind,proposed,value);
         if (reason != "") return reason;

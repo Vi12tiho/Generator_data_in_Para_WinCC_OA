@@ -38,7 +38,8 @@ void uiCancelRange() {
     uiPendingRange = &quot;&quot;;
     EditorDetail.text = &quot;&quot;;
     EditorCopy.text = genText(&quot;Copy&quot;, &quot;Копировать&quot;);
-    EditorFill.text = genText(&quot;Fill&quot;, &quot;Заполнить&quot;);
+    EditorFill.text = genText(&quot;Fill selection&quot;, &quot;По выделению&quot;);
+    EditorFillColumn.text = genText(&quot;Fill column&quot;,&quot;Весь столбец&quot;);
 }
 
 // Номера строк относятся к полному снимку. Фильтр меняет только видимость,
@@ -58,6 +59,7 @@ bool uiRowMatches(int row) {
                  strpos(strtolower((string)item[&quot;dpt&quot;]),uiSearchTerm) &gt;= 0;
     bool edited = uiRowFilter == &quot;edited&quot;;
     bool state = uiRowFilter == &quot;&quot;;
+    if (!match) match = strpos(strtolower(ceKindLabel(item[&quot;kind&quot;])),uiSearchTerm)&gt;=0;
     if (match &amp;&amp; state) return true;
     mapping cells = item[&quot;cells&quot;];
     bool hasEdits = mappinglen(uiDirty) &gt; 0, hasErrors = mappinglen(uiProblems) &gt; 0;
@@ -147,6 +149,9 @@ void uiShow(string page) {
     EditorOnlyErrors.visible(bulk);
     EditorShowAll.visible(bulk);
     EditorProblemRows.visible(false);
+    EditorClipboardTitle.visible(bulk);
+    EditorFillTitle.visible(bulk);
+    EditorCheckTitle.visible(bulk);
     EditorCopy.visible(bulk);
     EditorPaste.visible(bulk);
     bool withPoll = bulk &amp;&amp; uiFields.contains(cePollField), withMode = false;
@@ -158,7 +163,8 @@ void uiShow(string page) {
         if (ceAlarmField(field)) withClasses = true;
         if (ceArchiveField(field)) withGroups = true;
     }
-    EditorFillLabel.visible(bulk &amp;&amp; !withClasses &amp;&amp; !withGroups &amp;&amp; !withArchive &amp;&amp; !withPoll &amp;&amp; !withMode);
+    EditorFillLabel.visible(bulk);
+    EditorFillColumn.visible(bulk);
     EditorArchiveMode.visible(withMode);
     EditorPollGroup.visible(withPoll);
     EditorAlertClass.visible(withClasses);
@@ -176,11 +182,14 @@ void uiShow(string page) {
     EditorFieldTree.visible(fields);
     EditorFieldFilter.visible(fields);
     EditorFindField.visible(fields);
+    EditorClearFields.visible(fields);
+    EditorClearMatches.visible(fields);
     EditorUseFields.visible(fields);
     EditorPickDpt.enabled(editing || picking);
     EditorMask.enabled(editing);
     EditorRead.enabled(editing);
     EditorPickFields.enabled(editing);
+    EditorFieldsLabel.visible(!fields);
     if (bulk) uiRowCount();
     else EditorFieldsLabel.text = dynlen(uiFields) ? (genText(&quot;Fields: &quot;, &quot;Полей: &quot;) + (string)dynlen(uiFields)) : &quot;&quot;;
     EditorBack.visible(fields || review || page == &quot;result&quot;);
@@ -227,6 +236,19 @@ void uiRestoreSelection() {
 }
 
 void uiInit() {
+    string plain=&quot;border: none; background: transparent; padding: 0px;&quot;;
+    EditorClipboardTitle.styleSheet(plain);
+    EditorFillTitle.styleSheet(plain);
+    EditorCheckTitle.styleSheet(plain);
+    EditorFillLabel.styleSheet(plain);
+    EditorClipboardTitle.text=genText(&quot;Clipboard&quot;,&quot;Буфер обмена&quot;);
+    EditorFillTitle.text=genText(&quot;Bulk fill&quot;,&quot;Массовое заполнение&quot;);
+    EditorCheckTitle.text=genText(&quot;Review and apply&quot;,&quot;Проверка и запись&quot;);
+    EditorGrid.enableColumnResize(true);
+    EditorMaskLabel.styleSheet(plain);
+    EditorFieldsLabel.styleSheet(plain);
+    EditorFillLabel.text=genText(&quot;Value&quot;,&quot;Значение&quot;);
+    EditorMaskLabel.text=genText(&quot;DPE filter&quot;,&quot;Маска DPE&quot;);
     uiSystem = isDollarDefined(&quot;$genSystem&quot;) ? getDollarValue(&quot;$genSystem&quot;) : getSystemName();
     uiSystemId = isDollarDefined(&quot;$genSystemId&quot;) ? (int)getDollarValue(&quot;$genSystemId&quot;) : getSystemId(uiSystem);
     if (!genSystemReady(uiSystem,uiSystemId)) {
@@ -518,14 +540,14 @@ string uiShortTitle(string field) {
 }
 
 // Внутреннее имя столбца таблицы не зависит от точек и номеров в адресе Para.
+const int uiFixedColumns = 3; // DPT, DP / DPE и тип значения.
 void uiColumns() {
     int size = dynlen(uiFields);
-    for (int n = uiColumnCount; n &gt; size; n--) EditorGrid.deleteColumn(n+1);
+    for (int n = uiColumnCount; n &gt; size; n--) EditorGrid.deleteColumn(n+uiFixedColumns-1);
     for (int n = uiColumnCount+1; n &lt;= size; n++) {
-        EditorGrid.insertColumn(n+1);
-        EditorGrid.columnName(n+1,&quot;f&quot; + (string)n);
-        EditorGrid.columnWidth(n+1,225);
-        EditorGrid.columnEditable(n+1,true);
+        EditorGrid.insertColumn(n+uiFixedColumns-1);
+        EditorGrid.columnName(n+uiFixedColumns-1,&quot;f&quot; + (string)n);
+        EditorGrid.columnEditable(n+uiFixedColumns-1,true);
     }
     uiColumnCount = size;
     uiColumnByField.clear();
@@ -545,8 +567,9 @@ void uiColumns() {
         // Название конфига нужно в заголовке лишь при совпадении коротких подписей.
         if ((int)titleCounts[title] &gt; 1) title += &quot; · &quot; + ceConfig(field);
         uiFieldTitles[field] = title;
-        EditorGrid.columnHeader(i+1,title);
-        EditorGrid.columnHeaderToolTip(i+1,ceFieldLabel(field) + &quot;\n&quot; + uiFieldTip(field));
+        EditorGrid.columnWidth(i+uiFixedColumns-1,size==1 ? 500 : (size==2 ? 258 : 225));
+        EditorGrid.columnHeader(i+uiFixedColumns-1,title);
+        EditorGrid.columnHeaderToolTip(i+uiFixedColumns-1,ceFieldLabel(field) + &quot;\n&quot; + uiFieldTip(field));
     }
 }
 
@@ -572,31 +595,66 @@ void uiFillCell(int row,string field,mapping cell) {
     else if (present &amp;&amp; reason != &quot;&quot; &amp;&amp; value == &quot;&quot;) display = genText(&quot;Read-only&quot;, &quot;Только чтение&quot;);
     string hint = uiFieldTip(field) + &quot;\n&quot; + (present &amp;&amp; reason == &quot;&quot; &amp;&amp; value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : uiReviewValue(field,display));
     if (reason != &quot;&quot;) hint += &quot;\n&quot; + reason;
+    if (field==&quot;_original.._value&quot;) hint+=&quot;\n&quot;+ceOriginalHint(uiSnapshot[uiRows[row+1]][&quot;kind&quot;]);
     EditorGrid.cellValueRC(row,col,display);
     EditorGrid.cellEditableRC(row,col,present &amp;&amp; reason == &quot;&quot;);
     EditorGrid.cellToolTipRC(row,col,hint);
     EditorGrid.cellForeColRC(row,col,!present || reason != &quot;&quot; ? &quot;{91,98,104}&quot; : &quot;_WindowText&quot;);
 }
 
-void uiFillGrid() {
+// Нативная сортировка меняет порядок строк виджета отдельно от uiRows.
+// Сортируем имена тегов сами. Значения, правки и ошибки привязаны к тегу и полю.
+string uiSortedColumn;
+bool uiAscending;
+
+string uiGridTitle(string col) {
+    if (col==&quot;dpt&quot;) return &quot;DPT&quot;;
+    if (col==&quot;tag&quot;) return &quot;DP / DPE&quot;;
+    if (col==&quot;kind&quot;) return genText(&quot;DPE type&quot;,&quot;Тип DPE&quot;);
+    return uiFieldTitles[uiFieldByColumn[col]];
+}
+
+void uiGridHeaders() {
+    for (int i=0; i&lt;uiFixedColumns+uiColumnCount; i++) {
+        string col=EditorGrid.columnToName(i);
+        string title=uiGridTitle(col);
+        if (uiSortedColumn==col) title=(uiAscending ? &quot;▲ &quot; : &quot;▼ &quot;)+title;
+        EditorGrid.columnHeader(i,title);
+    }
+}
+
+void uiFillGrid(bool sorting = false) {
     uiCancelRange();
-    uiProblems.clear();
     uiHiddenRows.clear();
     EditorGrid.deleteAllLines();
-    uiColumns();
+    if (!sorting) {
+        uiProblems.clear();
+        uiSortedColumn=&quot;&quot;;
+        uiColumns();
+    }
+    uiGridHeaders();
     EditorGrid.tableMode(TABLE_SELECT_MULTIPLE);
     EditorGrid.selectByClick(TABLE_SELECT_LINE_COLUMN);
     for (int i = 1; i &lt;= dynlen(uiRows); i++) {
         string tag = uiRows[i];
         mapping row = uiSnapshot[tag], cells = row[&quot;cells&quot;];
-        EditorGrid.appendLine(&quot;dpt&quot;,(string)row[&quot;dpt&quot;],&quot;tag&quot;,tag);
+        string typeLabel=ceKindLabel(row[&quot;kind&quot;]);
+        EditorGrid.appendLine(&quot;dpt&quot;,(string)row[&quot;dpt&quot;],&quot;tag&quot;,tag,&quot;kind&quot;,typeLabel);
+        string hint=ceOriginalHint(row[&quot;kind&quot;]);
+        EditorGrid.cellToolTipRC(i-1,&quot;kind&quot;,typeLabel+(hint==&quot;&quot; ? &quot;&quot; : &quot; · &quot;+hint));
         EditorGrid.cellToolTipRC(i-1,&quot;dpt&quot;,(string)row[&quot;dpt&quot;]);
         EditorGrid.cellToolTipRC(i-1,&quot;tag&quot;,tag);
         for (int j = 1; j &lt;= dynlen(uiFields); j++) {
             string field = uiFields[j];
             uiFillCell(i-1,field,cells[field]);
+            if (sorting &amp;&amp; (mappinglen(uiDirty) || mappinglen(uiProblems))) {
+                string id=uiCellId(tag,field);
+                if (mappingHasKey(uiDirty,id)) uiPaint(i-1,field,uiDirty[id],true);
+                else if (mappingHasKey(uiProblems,id)) uiPaint(i-1,field,cells[field][&quot;text&quot;],false);
+            }
         }
     }
+    if (dynlen(uiRows)) EditorGrid.lineVisible(0);
 }
 
 // Ручная правка и вставка используют один снимок, подсветку и список изменений.
@@ -626,7 +684,9 @@ void uiClickCell(int row,string col,string value) {
     string reason = cell[&quot;reason&quot;];
     string detail = value == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : uiReviewValue(field,value);
     if (reason != &quot;&quot;) detail += &quot;\n&quot; + reason;
-    EditorDetail.text = tag + &quot; · &quot; + field + &quot;\n&quot; + detail;
+    int kind=uiSnapshot[tag][&quot;kind&quot;];
+    if (field==&quot;_original.._value&quot; &amp;&amp; ceOriginalHint(kind)!=&quot;&quot;) detail+=&quot;\n&quot;+ceOriginalHint(kind);
+    EditorDetail.text = tag + &quot; · &quot; + ceKindLabel(kind) + &quot; · &quot; + field + &quot;\n&quot; + detail;
     if (!(bool)cell[&quot;present&quot;] || reason != &quot;&quot;) return;
     uiEditCell(row,field,value);
     string id = uiCellId(tag,field);
@@ -644,13 +704,14 @@ bool uiConfirmRectangle(string action, dyn_int rows, dyn_string cols, string val
     string key = jsonEncode(makeMapping(&quot;action&quot;,action,&quot;rows&quot;,rows,&quot;columns&quot;,cols,&quot;value&quot;,value));
     if (key == previous) return true;
     uiPendingRange = key;
-    if (action == &quot;copy&quot;) EditorCopy.text = genText(&quot;Copy block&quot;,&quot;Копировать блок&quot;);
+    if (action == &quot;copy&quot;) EditorCopy.text = genText(&quot;Copy block&quot;,&quot;Весь блок&quot;);
     else EditorFill.text = genText(&quot;Fill block&quot;,&quot;Заполнить блок&quot;);
     dyn_string titles;
     for (int j = 1; j &lt;= dynlen(cols); j++) {
         string col = cols[j];
         if (col == &quot;dpt&quot;) titles.append(&quot;DPT&quot;);
         else if (col == &quot;tag&quot;) titles.append(&quot;DP / DPE&quot;);
+        else if (col == &quot;kind&quot;) titles.append(genText(&quot;DPE type&quot;,&quot;Тип DPE&quot;));
         else titles.append(uiFieldTitles[uiFieldByColumn[col]]);
     }
     EditorDetail.text = uiRows[rows[1]+1] + &quot; … &quot; + uiRows[rows[dynlen(rows)]+1] + &quot;\n&quot; + strjoin(titles,&quot; · &quot;);
@@ -732,7 +793,7 @@ void uiBulk(string action) {
     dynSort(rows);
     dynSort(indices);
     if (rows[1] &lt; 0 || rows[dynlen(rows)] &gt;= dynlen(uiRows) ||
-        indices[1] &lt; 0 || indices[dynlen(indices)] &gt;= uiColumnCount+2) {
+        indices[1] &lt; 0 || indices[dynlen(indices)] &gt;= uiColumnCount+uiFixedColumns) {
         EditorStatus.text = genText(&quot;Select cells within the loaded table.&quot;,&quot;Выделите ячейки в пределах прочитанной таблицы.&quot;);
         return;
     }
@@ -751,12 +812,51 @@ void uiBulk(string action) {
         if (!mappingHasKey(uiHiddenRows,i)) visibleRows.append(i);
     dyn_dyn_string data;
     string fill;
-    if (action == &quot;paste&quot;) {
+    if (action == &quot;column&quot;) {
+        if (dynlen(indices)!=1) {
+            EditorStatus.text=genText(&quot;Select one column.&quot;,&quot;Выберите один столбец.&quot;);
+            return;
+        }
+        string col=EditorGrid.columnToName(indices[1]);
+        if (!mappingHasKey(uiFieldByColumn,col)) {
+            EditorStatus.text=genText(&quot;Select a data column.&quot;,&quot;Выберите столбец с данными.&quot;);
+            return;
+        }
+        fill=EditorFillValue.text;
+        if (fill==&quot;&quot;) {
+            EditorStatus.text=genText(&quot;Enter a value to fill the column.&quot;,&quot;Введите значение для заполнения столбца.&quot;);
+            return;
+        }
+        // Выбор определяет столбец. Набор строк фиксируем до срабатывания фильтра «Только изменения».
+        rows.clear();
+        string field=uiFieldByColumn[col];
+        int writable=0;
+        for (int i=0;i&lt;dynlen(uiRows);i++) {
+            if (mappingHasKey(uiHiddenRows,i)) continue;
+            rows.append(i);
+            mapping cell=uiSnapshot[uiRows[i+1]][&quot;cells&quot;][field];
+            if (cell[&quot;present&quot;] &amp;&amp; cell[&quot;reason&quot;]==&quot;&quot;) writable++;
+        }
+        if (!writable) {
+            EditorStatus.text=genText(&quot;No editable cells in view.&quot;,&quot;У видимых строк нет доступных для правки ячеек этого столбца.&quot;);
+            return;
+        }
+        string confirmation=jsonEncode(makeMapping(&quot;column&quot;,field,&quot;rows&quot;,rows,&quot;value&quot;,fill,&quot;mode&quot;,uiChosenMode));
+        if (confirmation!=previous) {
+            uiPendingRange=confirmation;
+            EditorFillColumn.text=genText(&quot;Confirm&quot;,&quot;Подтвердить&quot;);
+            EditorDetail.text=ceFieldLabel(field)+&quot; → &quot;+fill;
+            EditorStatus.text=genText(&quot;Fill visible cells: &quot;,&quot;Заполнить доступные ячейки: &quot;)+(string)writable+
+                genText(&quot; of &quot;,&quot; из &quot;)+(string)dynlen(rows)+genText(&quot;. Click Confirm. Hidden rows will stay unchanged.&quot;,
+                &quot;. Нажмите «Подтвердить». Скрытые строки останутся без изменений.&quot;);
+            return;
+        }
+    } else if (action == &quot;paste&quot;) {
         if (dynlen(rows) != 1 || dynlen(indices) != 1) {
             EditorStatus.text = genText(&quot;Select one starting cell for the paste.&quot;,&quot;Выберите одну ячейку для начала вставки.&quot;);
             return;
         }
-        string why = ceClipboardTable(getClipboardText(),dynlen(visibleRows),uiColumnCount+2-indices[1],data);
+        string why = ceClipboardTable(getClipboardText(),dynlen(visibleRows),uiColumnCount+uiFixedColumns-indices[1],data);
         if (why != &quot;&quot;) { EditorStatus.text = why; return; }
         for (int i = 2; i &lt;= dynlen(data); i++) rows.append(visibleRows[i]);
         for (int j = 1; j &lt; dynlen(data[1]); j++) indices.append(indices[1]+j);
@@ -777,7 +877,7 @@ void uiBulk(string action) {
     // Номера выделенных столбцов соответствуют их текущему порядку на экране.
     dyn_string cols;
     for (int j = 1; j &lt;= dynlen(indices); j++) cols.append(EditorGrid.columnToName(indices[j]));
-    if (action != &quot;paste&quot; &amp;&amp; !uiConfirmRectangle(action,rows,cols,fill,previous)) return;
+    if (action != &quot;paste&quot; &amp;&amp; action != &quot;column&quot; &amp;&amp; !uiConfirmRectangle(action,rows,cols,fill,previous)) return;
     uiBusy = true;
     EditorDetail.text = &quot;&quot;;
     if (action == &quot;copy&quot;) uiCopyRange(rows,cols);
@@ -823,6 +923,84 @@ dyn_mapping uiGridChanges() {
     return changes;
 }
 
+// Сравниваем десятичный порядок и значащие цифры, не округляя LONG/ULONG
+// через float. Отдельный ключ для отрицательных чисел сортируется наоборот.
+dyn_string uiOrderKey(string tag, string value, bool numeric) {
+    if (value == &quot;&quot;) return makeDynString(&quot;1&quot;,&quot;&quot;,&quot;&quot;,&quot;&quot;,tag);
+    string v = strtolower(value);
+    if (!numeric || regexpIndex(&quot;^[+-]?([0-9]+([.,][0-9]*)?|[.,][0-9]+)(e[+-]?[0-9]{1,4})?$&quot;,v) != 0)
+        return makeDynString(&quot;0&quot;,&quot;3&quot;,v,&quot;&quot;,tag);
+    bool negative = substr(v,0,1)==&quot;-&quot;;
+    if (negative || substr(v,0,1)==&quot;+&quot;) v=substr(v,1);
+    int e=strpos(v,&quot;e&quot;), power=0;
+    if (e&gt;=0) {
+        power=(int)substr(v,e+1);
+        v=substr(v,0,e);
+    }
+    strreplace(v,&quot;,&quot;,&quot;.&quot;);
+    int dot=strpos(v,&quot;.&quot;);
+    power += dot&lt;0 ? strlen(v) : dot;
+    strreplace(v,&quot;.&quot;,&quot;&quot;);
+    int first=0, last=strlen(v)-1;
+    while (first&lt;=last &amp;&amp; substr(v,first,1)==&quot;0&quot;) first++;
+    if (first&gt;last) return makeDynString(&quot;0&quot;,&quot;1&quot;,&quot;&quot;,&quot;&quot;,tag);
+    while (last&gt;first &amp;&amp; substr(v,last,1)==&quot;0&quot;) last--;
+    string digits;
+    sprintf(digits,&quot;%09d&quot;,100000000+power-first);
+    digits+=substr(v,first,last-first+1);
+    if (negative) return makeDynString(&quot;0&quot;,&quot;0&quot;,&quot;&quot;,digits,tag);
+    return makeDynString(&quot;0&quot;,&quot;2&quot;,digits,&quot;&quot;,tag);
+}
+
+void uiSortGrid(string column) {
+    if (uiBusy || uiMode!=&quot;edit&quot; || !dynlen(uiRows)) return;
+    bool data = mappingHasKey(uiFieldByColumn,column);
+    if (!data &amp;&amp; column!=&quot;dpt&quot; &amp;&amp; column!=&quot;tag&quot; &amp;&amp; column!=&quot;kind&quot;) return;
+    uiBusy=true;
+    try {
+        bool asc = column!=uiSortedColumn || !uiAscending;
+        string field = data ? (string)uiFieldByColumn[column] : &quot;&quot;;
+        // Берём также текст, который пользователь только что ввёл перед щелчком
+        // по заголовку. Снимок Para до и после сортировки остаётся прежним.
+        dyn_mapping pending = uiGridChanges();
+        mapping edits;
+        for (int i=1; i&lt;=dynlen(pending); i++) {
+            mapping item=pending[i];
+            edits[uiCellId(item[&quot;tag&quot;],item[&quot;field&quot;])]=item[&quot;after&quot;];
+        }
+        dyn_dyn_string order;
+        for (int i=1; i&lt;=dynlen(uiRows); i++) {
+            string tag=uiRows[i], value;
+            mapping row=uiSnapshot[tag];
+            if (column==&quot;tag&quot;) value=tag;
+            else if (column==&quot;dpt&quot;) value=row[&quot;dpt&quot;];
+            else if (column==&quot;kind&quot;) value=ceKindLabel(row[&quot;kind&quot;]);
+            else {
+                string id=uiCellId(tag,field);
+                mapping cell=row[&quot;cells&quot;][field];
+                if (cell[&quot;present&quot;]) value=mappingHasKey(edits,id) ? (string)edits[id] : (string)cell[&quot;text&quot;];
+            }
+            order.append(uiOrderKey(tag,value,data));
+        }
+        // Пустые и ненастроенные поля всегда внизу. При равенстве сортируем по DPE.
+        if (dynDynSort(order,makeDynInt(1,2,3,4,5),makeDynBool(true,asc,asc,!asc,true))&lt;0) {
+            EditorStatus.text=genText(&quot;Could not sort the table.&quot;,&quot;Не удалось отсортировать таблицу.&quot;);
+            return;
+        }
+        uiCancelRange();
+        EditorDetail.text=&quot;&quot;;
+        uiDirty=edits;
+        for (int i=1; i&lt;=dynlen(order); i++) uiRows[i]=order[i][5];
+        uiSortedColumn=column;
+        uiAscending=asc;
+        uiFillGrid(true);
+        uiRefreshRows();
+        EditorReset.visible(mappinglen(uiDirty)&gt;0);
+        EditorStatus.text=genText(&quot;Sorted by &quot;,&quot;Сортировка по полю «&quot;)+uiGridTitle(column)+
+            (asc ? genText(&quot; · ascending&quot;,&quot;» по возрастанию&quot;) : genText(&quot; · descending&quot;,&quot;» по убыванию&quot;));
+    } finally { uiBusy=false; }
+}
+
 bool uiHasChanges() {
     if (!dynlen(uiGridChanges())) return false;
     EditorStatus.text = genText(&quot;There are unsaved edits. Apply them or click Discard edits.&quot;, &quot;Есть правки в таблице. Подтвердите их или нажмите «Сбросить правки».&quot;);
@@ -836,6 +1014,33 @@ void uiAddBranch(string id,string parent,string label) {
     uiBranches[id] = parent;
 }
 
+bool uiFieldMatches(string field,string query) {
+    mapping info=uiCatalog[field];
+    string search=field+&quot; &quot;+(string)info[&quot;group&quot;]+&quot; &quot;+(string)info[&quot;label&quot;];
+    return query==&quot;&quot; || strpos(strtolower(search),query)&gt;=0;
+}
+
+// Сбрасываем только флажки в окне выбора. «Отмена» оставит прочитанные столбцы.
+void uiClearFields(bool matchesOnly) {
+    if (uiBusy || uiMode!=&quot;fields&quot;) return;
+    string query=strtolower(EditorFieldFilter.text);
+    if (matchesOnly &amp;&amp; query==&quot;&quot;) {
+        EditorStatus.text=genText(&quot;Enter a filter or click Clear all.&quot;,&quot;Укажите фильтр или нажмите «Снять все».&quot;);
+        return;
+    }
+    if (matchesOnly) uiFindFields();
+    int cleared=0, kept=0;
+    for (int i=1;i&lt;=dynlen(uiCatalogKeys);i++) {
+        string field=uiCatalogKeys[i];
+        if (!EditorFieldTree.isChecked(field)) continue;
+        if (matchesOnly &amp;&amp; !uiFieldMatches(field,query)) { kept++; continue; }
+        EditorFieldTree.setChecked(field,false);
+        cleared++;
+    }
+    EditorStatus.text=genText(&quot;Cleared: &quot;,&quot;Снято отметок: &quot;)+(string)cleared+
+                      genText(&quot;. Still selected: &quot;,&quot;. Осталось: &quot;)+(string)kept;
+}
+
 void uiFindFields() {
     string query = strtolower(EditorFieldFilter.text);
     mapping visibleBranches;
@@ -843,8 +1048,7 @@ void uiFindFields() {
     for (int i = 1; i &lt;= dynlen(uiCatalogKeys); i++) {
         string field = uiCatalogKeys[i];
         mapping info = uiCatalog[field];
-        string search = field + &quot; &quot; + (string)info[&quot;group&quot;] + &quot; &quot; + (string)info[&quot;label&quot;];
-        bool show = query == &quot;&quot; || strpos(strtolower(search),query) &gt;= 0;
+        bool show = uiFieldMatches(field,query);
         EditorFieldTree.setVisible(field,show);
         if (!show) continue;
         found++;
@@ -858,16 +1062,33 @@ void uiFindFields() {
         EditorFieldTree.setVisible(id,show);
         if (show &amp;&amp; query != &quot;&quot;) EditorFieldTree.setOpen(id,true);
     }
+    // После поиска прежний атрибут может остаться выбранным в скрытой ветке.
+    dyn_string selected = EditorFieldTree.selectedItems();
+    if (dynlen(selected) &amp;&amp; mappingHasKey(uiCatalog,selected[1]) &amp;&amp; uiFieldMatches(selected[1],query))
+        uiFieldDetail(selected[1]);
+    else EditorDetail.text = &quot;&quot;;
     EditorStatus.text = genText(&quot;Fields found: &quot;, &quot;Найдено полей: &quot;) + (string)found + &quot;. &quot; +
                         (uiCatalogNotice == &quot;&quot; ? genText(&quot;Select fields and click Show in table.&quot;, &quot;Отметьте поля и нажмите «В таблицу».&quot;) : uiCatalogNotice);
+}
+
+// Ключ дерева уже содержит номер диапазона, группы или шага. Для общих
+// свойств показываем функции CTRL, которыми редактор обращается к Para.
+string uiCtrlPrefix(string field) {
+    string methods;
+    if (field == ceDescriptionField) methods = &quot;dpGetDescription / dpSetDescription&quot;;
+    else if (field == ceFormatField) methods = &quot;dpGetFormat / dpSetFormat&quot;;
+    else if (field == ceAliasField) methods = &quot;dpGetAlias / dpSetAlias&quot;;
+    else if (field == &quot;_common.._unit&quot;) methods = &quot;dpGetUnit / dpSetUnit&quot;;
+    return &quot;CTRL · &quot; + (methods == &quot;&quot; ? &quot;&quot; : methods + &quot;\n&quot;);
 }
 
 void uiFieldDetail(string field) {
     if (!mappingHasKey(uiCatalog,field)) { EditorDetail.text = &quot;&quot;; return; }
     mapping info = uiCatalog[field];
-    if (mappingHasKey(info,&quot;reason&quot;)) { EditorDetail.text = field + &quot;\n&quot; + (string)info[&quot;reason&quot;]; return; }
+    string name = uiCtrlPrefix(field) + field;
+    if (mappingHasKey(info,&quot;reason&quot;)) { EditorDetail.text = name + &quot;\n&quot; + (string)info[&quot;reason&quot;]; return; }
     string example = info[&quot;sample&quot;];
-    EditorDetail.text = field + &quot;\n&quot; + (string)info[&quot;label&quot;] + genText(&quot; · Found on &quot;, &quot; · Есть у &quot;) + (string)info[&quot;count&quot;] + genText(&quot; of &quot;, &quot; из &quot;) + (string)uiCatalogRows
+    EditorDetail.text = name + &quot;\n&quot; + (string)info[&quot;label&quot;] + genText(&quot; · Found on &quot;, &quot; · Есть у &quot;) + (string)info[&quot;count&quot;] + genText(&quot; of &quot;, &quot; из &quot;) + (string)uiCatalogRows
                       + genText(&quot; DPEs. Sample: &quot;, &quot; DPE. Пример: &quot;) + (example == &quot;&quot; ? genText(&quot;empty value&quot;, &quot;пустое значение&quot;) : example);
 }
 
@@ -889,8 +1110,14 @@ void uiFillFields() {
         EditorFieldTree.setText(field,1,(string)info[&quot;count&quot;] + &quot; / &quot; + (string)uiCatalogRows);
         EditorFieldTree.setText(field,2,example == &quot;&quot; ? genText(&quot;(empty)&quot;, &quot;(пусто)&quot;) : example);
         EditorFieldTree.setText(field,3,(bool)info[&quot;editable&quot;] ? genText(&quot;Editable&quot;, &quot;Редактирование&quot;) : genText(&quot;Read-only&quot;, &quot;Только чтение&quot;));
-        EditorFieldTree.setToolTip(field,0,ceFieldLabel(field) + &quot;\n&quot; + (mappingHasKey(info,&quot;reason&quot;) ? (string)info[&quot;reason&quot;] : uiFieldTip(field)));
-        EditorFieldTree.setToolTip(field,2,example == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : example);
+        // Имя CTRL остаётся видно и в столбце примера, и у недоступных полей.
+        string prefix = uiCtrlPrefix(field);
+        string name = prefix + field;
+        string tip = mappingHasKey(info,&quot;reason&quot;) ? name + &quot;\n&quot; + (string)info[&quot;reason&quot;] : prefix + uiFieldTip(field);
+        EditorFieldTree.setToolTip(field,0,tip + &quot;\n&quot; + ceFieldLabel(field));
+        EditorFieldTree.setToolTip(field,1,name);
+        EditorFieldTree.setToolTip(field,2,name + &quot;\n&quot; + (example == &quot;&quot; ? genText(&quot;Empty value&quot;, &quot;Пустое значение&quot;) : example));
+        EditorFieldTree.setToolTip(field,3,tip);
         EditorFieldTree.setCheckable(field,true);
         if (uiFields.contains(field) || (!dynlen(uiFields) &amp;&amp; field == &quot;_original.._value&quot;)) {
             EditorFieldTree.setChecked(field,true);
@@ -1384,20 +1611,19 @@ void uiBack() {
 ]]></script>
    </events>
   </shape>
-  <shape Name="EditorMaskLabel" shapeType="PRIMITIVE_TEXT" layerId="0">
+  <shape Name="EditorMaskLabel" shapeType="TEXT_FIELD" layerId="0">
    <properties>
     <prop name="serialId">1</prop>
     <prop name="Location">247 12</prop>
     <prop name="Size">90 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_WindowText</prop>
-    <prop name="Fit">False</prop>
-    <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Маска DPE</prop><prop name="en_US.utf8">DPE pattern</prop><prop name="de_AT.utf8">DPE pattern</prop></prop>
     <prop name="minimumSize">90 34</prop>
-    <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
     <prop name="maximumSize">90 34</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+    <prop name="Editable">False</prop>
    </properties>
   </shape>
   <shape Name="EditorMask" shapeType="TEXT_FIELD" layerId="0">
@@ -1437,20 +1663,19 @@ void uiBack() {
 ]]></script>
    </events>
   </shape>
-  <shape Name="EditorFieldsLabel" shapeType="PRIMITIVE_TEXT" layerId="0">
+  <shape Name="EditorFieldsLabel" shapeType="TEXT_FIELD" layerId="0">
    <properties>
     <prop name="serialId">4</prop>
     <prop name="Location">247 54</prop>
-    <prop name="Size">151 34</prop>
+    <prop name="Size">123 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_WindowText</prop>
-    <prop name="Fit">False</prop>
-    <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
     <prop name="Text"><prop name="ru_RU.utf8"></prop><prop name="en_US.utf8"></prop><prop name="de_AT.utf8"></prop></prop>
-    <prop name="minimumSize">151 34</prop>
-    <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
-    <prop name="maximumSize">151 34</prop>
+    <prop name="minimumSize">123 34</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">123 34</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+    <prop name="Editable">False</prop>
    </properties>
   </shape>
   <shape Name="EditorPickFields" shapeType="PUSH_BUTTON" layerId="0">
@@ -1476,17 +1701,17 @@ void uiBack() {
   <shape Name="EditorCopy" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">25</prop>
-    <prop name="Location">700 54</prop>
-    <prop name="Size">142 34</prop>
+    <prop name="Location">10 596</prop>
+    <prop name="Size">105 32</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Копировать</prop><prop name="en_US.utf8">Copy</prop><prop name="de_AT.utf8">Copy</prop></prop>
     <prop name="Visible">False</prop>
     <prop name="ToolTipText"><prop name="ru_RU.utf8">Выделите диапазон мышью. В буфер попадут видимые значения без заголовков.</prop><prop name="en_US.utf8">Drag over a range to copy the displayed values without headers.</prop><prop name="de_AT.utf8">Drag over a range to copy the displayed values without headers.</prop></prop>
-    <prop name="minimumSize">142 34</prop>
+    <prop name="minimumSize">105 32</prop>
     <prop name="layoutAlignment">AlignNone</prop>
-    <prop name="maximumSize">142 34</prop>
+    <prop name="maximumSize">105 32</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
@@ -1497,17 +1722,17 @@ void uiBack() {
   <shape Name="EditorPaste" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">26</prop>
-    <prop name="Location">848 54</prop>
-    <prop name="Size">164 34</prop>
+    <prop name="Location">116 596</prop>
+    <prop name="Size">96 32</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
     <prop name="BackColor">_Button</prop>
-    <prop name="Text"><prop name="ru_RU.utf8">Вставить из Excel</prop><prop name="en_US.utf8">Paste from Excel</prop><prop name="de_AT.utf8">Paste from Excel</prop></prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Вставить</prop><prop name="en_US.utf8">Paste</prop><prop name="de_AT.utf8">Paste</prop></prop>
     <prop name="Visible">False</prop>
     <prop name="ToolTipText"><prop name="ru_RU.utf8">Скопируйте значения без заголовков. Выберите одну начальную ячейку. Пустые и закрытые ячейки пропускаются.</prop><prop name="en_US.utf8">Copy cells without headers and select one starting cell. Empty and read-only cells are skipped.</prop><prop name="de_AT.utf8">Copy cells without headers and select one starting cell. Empty and read-only cells are skipped.</prop></prop>
-    <prop name="minimumSize">164 34</prop>
+    <prop name="minimumSize">96 32</prop>
     <prop name="layoutAlignment">AlignNone</prop>
-    <prop name="maximumSize">164 34</prop>
+    <prop name="maximumSize">96 32</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
@@ -1515,44 +1740,43 @@ void uiBack() {
 ]]></script>
    </events>
   </shape>
-  <shape Name="EditorFillLabel" shapeType="PRIMITIVE_TEXT" layerId="0">
+  <shape Name="EditorFillLabel" shapeType="TEXT_FIELD" layerId="0">
    <properties>
     <prop name="serialId">27</prop>
-    <prop name="Location">12 596</prop>
-    <prop name="Size">72 34</prop>
+    <prop name="Location">235 596</prop>
+    <prop name="Size">70 32</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_WindowText</prop>
     <prop name="Visible">False</prop>
-    <prop name="Fit">False</prop>
-    <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Значение</prop><prop name="en_US.utf8">Value</prop><prop name="de_AT.utf8">Value</prop></prop>
-    <prop name="minimumSize">72 34</prop>
-    <prop name="layoutAlignment">AlignLeft|AlignVCenter</prop>
-    <prop name="maximumSize">72 34</prop>
+    <prop name="minimumSize">70 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">70 32</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+    <prop name="Editable">False</prop>
    </properties>
   </shape>
   <shape Name="EditorFillValue" shapeType="TEXT_FIELD" layerId="0">
    <properties>
     <prop name="serialId">28</prop>
-    <prop name="Location">496 596</prop>
+    <prop name="Location">321 596</prop>
     <prop name="Size">202 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_WindowText</prop>
     <prop name="BackColor">_Window</prop>
     <prop name="Visible">False</prop>
     <prop name="ReadOnly">False</prop>
-    <prop name="ToolTipText"><prop name="ru_RU.utf8">Значение для выделенных ячеек.</prop><prop name="en_US.utf8">Value for the selected cells.</prop><prop name="de_AT.utf8">Value for the selected cells.</prop></prop>
-    <prop name="minimumSize">58 34</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Значение для заполнения выделенных ячеек или видимых строк столбца</prop><prop name="en_US.utf8">Value to fill the selection or all visible rows of one column</prop><prop name="de_AT.utf8">Value to fill the selection or all visible rows of one column</prop></prop>
+    <prop name="minimumSize">110 32</prop>
     <prop name="layoutAlignment">AlignNone</prop>
-    <prop name="maximumSize">224 34</prop>
+    <prop name="maximumSize">-1 32</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
    </properties>
   </shape>
   <shape Name="EditorAlertClass" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">36</prop>
-    <prop name="Location">12 596</prop>
+    <prop name="Location">10 448</prop>
     <prop name="Size">78 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
@@ -1573,7 +1797,7 @@ void uiBack() {
   <shape Name="EditorArchiveGroup" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">37</prop>
-    <prop name="Location">96 596</prop>
+    <prop name="Location">96 448</prop>
     <prop name="Size">80 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
@@ -1594,7 +1818,7 @@ void uiBack() {
   <shape Name="EditorPollGroup" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">39</prop>
-    <prop name="Location">422 596</prop>
+    <prop name="Location">422 448</prop>
     <prop name="Size">68 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
@@ -1615,7 +1839,7 @@ void uiBack() {
   <shape Name="EditorArchiving" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">38</prop>
-    <prop name="Location">184 596</prop>
+    <prop name="Location">184 448</prop>
     <prop name="Size">104 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
@@ -1636,7 +1860,7 @@ void uiBack() {
   <shape Name="EditorArchiveMode" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">40</prop>
-    <prop name="Location">293 596</prop>
+    <prop name="Location">294 448</prop>
     <prop name="Size">122 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
@@ -1657,17 +1881,17 @@ void uiBack() {
   <shape Name="EditorFill" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">29</prop>
-    <prop name="Location">704 596</prop>
-    <prop name="Size">124 34</prop>
+    <prop name="Location">550 596</prop>
+    <prop name="Size">132 32</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
     <prop name="BackColor">_Button</prop>
-    <prop name="Text"><prop name="ru_RU.utf8">Заполнить</prop><prop name="en_US.utf8">Fill</prop><prop name="de_AT.utf8">Fill</prop></prop>
+    <prop name="Text"><prop name="ru_RU.utf8">По выделению</prop><prop name="en_US.utf8">Fill selection</prop><prop name="de_AT.utf8">Fill selection</prop></prop>
     <prop name="Visible">False</prop>
-    <prop name="ToolTipText"><prop name="ru_RU.utf8">Применить введённое значение к выделенным ячейкам таблицы.</prop><prop name="en_US.utf8">Set the selected editable cells to the value entered here.</prop><prop name="de_AT.utf8">Set the selected editable cells to the value entered here.</prop></prop>
-    <prop name="minimumSize">124 34</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Заполнить только выбранные ячейки. Изменения пока останутся в таблице.</prop><prop name="en_US.utf8">Fill only selected cells in the table.</prop><prop name="de_AT.utf8">Fill only selected cells in the table.</prop></prop>
+    <prop name="minimumSize">132 32</prop>
     <prop name="layoutAlignment">AlignNone</prop>
-    <prop name="maximumSize">124 34</prop>
+    <prop name="maximumSize">132 32</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
@@ -1685,7 +1909,7 @@ void uiBack() {
     <prop name="BackColor">_Window</prop>
     <prop name="Visible">False</prop>
     <prop name="ReadOnly">False</prop>
-    <prop name="ToolTipText"><prop name="ru_RU.utf8">Поиск по части имени DPT, DP / DPE или значения. Регистр не важен.</prop><prop name="en_US.utf8">Search by part of a DPT, DP / DPE name or value, ignoring case.</prop><prop name="de_AT.utf8">Search by part of a DPT, DP / DPE name or value, ignoring case.</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Поиск по типу DPE, имени DPT, пути или значению</prop><prop name="en_US.utf8">Search by DPE type, DPT, path or value</prop><prop name="de_AT.utf8">Search by DPE type, DPT, path or value</prop></prop>
     <prop name="minimumSize">135 32</prop>
     <prop name="layoutAlignment">AlignNone</prop>
     <prop name="maximumSize">-1 32</prop>
@@ -1822,7 +2046,7 @@ void uiBack() {
    <properties>
     <prop name="serialId">6</prop>
     <prop name="Location">12 100</prop>
-    <prop name="Size">370 32</prop>
+    <prop name="Size">550 32</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_WindowText</prop>
     <prop name="BackColor">_Window</prop>
@@ -1838,7 +2062,7 @@ void uiBack() {
   <shape Name="EditorFindField" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">7</prop>
-    <prop name="Location">392 100</prop>
+    <prop name="Location">572 100</prop>
     <prop name="Size">120 32</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
@@ -1896,7 +2120,7 @@ void uiBack() {
   <shape Name="EditorGrid" shapeType="TABLE" layerId="0">
    <properties>
     <prop name="serialId">10</prop>
-    <prop name="Location">12 100</prop>
+    <prop name="Location">12 140</prop>
     <prop name="Size">1000 380</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_WindowText</prop>
@@ -1909,13 +2133,16 @@ void uiBack() {
     <prop name="GridType">Cross</prop>
     <prop name="VScrollBarMode">Auto</prop>
     <prop name="HScrollBarMode">Auto</prop>
-    <prop name="Column"><prop name="Name">dpt</prop><prop name="Width">165</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">DPT</prop><prop name="en_US.utf8">DPT</prop><prop name="de_AT.utf8">DPT</prop></prop></prop>
-    <prop name="Column"><prop name="Name">tag</prop><prop name="Width">258</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">DP / DPE</prop><prop name="en_US.utf8">DP / DPE</prop><prop name="de_AT.utf8">DP / DPE</prop></prop></prop>
+    <prop name="Column"><prop name="Name">dpt</prop><prop name="Width">134</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">DPT</prop><prop name="en_US.utf8">DPT</prop><prop name="de_AT.utf8">DPT</prop></prop></prop>
+    <prop name="Column"><prop name="Name">tag</prop><prop name="Width">224</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">DP / DPE</prop><prop name="en_US.utf8">DP / DPE</prop><prop name="de_AT.utf8">DP / DPE</prop></prop></prop>
+    <prop name="Column"><prop name="Name">kind</prop><prop name="Width">105</prop><prop name="Visible">True</prop><prop name="Editable">False</prop><prop name="Label"><prop name="ru_RU.utf8">Тип DPE</prop><prop name="en_US.utf8">DPE type</prop><prop name="de_AT.utf8">DPE type</prop></prop></prop>
     <prop name="minimumSize">480 165</prop>
     <prop name="layoutAlignment">AlignNone</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Expanding"/></prop>
    </properties>
    <events>
+    <script name="HeaderClicked" isEscaped="1"><![CDATA[main(string column) { uiSortGrid(column); }
+]]></script>
     <script name="Clicked" isEscaped="1"><![CDATA[main(int row,string column,string value) { uiClickCell(row,column,value); }
 ]]></script>
    </events>
@@ -1923,7 +2150,7 @@ void uiBack() {
   <shape Name="EditorChanges" shapeType="TABLE" layerId="0">
    <properties>
     <prop name="serialId">11</prop>
-    <prop name="Location">12 100</prop>
+    <prop name="Location">12 140</prop>
     <prop name="Size">1000 380</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_WindowText</prop>
@@ -1967,7 +2194,7 @@ void uiBack() {
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_WindowText</prop>
     <prop name="BackColor">_Window</prop>
-    <prop name="ReadOnly">True</prop>
+    <prop name="Editable">False</prop>
     <prop name="TextFormat">PlainText</prop>
     <prop name="minimumSize">455 62</prop>
     <prop name="layoutAlignment">AlignNone</prop>
@@ -2075,7 +2302,7 @@ void uiBack() {
     <prop name="ForeColor">_WindowText</prop>
     <prop name="BackColor">_Window</prop>
     <prop name="Visible">True</prop>
-    <prop name="ReadOnly">True</prop>
+    <prop name="Editable">False</prop>
     <prop name="minimumSize">500 30</prop>
     <prop name="layoutAlignment">AlignNone</prop>
     <prop name="maximumSize">-1 30</prop>
@@ -2085,16 +2312,16 @@ void uiBack() {
   <shape Name="EditorReset" shapeType="PUSH_BUTTON" layerId="0">
    <properties>
     <prop name="serialId">19</prop>
-    <prop name="Location">837 52</prop>
-    <prop name="Size">175 34</prop>
+    <prop name="Location">855 54</prop>
+    <prop name="Size">149 34</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Сбросить правки</prop><prop name="en_US.utf8">Discard edits</prop><prop name="de_AT.utf8">Discard edits</prop></prop>
     <prop name="Visible">False</prop>
-    <prop name="minimumSize">175 34</prop>
+    <prop name="minimumSize">149 34</prop>
     <prop name="layoutAlignment">AlignNone</prop>
-    <prop name="maximumSize">175 34</prop>
+    <prop name="maximumSize">149 34</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
@@ -2126,15 +2353,15 @@ void uiBack() {
    <properties>
     <prop name="serialId">21</prop>
     <prop name="Location">846 596</prop>
-    <prop name="Size">166 34</prop>
+    <prop name="Size">170 32</prop>
     <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
     <prop name="ForeColor">_ButtonText</prop>
     <prop name="BackColor">_Button</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Показать изменения</prop><prop name="en_US.utf8">Preview changes</prop><prop name="de_AT.utf8">Preview changes</prop></prop>
     <prop name="Visible">True</prop>
-    <prop name="minimumSize">166 34</prop>
+    <prop name="minimumSize">170 32</prop>
     <prop name="layoutAlignment">AlignNone</prop>
-    <prop name="maximumSize">166 34</prop>
+    <prop name="maximumSize">170 32</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
@@ -2175,30 +2402,212 @@ void uiBack() {
   <shape Name="EditorSpace" shapeType="SPACER" layerId="0">
    <properties>
     <prop name="serialId">24</prop>
-    <prop name="Location">440 605</prop>
+    <prop name="Location">214 602</prop>
     <prop name="Size">1 15</prop>
     <prop name="minimumSize">1 1</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Preferred" vertical="Fixed"/></prop>
     <prop name="Orientation">horizontal</prop>
    </properties>
   </shape>
+  <shape Name="EditorFillColumn" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">41</prop>
+    <prop name="Location">689 596</prop>
+    <prop name="Size">122 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Весь столбец</prop><prop name="en_US.utf8">Fill column</prop><prop name="de_AT.utf8">Fill column</prop></prop>
+    <prop name="Visible">False</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Заполнить выбранный столбец во всех видимых строках. Повторное нажатие подтверждает изменение таблицы.</prop><prop name="en_US.utf8">Fill the selected column in all visible rows. Click again to confirm the table change.</prop><prop name="de_AT.utf8">Fill the selected column in all visible rows. Click again to confirm the table change.</prop></prop>
+    <prop name="minimumSize">122 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">122 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiBulk(&quot;column&quot;); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorClearFields" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">42</prop>
+    <prop name="Location">890 100</prop>
+    <prop name="Size">112 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Снять все</prop><prop name="en_US.utf8">Clear all</prop><prop name="de_AT.utf8">Clear all</prop></prop>
+    <prop name="Visible">False</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Снять все отметки, в том числе скрытые фильтром</prop><prop name="en_US.utf8">Clear all fields, including those hidden by the filter</prop><prop name="de_AT.utf8">Clear all fields, including those hidden by the filter</prop></prop>
+    <prop name="minimumSize">112 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">112 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiClearFields(false); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorClearMatches" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">43</prop>
+    <prop name="Location">717 100</prop>
+    <prop name="Size">152 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Снять найденные</prop><prop name="en_US.utf8">Clear matches</prop><prop name="de_AT.utf8">Clear matches</prop></prop>
+    <prop name="Visible">False</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Снять отметки только с полей, найденных по фильтру</prop><prop name="en_US.utf8">Clear only the fields matching the current filter</prop><prop name="de_AT.utf8">Clear only the fields matching the current filter</prop></prop>
+    <prop name="minimumSize">152 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">152 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { uiClearFields(true); }
+]]></script>
+   </events>
+  </shape>
+  <shape Name="EditorClipboardTitle" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">44</prop>
+    <prop name="Location">12 570</prop>
+    <prop name="Size">207 19</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,75,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,75,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,75,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="Visible">False</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Буфер обмена</prop><prop name="en_US.utf8">Clipboard</prop><prop name="de_AT.utf8">Clipboard</prop></prop>
+    <prop name="minimumSize">207 19</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">207 19</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+    <prop name="Editable">False</prop>
+   </properties>
+  </shape>
+  <shape Name="EditorFillTitle" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">45</prop>
+    <prop name="Location">240 570</prop>
+    <prop name="Size">205 19</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,75,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,75,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,75,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="Visible">False</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Массовое заполнение</prop><prop name="en_US.utf8">Bulk fill</prop><prop name="de_AT.utf8">Bulk fill</prop></prop>
+    <prop name="minimumSize">205 19</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 19</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+    <prop name="Editable">False</prop>
+   </properties>
+  </shape>
+  <shape Name="EditorCheckTitle" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">46</prop>
+    <prop name="Location">842 570</prop>
+    <prop name="Size">170 19</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,75,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,75,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,75,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="Visible">False</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Проверка и запись</prop><prop name="en_US.utf8">Review and apply</prop><prop name="de_AT.utf8">Review and apply</prop></prop>
+    <prop name="minimumSize">170 19</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">170 19</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+    <prop name="Editable">False</prop>
+   </properties>
+  </shape>
+  <shape Name="EditorGap47" shapeType="SPACER" layerId="0">
+   <properties>
+    <prop name="serialId">47</prop>
+    <prop name="Location">223 598</prop>
+    <prop name="Size">12 1</prop>
+    <prop name="minimumSize">12 1</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+    <prop name="Orientation">horizontal</prop>
+    <prop name="maximumSize">12 1</prop>
+   </properties>
+  </shape>
+  <shape Name="EditorGap48" shapeType="SPACER" layerId="0">
+   <properties>
+    <prop name="serialId">48</prop>
+    <prop name="Location">820 598</prop>
+    <prop name="Size">12 1</prop>
+    <prop name="minimumSize">12 1</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+    <prop name="Orientation">horizontal</prop>
+    <prop name="maximumSize">12 1</prop>
+   </properties>
+  </shape>
  </shapes>
  <groups>
-  <layout parentSerial="0" Name="EditorActions" serial="4">
+  <layout parentSerial="4" Name="ReviewActions" serial="10">
+   <properties>
+    <prop idx="0" name="shapeSerial">46</prop>
+    <prop idx="1" name="shapeSerial">21</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">VBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="8" Name="FillActions" serial="9">
    <properties>
     <prop idx="0" name="shapeSerial">27</prop>
-    <prop idx="1" name="shapeSerial">36</prop>
-    <prop idx="2" name="shapeSerial">37</prop>
-    <prop idx="3" name="shapeSerial">38</prop>
-    <prop idx="4" name="shapeSerial">40</prop>
-    <prop idx="5" name="shapeSerial">39</prop>
-    <prop idx="6" name="shapeSerial">28</prop>
-    <prop idx="7" name="shapeSerial">29</prop>
-    <prop idx="8" name="shapeSerial">24</prop>
-    <prop idx="9" name="shapeSerial">20</prop>
-    <prop idx="10" name="shapeSerial">9</prop>
-    <prop idx="11" name="shapeSerial">21</prop>
-    <prop idx="12" name="shapeSerial">22</prop>
+    <prop idx="1" name="shapeSerial">28</prop>
+    <prop idx="2" name="shapeSerial">29</prop>
+    <prop idx="3" name="shapeSerial">41</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="4" Name="BulkFill" serial="8">
+   <properties>
+    <prop idx="0" name="shapeSerial">45</prop>
+    <prop idx="1" name="groupSerial">9</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">VBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="6" Name="ClipboardActions" serial="7">
+   <properties>
+    <prop idx="0" name="shapeSerial">25</prop>
+    <prop idx="1" name="shapeSerial">26</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="4" Name="Clipboard" serial="6">
+   <properties>
+    <prop idx="0" name="shapeSerial">44</prop>
+    <prop idx="1" name="groupSerial">7</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">VBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="0" Name="ConfigChoices" serial="5">
+   <properties>
+    <prop idx="0" name="shapeSerial">36</prop>
+    <prop idx="1" name="shapeSerial">37</prop>
+    <prop idx="2" name="shapeSerial">38</prop>
+    <prop idx="3" name="shapeSerial">40</prop>
+    <prop idx="4" name="shapeSerial">39</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="0" Name="EditorActions" serial="4">
+   <properties>
+    <prop idx="0" name="groupSerial">6</prop>
+    <prop idx="1" name="shapeSerial">47</prop>
+    <prop idx="2" name="groupSerial">8</prop>
+    <prop idx="3" name="shapeSerial">48</prop>
+    <prop idx="4" name="shapeSerial">24</prop>
+    <prop idx="5" name="shapeSerial">9</prop>
+    <prop idx="6" name="shapeSerial">20</prop>
+    <prop idx="7" name="groupSerial">10</prop>
+    <prop idx="8" name="shapeSerial">22</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>
@@ -2211,11 +2620,13 @@ void uiBack() {
     <prop idx="3" name="shapeSerial">16</prop>
     <prop idx="4" name="shapeSerial">6</prop>
     <prop idx="5" name="shapeSerial">7</prop>
-    <prop idx="6" name="shapeSerial">30</prop>
-    <prop idx="7" name="shapeSerial">31</prop>
-    <prop idx="8" name="shapeSerial">32</prop>
-    <prop idx="9" name="shapeSerial">33</prop>
-    <prop idx="10" name="shapeSerial">34</prop>
+    <prop idx="6" name="shapeSerial">43</prop>
+    <prop idx="7" name="shapeSerial">42</prop>
+    <prop idx="8" name="shapeSerial">30</prop>
+    <prop idx="9" name="shapeSerial">31</prop>
+    <prop idx="10" name="shapeSerial">32</prop>
+    <prop idx="11" name="shapeSerial">33</prop>
+    <prop idx="12" name="shapeSerial">34</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>
@@ -2225,10 +2636,8 @@ void uiBack() {
     <prop idx="0" name="shapeSerial">5</prop>
     <prop idx="1" name="shapeSerial">4</prop>
     <prop idx="2" name="shapeSerial">23</prop>
-    <prop idx="3" name="shapeSerial">25</prop>
-    <prop idx="4" name="shapeSerial">26</prop>
-    <prop idx="5" name="shapeSerial">19</prop>
-    <prop idx="6" name="shapeSerial">35</prop>
+    <prop idx="3" name="shapeSerial">19</prop>
+    <prop idx="4" name="shapeSerial">35</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>
@@ -2252,9 +2661,10 @@ void uiBack() {
     <prop idx="4" name="shapeSerial">8</prop>
     <prop idx="5" name="shapeSerial">10</prop>
     <prop idx="6" name="shapeSerial">11</prop>
-    <prop idx="7" name="shapeSerial">12</prop>
-    <prop idx="8" name="shapeSerial">18</prop>
-    <prop idx="9" name="groupSerial">4</prop>
+    <prop idx="7" name="groupSerial">5</prop>
+    <prop idx="8" name="shapeSerial">12</prop>
+    <prop idx="9" name="shapeSerial">18</prop>
+    <prop idx="10" name="groupSerial">4</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">VBox</prop>
    </properties>

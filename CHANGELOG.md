@@ -2,6 +2,14 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-18 — Workspace and config table
+
+**Before** — Controls shifted across modes, captions stretched and long filenames were clipped. Filling a column required manual row selection.
+
+**After** — Controls stay in place. A shared category list keeps separate selections for each mode. The Addresses tooltip explains `_address` and `_distrib`. The system menu shows the system ID and connection type. Expand Summary or Log and resize columns in the `data/` tree to see JSON names, sizes and modification dates.
+
+The editor shows DPE types and CTRL attribute names. Clear all field checks or just search matches. Clipboard, fill and review actions are grouped. Filling a visible column requires confirmation. Sorting preserves filters and keeps edits and errors with their DPEs. Original value also supports bit fields, characters, time, BLOBs, translations and arrays.
+
 ## 2026-12-18 — DPT request recovery and status
 
 **Before** — The receiver rejected requests when it started without Dist. A restart after partial deletion could cause the entire request to fail.

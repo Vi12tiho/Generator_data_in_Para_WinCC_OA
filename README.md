@@ -12,7 +12,7 @@ The panel follows the WinCC OA interface language. In a multilingual project, ch
 
 1. Copy the contents of [panels](panels/), [scripts/libs](scripts/libs/), [pictures](pictures/) and [colorDB](colorDB/) into the matching directories of a WinCC OA project. Keep the subdirectories intact. The panel uses CTRL and was tested with WinCC OA 3.18.
 2. Copy [ExampleAddress.json](data/ExampleAddress.json) into the project's `data/` directory. With the project running, open [generatordb.xml](panels/generatordb.xml) in GEDI and run the panel in Vision.
-3. Under **Import to Para**, select the file in the list or tree and click **Open JSON**. Select both types, `DO` and `NEDO`. The **Summary** tab shows ten points.
+3. Under **Import to Para**, check the file on the **Tree** tab and click **Open JSON**. Select both types, `DO` and `NEDO`. The **Summary** tab shows ten points.
 4. Check only **Data point types · DPT** and **Data points · DP**. Leave **Addresses · `_address`** off. Click **Preview import…**.
 5. Expand `NEDO → NEDO_M2_FV109 → _common → Alias`. The file proposes `134`. The **Before** column shows the current value in your project. Click **Cancel** to close without writing.
 
@@ -20,18 +20,22 @@ The panel follows the WinCC OA interface language. In a multilingual project, ch
 
 ## Read-only JSON comparison
 
+The first time you open **Compare**, it starts with the categories checked under **Import to Para**. If none are checked, it selects the first seven entries through **Archives**. While the panel stays open, import, comparison and export each remember their own choices. If you clear every box in Compare, they stay clear when you return.
+
 1. Open **Compare**. The panel keeps the open JSON file and the selected DPTs and DPs. Use **Compare with** to choose the local system or a Dist peer. The initial system matches the import target. Changing the comparison system leaves the import target unchanged.
 2. Select DPTs and DPs. An empty selection includes the whole file or the current part of a large file. Press Enter to filter the DP list, then select the points you want to compare.
 3. Choose categories and optionally enter a DPE pattern. To check speed values alone, select only **Values · _original** and enter `Speed` or `NPS1_NA1.Speed`. A blank pattern includes all elements of the selected points.
 4. Click **Compare JSON with Para…**. The tree shows each path, its status and the values **In Para** and **In JSON**. Select a field to highlight text differences. **Next item** cycles through differences and errors. Clear **Differences and errors only** and compare again to include matches and skipped fields.
 
-The tree uses `+` for JSON only, `−` for Para only, `~` for different values, `!` for errors, `·` for skipped fields and `=` for matches. It compares DPT element paths and types, DP types and the fields supplied in the selected JSON configs. It ignores the local `dpNo`. Address comparison includes `_distrib`. Omitted fields in partial configs do not imply removal. An explicit `$remove` appears in the tree and leaves the config intact.
+The tree uses `+` for JSON only, `−` for Para only, `~` for different values, `!` for errors, `·` for skipped fields and `=` for matches. It compares DPT element paths and types, DP types and the fields supplied in the selected JSON configs. It ignores the local `dpNo`. **Addresses · `_address`** covers the device address (`_address`) and driver assignment (`_distrib`). Omitted fields in partial configs do not imply removal. An explicit `$remove` appears in the tree and leaves the config intact.
 
 The panel skips `null` in `_original.value`. Enable **Compare DPID links by name** to check non-empty targets. The comparison has no **Apply** button. To write data, open **Import to Para**, check the target and preview the import.
 
 ## Choosing a WinCC OA system
 
 Open the system menu next to **Config editor**. It lists the local system and systems connected through Dist, each with its system number. Import and export both start on the local system.
+
+For example, **ParaLab · local system № 77** identifies the WinCC OA system running the panel. A remote system is marked **via Dist**. The number is the WinCC OA system ID.
 
 - Under **Export from Para**, use **Read from**. Changing the source refreshes the DPT and DP lists and clears the selection. Both export buttons read from that system. Files are saved in the `data/` directory of the project running the panel.
 - Under **Import to Para**, use **Write to**. The current JSON stays open. Check the system at the root of the preview tree and the values in **Before**. If the connection drops, the panel blocks the write. Select the system again after reconnecting.
@@ -129,6 +133,12 @@ A **DPT** is a data point type (`DO`), a **DP** is a data point (`DO_M2_FV109`),
 
 The summary shows up to 200 rows. The operation covers the full selection.
 
+Click **Expand** next to the status line to view **Summary** or **Log** across the panel. Switch between these tabs as needed. Click **Restore** to return to the same mode and selection.
+
+The **Tree** tab opens by default. It shows JSON files directly in the project `data/` directory, their sizes and modification times. Use **List** for files elsewhere in the project. The refresh button updates both views. The JSON selection has no effect on export or maintenance.
+
+To read a long filename, drag the divider between **data / JSON file** and **Size** to the right. Use the scrollbar at the bottom of the tree to see columns that extend beyond the window.
+
 **Changing a DPT affects all points of that type.** The **DP** checkbox also includes the point’s own description and alias. To update existing elements only, leave **DPT** and **DP** unchecked and select the relevant sections.
 
 In the preview, `+` adds, `~` changes, `−` removes, `!` flags an error, `·` skips and `=` means the value already matches. Counts refer to operations in each branch. Review removals before clicking **Apply**. If Para changes during review, the panel refreshes the comparison and asks again.
@@ -179,7 +189,26 @@ The **Log** tab shows the output path under `data/`. A full export uses `project
 
 Open **Config editor…**, select one or more DPTs and enter a full DPE pattern such as `NPS1_NA*.Speed`. Click **Select fields from Para…**, check attributes in the tree, then click **Show in table**. The tree shows a sample and the number of matching elements with each field.
 
+Hover over any cell in an attribute row to see the CTRL name, such as `_alert_hdl.3._l_limit` for the lower limit of range 3. Common properties show the read and write functions, such as `dpGetDescription` and `dpSetDescription`, and the editor key `_common.._description`. Click the attribute name to keep the details below the tree.
+
+**Clear all** removes all check marks in the field tree. **Clear matches** affects only fields matching the search text. **Cancel** keeps the existing table.
+
 Edit writable cells and click **Preview changes**. Confirm with **Apply**. If a value has changed in Para since the table was loaded, the editor reports a conflict and keeps the current value.
+
+### DPE type and Original value
+
+The **DPE type** column shows the value type. Brackets `[]` indicate an array. Hover over a type for input hints. Edit individual values directly in the table.
+
+| Type | Example input in Original value |
+|---|---|
+| BIT32, BIT64 | `4294967295` as an unsigned decimal integer |
+| CHAR | `X` or a byte code from `#0` to `#255` |
+| TIME | `2026-12-16T10:20:30.125Z` in UTC |
+| BLOB | `0x0012AF`. Enter `0x` to clear |
+| LANGSTRING | `["Работа","Running"]` for a project with Russian followed by English. Include every language in project order |
+| INT[], UINT[], LONG[], ULONG[], FLOAT[], BOOL[], STRING[] | A JSON array such as `[-2,5]` for INT[] or `[true,false]` for BOOL[]. Enter `[]` to clear |
+
+DPID links are read-only in the table. Use **Transfer DPID by name** during JSON exchange to transfer them.
 
 ### Signal flags and DP functions
 
@@ -273,7 +302,9 @@ The editor lists any DPTs that are no longer available. A failed read, an empty 
 
 ### Search and filters
 
-Type part of a DPT, DP / DPE or value above the table. For example, `na3.speed` matches `NPS1_NA3.Speed`. Search ignores case and includes unsaved values. It runs after a short pause or when you click **Find**.
+Click a column header to sort in ascending order ▲. Click again for descending order ▼. Numbers sort by value. Empty and unconfigured cells stay at the bottom. Filters, edits and errors are preserved. Select the cells again before copying or filling them.
+
+Type part of a DPT, DP / DPE, DPE type or value above the table. For example, `na3.speed` matches `NPS1_NA3.Speed`. Search ignores case and includes unsaved values. It runs after a short pause or when you click **Find**.
 
 - **Edited rows only** shows rows with pending edits.
 - **Errors only** shows unreadable fields and rows that failed the last preview or write. Use **Preview changes** to check new edits. The preview and write results also have an **Errors only** button. Select a row to see the reason.
@@ -283,10 +314,13 @@ Copy, fill and paste use only visible rows. If only pumps 1 and 3 are visible, t
 
 ### Bulk editing
 
+Use **Clipboard** to exchange data with Excel and **Bulk fill** to set a value for a selection or the visible part of a column. Under **Review and apply**, click **Preview changes** to check edits before writing to Para.
+
 To set speeds for four pumps, load `NPS1_NA*.Speed` and include **Original value** in the table.
 
-- **From Excel.** Copy four values without a header, select the first **Original value** cell and click **Paste from Excel**. The button distributes the values across cells. While editing text, `Ctrl+V` pastes into one cell.
-- **One value for several rows.** Drag over the cells, enter a **Value** below the table and click **Fill**. To select rows 1 and 3 of one column, hold `Ctrl` while clicking the second cell.
+- **From Excel.** Copy four values without a header, select the first **Original value** cell and click **Paste**. The button distributes the values across cells. While editing text, `Ctrl+V` pastes into one cell.
+- **One value for several rows.** Drag over the cells, enter a value below the table and click **Fill selection**. To select rows 1 and 3 of one column, hold `Ctrl` while clicking the second cell.
+- **Fill column.** Select a cell in the target column, enter a value below and click **Fill column**. Check the number of editable cells and click **Confirm**. Only visible, editable rows in that column change in the table. Click **Preview changes** to review all pending edits before applying them.
 - **To Excel.** Select a range and click **Copy**. Paste into Excel with `Ctrl+V`. The clipboard contains the cells without headers.
 
 When copying or filling across multiple rows and columns, the editor shows the rectangle boundaries. Click the same button again to include the whole block, including any gaps inside it.
@@ -324,7 +358,7 @@ After adding the entry to a configuration file already used by the manager, reop
 
 Select the system and a DPE with a configured MODBUS address. In the `_address` tree, select **Address reference** (`_reference`) and click **Show in table**. For example, to move from register `9999` to `9997`, change `M.1.4.9999` to `M.1.4.9997`. Here `1` is the PLC number and `4` is the function code. The driver assignment is stored separately in `_distrib`.
 
-For a polled input or I/O address, select **Poll group** (`_poll_group`) under `_address`. Click **Poll…**, choose a group from the selected system, select the cells in the poll group column and click **Fill**. The tree, table and preview show the short name. For example, `Fast` on `ParaPeer` refers to `ParaPeer:_Fast`.
+For a polled input or I/O address, select **Poll group** (`_poll_group`) under `_address`. Click **Poll…**, choose a group from the selected system, select the cells in the poll group column and click **Fill selection**. The tree, table and preview show the short name. For example, `Fast` on `ParaPeer` refers to `ParaPeer:_Fast`.
 
 Disable the address in Para and reload the table before editing. You can change the reference and group in one preview. Click **Preview changes**, check each field and click **Apply**. Locally and through Dist, the editor writes and verifies each change separately. The address stays disabled. If someone changes or activates it after preview, reload the table before trying again.
 
@@ -370,7 +404,7 @@ Select the system in the main window. Open **Config editor…** and choose DPTs 
 | Binary | Select **Alert class** (`_class`), **State 0 text** (`_text0`) and **State 1 text** (`_text1`). |
 
 1. Click **Show in table**. A class column adds the **Classes…** button below the table. Pick a class on the selected system or enter its name without the system prefix, e.g. `warning`.
-2. Select the target class cells and click **Fill**. To enter different texts in one operation, copy two columns without headers, select the first text cell and click **Paste from Excel**. Only the current interface language changes. Clear a cell manually to remove that translation.
+2. Select the target class cells and click **Fill selection**. To enter different texts in one operation, copy two columns without headers, select the first text cell and click **Paste**. Only the current interface language changes. Clear a cell manually to remove that translation.
 3. Click **Preview changes** to compare old and new values for each DPE and field. **Apply** updates the selected fields in place and reads them back.
 
 Local and Dist edits require an existing disabled alarm with no outstanding or unacknowledged alerts. Disabling alert handling requires a separate confirmation. For multi-instance alarms, these fields are read-only. You cannot clear a class. Numeric alarms must retain at least one normal range without a class.
@@ -385,7 +419,7 @@ Select a system in the main window. In **Config editor**, choose DPTs and a DPE 
 | **Group 2 → Archive group** (`_archive.2._class`) | **Groups…** shows the DP name, database group name and node for each NGA value group. Disabled groups are marked. For manual entry, use the DP name without the system prefix. |
 | **Group 2 → Smoothing type** (`_archive.2._std_type`) | **Smoothing…** lists all ten modes by name. For example, choosing **2 · Value AND time** fills the selected smoothing type cells with `2`. |
 
-Click **Show in table**. For each column, pick a value using the corresponding button below the table, select the target cells and click **Fill**. Click **Preview changes**, review the values and click **Apply**. The editor skips cells where the DPE has no archive or lacks the selected group slot.
+Click **Show in table**. For each column, pick a value using the corresponding button below the table, select the target cells and click **Fill selection**. Click **Preview changes**, review the values and click **Apply**. The editor skips cells where the DPE has no archive or lacks the selected group slot.
 
 The table and clipboard use codes 0–9. The preview shows the old and new codes with their names. If the group does not use smoothing, the editor marks the change **smoothing off**. Applying the change saves the mode without enabling smoothing or changing the archive procedure.
 
