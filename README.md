@@ -49,6 +49,11 @@ For example, to copy `NPS1_NA1.Speed` from `ParaLab` to `ParaPeer`, export the v
 | Edit configs in the table | ✅ | ✅ |
 | Create and delete DPs | ✅ | ✅ |
 | Import values and common properties (`_original`, `_common`) | ✅ | ✅ |
+| Signal activity, manual invalidity, DP expressions and statistics | ✅ | ✅ |
+| Signal limits and user ranges by authorization level | ✅ | ✅ |
+| Default values for invalid signals and PV violations | ✅ | ✅ |
+| Driver smoothing (`_smooth`) | ✅ | ✅ |
+| Message and command conversions (`_msg_conv`, `_cmd_conv`) | ✅ | ✅ |
 | Import addresses and driver assignments (`_address`, `_distrib`) | ✅ | ✅ |
 | Import alarms and archives (`_alert_hdl`, `_archive`) | ✅ | ✅ |
 | Verify a DPT against an existing DP | ✅ | ✅ |
@@ -162,6 +167,88 @@ Open **Config editor…**, select one or more DPTs and enter a full DPE pattern 
 
 Edit writable cells and click **Preview changes**. Confirm with **Apply**. If a value has changed in Para since the table was loaded, the editor reports a conflict and keeps the current value.
 
+### Signal flags and DP functions
+
+Under **_original**, select **Signal active** and **Manually invalid**. Enter `1` to set a flag or `0` to clear it. Clearing the manual flag leaves any driver fault in effect. **Invalid (combined)** and the other diagnostic flags are read-only.
+
+For a calculated DPE, open **_dp_fct**. The expression `p1*2+p2` with inputs `["NPS1_NA2.Speed:_original.._value","NPS1_NA1.Speed:_original.._value"]` returns 115 for values 42 and 31. List inputs in parameter order without the system name. **Compare values** accepts 0 or 1.
+
+Select **Signal flags** and **Function · _dp_fct** independently of the value. Full export includes both. Para calculates the output whenever the function is included. JSON import can create a function. The editor updates existing functions and lets you change the expression, inputs and statistics together. Before writing, the panel checks the entire configuration against the preview snapshot.
+
+Use `:_original.._value` or `:_online.._value` paths without a system prefix. For a new input in the same JSON file, select the source point and include its type if the structure changes. Point order does not matter. The panel checks both path lists and rejects cycles and cross-system references.
+
+| Function type | What the expression receives | Example |
+|---|---|---|
+| `60` | Current input values, including strings and arrays | `sqrt(fabs(p1))+p2` |
+| `63` | One statistical result per input | `p1+p2` with codes `[8,1]` and a `60` s interval adds the first input’s mean to the second input’s maximum over one minute. |
+
+In **Statistics (JSON)**, enter one [code](https://www.winccoa.com/documentation/WinCCOA/latest/en_US/Notes/dpconfig_dp_fct.html) per input in `_param`, in order. Entries in `_global` take no statistics codes. For a moving window, add 64 to each code. For example, `[72,65]` selects a moving mean and maximum. **Initialize from archive** controls whether the calculation reads historical values at startup.
+
+#### Initial values and arrays
+
+In the editor, open `_dp_fct` and select **Initial values g (JSON)**. For `p1 > 0 ? p1 * g1 : 0`, supply two path lists.
+
+| Field | Path list | When the value is read |
+|---|---|---|
+| `_param` | `["NPS1_NA1.Speed:_original.._value"]` | `p1` follows the source |
+| `_global` | `["NPS1_NA2.Speed:_original.._value"]` | Event initializes `g1` at startup or when the configuration changes |
+
+If `g1` starts at 10 and its source later changes to 12, `p1 = 8` gives **80**. To get **96**, add the second path to `_param` and use `p2`. To clear `_global`, enter `[]` and remove references to `g1`, `g2` and any other global variables from the expression. When importing values and functions together, the panel writes the initial values first.
+
+- For an array, use `dynlen(p1) >= 2 ? p1[2] : 0`. The first index is 1.
+- To test the low bits, use `(p1 & 0x0F) != 0`. Conditions, comparisons, shifts and casts are supported.
+- For text, try `strpos(p1,"Log") >= 0 ? strlen(p1) : 0`. Available functions include `dynlen`, `dynContains`, `dynSum`, `dynMin`, `dynMax`, `dynAvg`, `strlen`, `strpos`, `substr`, `getBit`.
+
+The panel checks allowed calls and input numbers, then uses [checkScript()](https://www.winccoa.com/documentation/WinCCOA/latest/en_US/ControlA_D/checkScript_2.html) to check CTRL syntax without evaluating the expression. The actual result depends on the types, data and libraries on the target system.
+
+> **Statistics with `g1` in WinCC OA 3.18.** After writing type `63`, the settings may match while the calculated value stays stale. Wait a full interval plus the configured delay, then check the value, timestamp and `_invalid` flag. If the second input should be sampled each interval, use `p2` with the appropriate statistics code.
+
+#### Calling functions in expressions
+
+The following built-in mathematical functions are available immediately. `abs`, `fabs`, `sqrt`, `pow`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `floor`, `ceil`, `fmod`.
+
+To use `MyScale(sqrt(p1),p2)`, configure the two projects as follows.
+
+1. On the system that owns the point, put the library containing `MyScale` in `scripts/libs/OwnFunctions.ctl` and [load it in the Event Manager](https://www.winccoa.com/documentation/WinCCOA/latest/en_US/Referenz_PARA/Referenz_PARA-14.html) through `config/config`. Skip this step if Event already loads the library.
+
+```ini
+[event]
+LoadCtrlLibs = "OwnFunctions.ctl"
+```
+
+2. In the **panel project**, create `config/generator-dp-functions.json`. Use the system name without a colon, the allowed function name and its argument count. This example allows `MyScale` with two arguments on both systems.
+
+```json
+{
+  "ParaLab":  {"MyScale": 2},
+  "ParaPeer": {"MyScale": 2}
+}
+```
+
+For Dist, the panel checks the destination system’s entry. Allow only trusted calculation functions. The panel checks names and argument counts but cannot confirm that Event loaded the library. Importing point data cannot grant permissions or install code.
+
+### Signal limits and user ranges
+
+For export, comparison or import, select **Limits · `_pv_range`** and **Levels · `_u_range`** together or separately. A full export includes both configurations. Over Dist these operations use the connection to the selected system.
+
+- Use `_pv_range` to set allowed signal values. For `[-10, 50)`, set `_min = -10`, `_max = 50`, `_incl_min = 1` and `_incl_max = 0`. With `_ignor_inv = 0`, the system accepts 50 and flags it as out of range. With `1`, it keeps the previous value.
+- In `_u_range`, choose an authorization level from 1 to 32. For example, `_u_range.5._max` changes the upper limit for level 5. Level 9 stays unchanged. The target system controls user permissions.
+- In the editor, select fields of an existing range, edit the cells and preview the changes. Enter a set as a JSON array such as `[1,3,9]` and a pattern as text such as `abc*`. The editor validates both limits together. Reload the table if someone else has changed the range. Use JSON to create a range or change its type.
+
+### Default values for invalid signals and PV violations
+
+Select **Default · `_default`** independently of the signal value for export, comparison or import. Full export includes configured defaults. To create one, supply the value in JSON. In the editor, open `_default` and select fields of an existing configuration.
+
+| Field | Effect |
+| --- | --- |
+| Default value | Sets the substitute for `_online`. For example, if 42 becomes invalid, the online value can show 17 while `_original` retains 42. |
+| If invalid | `1` enables substitution for an invalid original value. `0` disables this condition. |
+| If outside PV | `1` enables substitution for a PV violation. `0` disables this condition. |
+
+When the signal recovers, `_online` shows the current value again. Turning off both conditions keeps the configuration. If the PV range rejects the incoming value, that value may never trigger substitution.
+
+The preview checks new PV limits and the default together. For DPID, enable **Transfer DPID by name** to transfer the target. Use JSON arrays for lists and translations. BLOB elements do not support this configuration.
+
 ### Last selection in the config editor
 
 After loading a nonempty table, the editor remembers the selected DPTs, DPE pattern and columns. The next time you open the editor, check the names below the table and click **Read from Para** to get current values. Click **Select fields from Para…** to change the columns. The tree already has the available fields from your last selection checked.
@@ -227,7 +314,33 @@ For a polled input or I/O address, select **Poll group** (`_poll_group`) under `
 
 Disable the address in Para and reload the table before editing. You can change the reference and group in one preview. Click **Preview changes**, check each field and click **Apply**. Locally and through Dist, the editor writes and verifies each change separately. The address stays disabled. If someone changes or activates it after preview, reload the table before trying again.
 
+### Driver conversions
+
+Select **Messages · `_msg_conv`** for measurements from the PLC or **Commands · `_cmd_conv`** for setpoints from OA. Full exports include both directions. The assigned driver must be online in the selected system.
+
+For example, configure the input scale 0–27648 → 0–16 and the output scale 0–16 → 0–27648 independently. The input scale for a DPE looks like this in JSON
+
+```json
+{"_msg_conv":{"steps":[{"_type":3,"_linint_num":2,"_linint1_x":0,"_linint1_y":0,"_linint2_x":27648,"_linint2_y":16}]}}
+```
+
+List conversions in execution order in `steps`. Supported operations include interpolation with 2–5 points, logarithm, polynomial, suppression, rounding, inversion, counting and a final trigger. The list replaces the entire sequence for that direction. Preview shows any fields that will be removed. To edit existing parameters, expand the step in the editor, select the fields and click **Show changes**. X coordinates must increase.
+
+If the driver number changes, import the address first and refresh the preview. A command conversion error skips the value write for that DPE. Use comparison for a read-only check.
+
 ### Driver smoothing
+
+Select **Smoothing · `_smooth`** for export, comparison or import. Full exports include configured settings. Driver smoothing and archive smoothing have separate controls.
+
+| Type | Fields in JSON and the editor |
+| --- | --- |
+| 48 — standard | Mode, tolerance and interval |
+| 49 — rate-dependent | Threshold, interval and two tolerances |
+| 50 — flicker suppression | Interval and old/new comparison |
+
+Intervals are in seconds. For example, `{"_smooth":{"_std_time":0.125}}` changes just the interval of existing standard smoothing. To create a configuration or switch types, supply `_type` and the fields required by the selected mode. The editor adjusts an existing configuration.
+
+The assigned driver must be connected on the selected system. The panel checks the assignment and settings again before writing. Refresh the preview if either changed. The `_smooth` object omits the driver number.
 
 For `NPS1_NA1.PressureOut`, expand `_smooth` in the tree and add **Smoothing type**, **Smoothing tolerance** or **Smoothing time, s** to the table. These fields are available for a DPE with standard smoothing configured and its driver connected on the selected system. The editor works locally and through Dist.
 
@@ -306,7 +419,7 @@ For example, to change just the description of an existing element, select only 
 - An omitted `_original.value` or `null` keeps the current value. A `null` on a structured reference still allows updates to its children.
 - Explicit `0`, `false` and `""` write zero, false and an empty STRING respectively. Use `"0x0001FF"` for BLOB bytes and `"0x"` for an empty BLOB.
 - Omitting a config preserves it. Use `{"$remove": true}` in `_archive` or `_alert_hdl` to remove it. Removing an address requires the command in both `_address` and `_distrib`.
-- Address imports depend on the project's drivers and polling groups. Archive imports require NGA. See [alarm settings](data/ExampleAlerts.json) and [combined configs](data/ExampleAlertsArchveAddress.json) for more examples. The combined example contains the number `12` in `FIRST.BLOB`. Replace it with a hex string before importing `_original`.
+- Address imports depend on the project's drivers and polling groups. Archive imports require NGA. See [alarm settings](data/ExampleAlerts.json) and [combined configs](data/ExampleAlertsArchveAddress.json) for more examples. In the combined example, `FIRST.BLOB` contains one byte, `"0x0C"` (decimal 12).
 
 ## Source and license
 

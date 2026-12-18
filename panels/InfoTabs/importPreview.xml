@@ -14,7 +14,7 @@
 mapping nodes, parents, branches, details, actions, totals, elementTypes;
 dyn_string topLevels, errorsInTree, writtenInTree;
 int resultIndex;
-string systemNode;
+string systemNode, statGlobalTag;
 bool showingResult, comparing;
 dyn_string differences;
 const dyn_string statusOrder = makeDynString(&quot;+&quot;,&quot;~&quot;,&quot;-&quot;,&quot;!&quot;,&quot;skip&quot;,&quot;=&quot;);
@@ -94,8 +94,22 @@ string rowNode(dyn_string row,mapping &amp;types,mapping &amp;meta,int index) {
     if (field == &quot;&quot; || field == &quot;DPE&quot;) return node;
     int split = strpos(field,&quot;.&quot;);
     string section = split &lt; 0 ? field : substr(field,0,split);
-    node = treeNode(node,&quot;config&quot;,section,section,&quot;config&quot;);
-    return split &lt; 0 ? node : treeNode(node,&quot;field&quot;,substr(field,split+1),substr(field,split+1),&quot;configattr&quot;);
+    string caption = section;
+    if (mappingHasKey(meta,&quot;driver&quot;))
+        caption += genText(&quot; · Driver #&quot;,&quot; · Драйвер №&quot;) + (string)meta[&quot;driver&quot;];
+    node = treeNode(node,&quot;config&quot;,section,caption,&quot;config&quot;);
+    if (split &lt; 0) return node;
+    string attribute = substr(field,split+1);
+    if (section == &quot;_msg_conv&quot; || section == &quot;_cmd_conv&quot;) {
+        // Два шага могут использовать один и тот же параметр, например _type.
+        int dotAt = strpos(attribute,&quot;.&quot;);
+        if (dotAt &gt; 0) {
+            string number = substr(attribute,0,dotAt);
+            node = treeNode(node,&quot;step&quot;,number,genText(&quot;Step &quot;,&quot;Шаг &quot;) + number,&quot;config&quot;);
+            attribute = substr(attribute,dotAt+1);
+        }
+    }
+    return treeNode(node,&quot;field&quot;,attribute,attribute,&quot;configattr&quot;);
 }
 
 // Коды действий остаются общими для всех языков. Переводим только то, что видит оператор.
@@ -106,7 +120,7 @@ string rowStatus(string action, string planned) {
     if (action == &quot;Совпадает&quot; || (action == &quot;Пропущено&quot; &amp;&amp; planned == &quot;Совпадает&quot;)) return &quot;=&quot;;
     if (action == &quot;Пропустить&quot; || action == &quot;Пропущено&quot;) return &quot;skip&quot;;
     if (planned == &quot;Создать&quot;) return &quot;+&quot;;
-    if (planned == &quot;Удалить DP&quot; || planned == &quot;Удалить DPT&quot; || planned == &quot;Удалить конфиг&quot; || planned == &quot;Удалить элемент DPT&quot;) return &quot;-&quot;;
+    if (planned == &quot;Удалить&quot; || planned == &quot;Удалить DP&quot; || planned == &quot;Удалить DPT&quot; || planned == &quot;Удалить конфиг&quot; || planned == &quot;Удалить элемент DPT&quot;) return &quot;-&quot;;
     return &quot;~&quot;;
 }
 
@@ -175,6 +189,11 @@ void addReviewItem(dyn_string row,mapping &amp;types,int index) {
     if (!showingResult &amp;&amp; planned == &quot;Пересоздать конфиг&quot;) note = genText(&quot;The existing config will be removed and recreated from JSON.&quot;, &quot;Существующий конфиг будет снят и создан по параметрам JSON.&quot;);
     if (comparing &amp;&amp; row[5] == &quot;$remove: true&quot;) note = genText(&quot;The file requests removal. Nothing is deleted.&quot;, &quot;В файле указан признак удаления. Конфиг остаётся в Para.&quot;);
     if (!comparing &amp;&amp; strpos(row[3],&quot;DPT &quot;) == 0) note += genText(&quot; This change affects all points of the type.&quot;, &quot; Изменение структуры затрагивает все точки этого типа.&quot;);
+    if (mappingHasKey(meta,&quot;statGlobals&quot;)) {
+        if (statGlobalTag==&quot;&quot;) statGlobalTag=row[2];
+        note += genText(&quot; Check the timestamp and quality after a full interval. On 3.18 a statistic with g1 may keep an old result.&quot;,
+                        &quot; Через полный интервал проверьте время и достоверность. В 3.18 статистика с g1 может сохранить старый результат.&quot;);
+    }
     bool valueField = row[3] == &quot;_original.value&quot; || strpos(row[3],&quot;_common.&quot;) == 0;
     putValues(id,label,status,row[2],row[3],row[4],row[5],note,valueField);
     actions[id] = label;
@@ -408,6 +427,12 @@ void nextResultItem() {
     Footer.visible(showingResult || blocked || !writes);
     Summary.text = summary + (showingResult ? genText(&quot;Skipped and unchanged (· and =): &quot;, &quot;Пропуски и совпадения (· и =): &quot;) : genText(&quot;Skipped or unchanged (· and =): &quot;, &quot;Без записи (· и =): &quot;)) +
                    (string)noWrite + genText(&quot;.    Each count shows how many operations of that kind are in the branch.&quot;, &quot;.    Число у знака — количество таких операций в ветке.&quot;);
+    if (statGlobalTag!=&quot;&quot; &amp;&amp; writes) {
+        string warning=genText(&quot;Statistics with g1 · check result time and quality after a full interval. &quot;,
+                               &quot;Статистика с g1 · через полный интервал проверьте время и достоверность результата. &quot;);
+        Summary.text=summary+warning+statGlobalTag;
+        Summary.toolTipText(Summary.text);
+    }
     Legend.text = countLegend(counts,true);
     if (showingResult) {
         Cancel.text = genText(&quot;Close&quot;, &quot;Закрыть&quot;);

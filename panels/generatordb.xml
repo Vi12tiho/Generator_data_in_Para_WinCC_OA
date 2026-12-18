@@ -821,10 +821,11 @@ void runBatchImport() {
     if (!requireSystem(prefix,sysId)) return;
     bool strict = StopOnImportError.state(0);
     bit32 mask;
-    dyn_string sections = makeDynString(&quot;DPT&quot;,&quot;DP&quot;,&quot;_original&quot;,&quot;_common&quot;,&quot;_address&quot;,&quot;_alert_hdl&quot;,&quot;_archive&quot;), enabledSections;
-    for (int i = 0; i &lt; 7; i++) {
+    dyn_string sections = makeDynString(&quot;DPT&quot;,&quot;DP&quot;), enabledSections;
+    dynAppend(sections,genDpeSections());
+    for (int i = 0; i &lt; CheckBoxLoadConfig.itemCount(); i++) {
         if (!CheckBoxLoadConfig.state(i)) continue;
-        enabledSections.append(sections[i+1]);
+        enabledSections.append(sections[i+1]==sgFlags ? &quot;_original · flags&quot; : sections[i+1]);
         if (i &gt;= 2) setBit(mask,i-2,true);
     }
     if (!dynlen(enabledSections)) {
@@ -835,7 +836,7 @@ void runBatchImport() {
     for (int i = 1; i &lt;= dynlen(dfile.dsseldpt); i++) filter[dfile.dsseldpt[i]] = true;
     string scope = sourceName + &quot; · &quot; + (mappinglen(filter) ? strjoin(dfile.dsseldpt,&quot;, &quot;) : genText(&quot;All DPTs&quot;,&quot;Все DPT&quot;)) +
                    &quot; · &quot; + strjoin(enabledSections,&quot;, &quot;);
-    if (NamedDpid.state(0) &amp;&amp; getBit(mask,0)) scope += genText(&quot; · DPID by name&quot;,&quot; · DPID по имени&quot;);
+    if (NamedDpid.state(0) &amp;&amp; (getBit(mask,0) || getBit(mask,9))) scope += genText(&quot; · DPID by name&quot;,&quot; · DPID по имени&quot;);
     mapping options = makeMapping(&quot;prefix&quot;,prefix,&quot;id&quot;,sysId,&quot;strict&quot;,strict,&quot;types&quot;,CheckBoxLoadConfig.state(0),
                                    &quot;points&quot;,CheckBoxLoadConfig.state(1),&quot;mask&quot;,mask,&quot;named&quot;,NamedDpid.state(0),
                                    &quot;filter&quot;,filter,&quot;scope&quot;,scope);
@@ -942,7 +943,7 @@ void compareSelectedJson() {
     }
     bool types = CompareConfig.state(0), points = CompareConfig.state(1);
     bit32 mask;
-    for (int i = 0; i &lt; 5; i++) setBit(mask,i,CompareConfig.state(i+2));
+    for (int i = 0; i &lt; CompareConfig.itemCount()-2; i++) setBit(mask,i,CompareConfig.state(i+2));
     if (!types &amp;&amp; !points &amp;&amp; mask == 0) {
         MainScope.text(genText(&quot;Select what to compare.&quot;, &quot;Отметьте, что сравнить.&quot;));
         return;
@@ -988,8 +989,8 @@ void showMainPage(int page) {
         compareSystem = writeSystem;
         compareSystemId = writeSystemId;
         bool picked = false;
-        for (int i = 0; i &lt; 7; i++) if (CheckBoxLoadConfig.state(i)) picked = true;
-        if (picked) for (int i = 0; i &lt; 7; i++) CompareConfig.state(i,CheckBoxLoadConfig.state(i));
+        for (int i = 0; i &lt; CheckBoxLoadConfig.itemCount(); i++) if (CheckBoxLoadConfig.state(i)) picked = true;
+        if (picked) for (int i = 0; i &lt; CheckBoxLoadConfig.itemCount(); i++) CompareConfig.state(i,CheckBoxLoadConfig.state(i));
         CompareOptions.state(1,NamedDpid.state(0));
     }
     bool fromFile = filePage(), exporting = page == MODE_EXPORT, service = page == MODE_SERVICE;
@@ -1030,7 +1031,7 @@ void showMainPage(int page) {
     IndicatorUpload.visible(exporting);
     ProgressBarLoad.visible(importing);
     ProgressBarUpload.visible(exporting);
-    for (int i = 0; i &lt; 7; i++) {
+    for (int i = 0; i &lt; CheckBoxLoadConfig.itemCount(); i++) {
         setValue(PROGRESS_BAR_LOAD + &quot;_&quot; + (string)i,&quot;visible&quot;,importing);
         setValue(PROGRESS_BAR_UPLOAD + &quot;_&quot; + (string)i,&quot;visible&quot;,exporting);
     }
@@ -1820,9 +1821,9 @@ void showMainPage(int page) {
     <prop name="BackColor">_Transparent</prop>
     <prop name="TabOrder">44</prop>
     <prop name="ToolTipText">
-     <prop name="en_US.utf8"></prop>
-     <prop name="ru_RU.utf8"></prop>
-     <prop name="de_AT.utf8"></prop>
+     <prop name="en_US.utf8">Message conversion (_msg_conv) runs from device to WinCC OA. Command conversion (_cmd_conv) runs from WinCC OA to device.</prop>
+     <prop name="ru_RU.utf8">Преобразование сообщений (_msg_conv) — от устройства в WinCC OA. Преобразование команд (_cmd_conv) — из WinCC OA в устройство.</prop>
+     <prop name="de_AT.utf8">Message conversion (_msg_conv) runs from device to WinCC OA. Command conversion (_cmd_conv) runs from WinCC OA to device.</prop>
     </prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
@@ -1831,7 +1832,7 @@ void showMainPage(int page) {
      <prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
     </prop>
     <prop name="Location">917 88</prop>
-    <prop name="Size">232 161</prop>
+    <prop name="Size">232 330</prop>
     <prop name="Listitems">
      <prop name="Item">
       <prop name="Text"><prop name="ru_RU.utf8">Типы точек · DPT</prop><prop name="en_US.utf8">Data point types · DPT</prop><prop name="de_AT.utf8">Data point types · DPT</prop></prop>
@@ -1861,10 +1862,42 @@ void showMainPage(int page) {
       <prop name="Text"><prop name="ru_RU.utf8">Архивы · _archive</prop><prop name="en_US.utf8">Archives · _archive</prop><prop name="de_AT.utf8">Archives · _archive</prop></prop>
       <prop name="Select">True</prop>
      </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Признаки сигнала</prop><prop name="en_US.utf8">Signal flags</prop><prop name="de_AT.utf8">Signal flags</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Функция · _dp_fct</prop><prop name="en_US.utf8">Function · _dp_fct</prop><prop name="de_AT.utf8">Function · _dp_fct</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Диапазон · _pv_range</prop><prop name="en_US.utf8">Limits · _pv_range</prop><prop name="de_AT.utf8">Limits · _pv_range</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Уровни · _u_range</prop><prop name="en_US.utf8">Levels · _u_range</prop><prop name="de_AT.utf8">Levels · _u_range</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Подстановка · _default</prop><prop name="en_US.utf8">Default · _default</prop><prop name="de_AT.utf8">Default · _default</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Сглаживание · _smooth</prop><prop name="en_US.utf8">Smoothing · _smooth</prop><prop name="de_AT.utf8">Smoothing · _smooth</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Сообщения · _msg_conv</prop><prop name="en_US.utf8">Messages · _msg_conv</prop><prop name="de_AT.utf8">Messages · _msg_conv</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Команды · _cmd_conv</prop><prop name="en_US.utf8">Commands · _cmd_conv</prop><prop name="de_AT.utf8">Commands · _cmd_conv</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
     </prop>
-    <prop name="minimumSize">268 154</prop>
+    <prop name="minimumSize">268 330</prop>
     <prop name="layoutAlignment">AlignNone</prop>
-    <prop name="maximumSize">336 154</prop>
+    <prop name="maximumSize">336 330</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
    </properties>
   </shape>
@@ -1993,9 +2026,9 @@ void showMainPage(int page) {
     <prop name="BackColor">_Transparent</prop>
     <prop name="TabOrder">18</prop>
     <prop name="ToolTipText">
-     <prop name="en_US.utf8"></prop>
-     <prop name="ru_RU.utf8"></prop>
-     <prop name="de_AT.utf8"></prop>
+     <prop name="en_US.utf8">Message conversion (_msg_conv) runs from device to WinCC OA. Command conversion (_cmd_conv) runs from WinCC OA to device.</prop>
+     <prop name="ru_RU.utf8">Преобразование сообщений (_msg_conv) — от устройства в WinCC OA. Преобразование команд (_cmd_conv) — из WinCC OA в устройство.</prop>
+     <prop name="de_AT.utf8">Message conversion (_msg_conv) runs from device to WinCC OA. Command conversion (_cmd_conv) runs from WinCC OA to device.</prop>
     </prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
@@ -2004,7 +2037,7 @@ void showMainPage(int page) {
      <prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
     </prop>
     <prop name="Location">917 88</prop>
-    <prop name="Size">232 161</prop>
+    <prop name="Size">232 330</prop>
     <prop name="Listitems">
      <prop name="Item">
       <prop name="Text"><prop name="ru_RU.utf8">Типы точек · DPT</prop><prop name="en_US.utf8">Data point types · DPT</prop><prop name="de_AT.utf8">Data point types · DPT</prop></prop>
@@ -2034,10 +2067,42 @@ void showMainPage(int page) {
       <prop name="Text"><prop name="ru_RU.utf8">Архивы · _archive</prop><prop name="en_US.utf8">Archives · _archive</prop><prop name="de_AT.utf8">Archives · _archive</prop></prop>
       <prop name="Select">False</prop>
      </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Признаки сигнала</prop><prop name="en_US.utf8">Signal flags</prop><prop name="de_AT.utf8">Signal flags</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Функция · _dp_fct</prop><prop name="en_US.utf8">Function · _dp_fct</prop><prop name="de_AT.utf8">Function · _dp_fct</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Диапазон · _pv_range</prop><prop name="en_US.utf8">Limits · _pv_range</prop><prop name="de_AT.utf8">Limits · _pv_range</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Уровни · _u_range</prop><prop name="en_US.utf8">Levels · _u_range</prop><prop name="de_AT.utf8">Levels · _u_range</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Подстановка · _default</prop><prop name="en_US.utf8">Default · _default</prop><prop name="de_AT.utf8">Default · _default</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Сглаживание · _smooth</prop><prop name="en_US.utf8">Smoothing · _smooth</prop><prop name="de_AT.utf8">Smoothing · _smooth</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Сообщения · _msg_conv</prop><prop name="en_US.utf8">Messages · _msg_conv</prop><prop name="de_AT.utf8">Messages · _msg_conv</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Команды · _cmd_conv</prop><prop name="en_US.utf8">Commands · _cmd_conv</prop><prop name="de_AT.utf8">Commands · _cmd_conv</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
     </prop>
-    <prop name="minimumSize">207 154</prop>
+    <prop name="minimumSize">207 330</prop>
     <prop name="layoutAlignment">AlignNone</prop>
-    <prop name="maximumSize">207 154</prop>
+    <prop name="maximumSize">207 330</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
@@ -2277,6 +2342,262 @@ void showMainPage(int page) {
     <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
    </properties>
   </shape>
+  <shape Name="ProgressBarLoad_7" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">339</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 255</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">25</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 255</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarLoad_8" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">341</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 278</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">25</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 278</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarLoad_9" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">343</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 301</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">25</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 301</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarLoad_10" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">345</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 324</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">25</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 324</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarLoad_11" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">347</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 345</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">25</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 345</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarLoad_12" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">349</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 366</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">25</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 366</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarLoad_13" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">351</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 387</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">25</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 387</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarLoad_14" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">353</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 408</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">25</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 408</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
   <shape Name="ProgressBarLoad" shapeType="PROGRESS_BAR" layerId="0">
    <properties>
     <prop name="serialId">231</prop>
@@ -2355,9 +2676,9 @@ void showMainPage(int page) {
     <prop name="BackColor">_Transparent</prop>
     <prop name="TabOrder">28</prop>
     <prop name="ToolTipText">
-     <prop name="en_US.utf8"></prop>
-     <prop name="ru_RU.utf8"></prop>
-     <prop name="de_AT.utf8"></prop>
+     <prop name="en_US.utf8">Message conversion (_msg_conv) runs from device to WinCC OA. Command conversion (_cmd_conv) runs from WinCC OA to device.</prop>
+     <prop name="ru_RU.utf8">Преобразование сообщений (_msg_conv) — от устройства в WinCC OA. Преобразование команд (_cmd_conv) — из WinCC OA в устройство.</prop>
+     <prop name="de_AT.utf8">Message conversion (_msg_conv) runs from device to WinCC OA. Command conversion (_cmd_conv) runs from WinCC OA to device.</prop>
     </prop>
     <prop name="snapMode">Point</prop>
     <prop name="Font">
@@ -2366,7 +2687,7 @@ void showMainPage(int page) {
      <prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
     </prop>
     <prop name="Location">917 88</prop>
-    <prop name="Size">232 161</prop>
+    <prop name="Size">232 330</prop>
     <prop name="Listitems">
      <prop name="Item">
       <prop name="Text"><prop name="ru_RU.utf8">Типы точек · DPT</prop><prop name="en_US.utf8">Data point types · DPT</prop><prop name="de_AT.utf8">Data point types · DPT</prop></prop>
@@ -2396,10 +2717,42 @@ void showMainPage(int page) {
       <prop name="Text"><prop name="ru_RU.utf8">Архивы · _archive</prop><prop name="en_US.utf8">Archives · _archive</prop><prop name="de_AT.utf8">Archives · _archive</prop></prop>
       <prop name="Select">False</prop>
      </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Признаки сигнала</prop><prop name="en_US.utf8">Signal flags</prop><prop name="de_AT.utf8">Signal flags</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Функция · _dp_fct</prop><prop name="en_US.utf8">Function · _dp_fct</prop><prop name="de_AT.utf8">Function · _dp_fct</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Диапазон · _pv_range</prop><prop name="en_US.utf8">Limits · _pv_range</prop><prop name="de_AT.utf8">Limits · _pv_range</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Уровни · _u_range</prop><prop name="en_US.utf8">Levels · _u_range</prop><prop name="de_AT.utf8">Levels · _u_range</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Подстановка · _default</prop><prop name="en_US.utf8">Default · _default</prop><prop name="de_AT.utf8">Default · _default</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Сглаживание · _smooth</prop><prop name="en_US.utf8">Smoothing · _smooth</prop><prop name="de_AT.utf8">Smoothing · _smooth</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Сообщения · _msg_conv</prop><prop name="en_US.utf8">Messages · _msg_conv</prop><prop name="de_AT.utf8">Messages · _msg_conv</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
+     <prop name="Item">
+      <prop name="Text"><prop name="ru_RU.utf8">Команды · _cmd_conv</prop><prop name="en_US.utf8">Commands · _cmd_conv</prop><prop name="de_AT.utf8">Commands · _cmd_conv</prop></prop>
+      <prop name="Select">False</prop>
+     </prop>
     </prop>
-    <prop name="minimumSize">207 154</prop>
+    <prop name="minimumSize">207 330</prop>
     <prop name="layoutAlignment">AlignNone</prop>
-    <prop name="maximumSize">207 154</prop>
+    <prop name="maximumSize">207 330</prop>
     <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
    </properties>
    <events>
@@ -2630,6 +2983,262 @@ void showMainPage(int page) {
      <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
     </prop>
     <prop name="Location">1155 232</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarUpload_7" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">340</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 255</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">35</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 255</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarUpload_8" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">342</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 278</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">35</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 278</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarUpload_9" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">344</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 301</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">35</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 301</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarUpload_10" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">346</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 324</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">35</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 324</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarUpload_11" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">348</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 345</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">35</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 345</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarUpload_12" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">350</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 366</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">35</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 366</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarUpload_13" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">352</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 387</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">35</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 387</prop>
+    <prop name="Size">79 11</prop>
+    <extended>
+     <prop type="BOOL" name="textVisible">False</prop>
+    </extended>
+    <prop name="minimumSize">55 12</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">105 12</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="ProgressBarUpload_14" shapeType="PROGRESS_BAR" layerId="0">
+   <properties>
+    <prop name="serialId">354</prop>
+    <prop name="Type"></prop>
+    <prop name="RefPoint">1155 408</prop>
+    <prop name="Enable">True</prop>
+    <prop name="Visible">False</prop>
+    <prop name="ForeColor">_3DText</prop>
+    <prop name="BackColor">_3DFace</prop>
+    <prop name="TabOrder">35</prop>
+    <prop name="ToolTipText">
+     <prop name="en_US.utf8"></prop>
+     <prop name="ru_RU.utf8"></prop>
+     <prop name="de_AT.utf8"></prop>
+    </prop>
+    <prop name="snapMode">Point</prop>
+    <prop name="Font">
+     <prop name="en_US.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="ru_RU.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+     <prop name="de_AT.utf8">MS Shell Dlg 2,-1,11,5,50,0,0,0,0,0</prop>
+    </prop>
+    <prop name="Location">1155 408</prop>
     <prop name="Size">79 11</prop>
     <extended>
      <prop type="BOOL" name="textVisible">False</prop>
@@ -2873,7 +3482,7 @@ void reviewAndLoad() {
     mapping selected = createMappingOfSelectedDataPointTypesFromFileList();
     dyn_string pointsToLoad = selectedPoints(true);
     bit32 configs;
-    for (int i = 0; i &lt; 5; i++)
+    for (int i = 0; i &lt; CheckBoxLoadConfig.itemCount()-2; i++)
         setBit(configs, i, CheckBoxLoadConfig.state(i + 2));
     bool loadTypes = CheckBoxLoadConfig.state(0), loadPoints = CheckBoxLoadConfig.state(1);
     bool strict = StopOnImportError.state(0), namedDpid = NamedDpid.state(0);
@@ -2985,13 +3594,13 @@ void reviewAndLoad() {
     dyn_string dps = selectedPoints(false);
 
     bit32 configs;
-    for (int i = 0; i &lt; 5; i++)
+    for (int i = 0; i &lt; CheckBoxUploadConfig.itemCount()-2; i++)
         setBit(configs, i, CheckBoxUploadConfig.state(i + 2));
 
     beginTransfer(genText(&quot;Export&quot;,&quot;Выгрузка&quot;));
     try {
         writeSelectedParaJson(dpts, dps, CheckBoxUploadConfig.state(0), CheckBoxUploadConfig.state(1), configs,
-                              PortableExport.state(0), NamedDpid.state(0) &amp;&amp; getBit(configs, 0),readSystem,readSystemId);
+                              PortableExport.state(0), NamedDpid.state(0) &amp;&amp; (getBit(configs,0) || getBit(configs,9)),readSystem,readSystemId);
     } finally {
         endTransfer();
     }
@@ -3009,7 +3618,7 @@ void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, b
     fileformat    = FILE_FORMAT_JSON;
     filename      = &quot;data&quot;;
     isalldata     = false;
-    dsfilenames   = makeDynString(&quot;original&quot;, &quot;common&quot;, &quot;address_distrib&quot;, &quot;alert_hdl&quot;, &quot;archive&quot;);
+    dsfilenames   = genDpeSections();
 
     if ( _WIN32 ) {
         projPath.replace(&quot;/&quot;, &quot;\\&quot;);
@@ -3040,8 +3649,10 @@ void writeSelectedParaJson(dyn_string dpts, dyn_string dps, bool includeTypes, b
 
     for (int i = 1; i &lt;= dsfilenames.count(); i++) {
 
-        if (getBit(configs, i - 1))
-            filename += &quot;_&quot; + dsfilenames[i];
+        if (getBit(configs, i - 1)) {
+            filename += dsfilenames[i];
+            if (dsfilenames[i]==CONFIG_ADDRESS_NAME) filename += &quot;_distrib&quot;;
+        }
     }
 
     if (namedDpid) filename += &quot;_dpid&quot;;
@@ -3136,7 +3747,9 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
       startThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
 
       try {
-          dpara.mdata = buildParaExport(dpts, dps, dpara.mdpe, true, true, (bit32)31, portable, namedDpid,prefix);
+          bit32 allConfigs;
+          for (int i=0; i&lt;uploadBox.itemCount()-2; i++) setBit(allConfigs,i,true);
+          dpara.mdata = buildParaExport(dpts, dps, dpara.mdpe, true, true, allConfigs, portable, namedDpid,prefix);
       } finally {
           stopThreadInProgressBars(pUploadBars, pUploadBarMain, uploadBox, isalldata, uploadCircle);
       }
@@ -3699,6 +4312,22 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop idx="11" name="shapeSerial">291</prop>
     <prop idx="12" name="shapeSerial">235</prop>
     <prop idx="13" name="shapeSerial">295</prop>
+    <prop idx="14" name="shapeSerial">339</prop>
+    <prop idx="15" name="shapeSerial">340</prop>
+    <prop idx="16" name="shapeSerial">341</prop>
+    <prop idx="17" name="shapeSerial">342</prop>
+    <prop idx="18" name="shapeSerial">343</prop>
+    <prop idx="19" name="shapeSerial">344</prop>
+    <prop idx="20" name="shapeSerial">345</prop>
+    <prop idx="21" name="shapeSerial">346</prop>
+    <prop idx="22" name="shapeSerial">347</prop>
+    <prop idx="23" name="shapeSerial">348</prop>
+    <prop idx="24" name="shapeSerial">349</prop>
+    <prop idx="25" name="shapeSerial">350</prop>
+    <prop idx="26" name="shapeSerial">351</prop>
+    <prop idx="27" name="shapeSerial">352</prop>
+    <prop idx="28" name="shapeSerial">353</prop>
+    <prop idx="29" name="shapeSerial">354</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">VBox</prop>
    </properties>

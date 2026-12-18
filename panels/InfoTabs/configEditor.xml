@@ -14,6 +14,7 @@
 mapping uiSnapshot, uiDirty, uiCatalog, uiBranches, uiColumnByField, uiFieldByColumn, uiFieldTitles;
 dyn_string uiAvailableTypes, uiFields, uiRows, uiCatalogKeys;
 dyn_mapping uiPlan;
+string uiStatWarning;
 int uiCatalogRows, uiColumnCount;
 bool uiBusy, uiWriting, uiStop;
 string uiMode = &quot;edit&quot;, uiReadScope, uiCatalogNotice, uiSystem;
@@ -420,6 +421,26 @@ void uiChooseArchiving() {
 
 // Подсказки одинаковы в дереве атрибутов, таблице и предпросмотре.
 string uiFieldTip(string field) {
+    if (field==&quot;_default.._value&quot;)
+        return field+genText(&quot;\nEnter a value within the PV range. Use a JSON array for lists and translations.&quot;,
+            &quot;\nВведите значение в допустимом диапазоне PV. Для массивов и переводов используйте массив JSON.&quot;);
+    if (field==&quot;_default.._set_ibit&quot;)
+        return field+genText(&quot;\n1 substitutes the online value while the signal is invalid. 0 disables this rule.&quot;,
+            &quot;\n1 — подставлять значение при недостоверном сигнале. 0 — отключить это условие.&quot;);
+    if (field==&quot;_default.._set_pvrange&quot;)
+        return field+genText(&quot;\n1 substitutes the online value for a PV violation. 0 disables this rule.&quot;,
+            &quot;\n1 — подставлять значение при выходе за PV. 0 — отключить это условие.&quot;);
+    if (vrSection(ceConfig(field))) {
+        string attr=ceAttribute(field);
+        if (attr==&quot;_min&quot; || attr==&quot;_max&quot;) return field+genText(&quot;\nEdit both limits together. They are checked as one interval.&quot;,
+            &quot;\nОбе границы можно изменить сразу. Проверяется итоговый интервал.&quot;);
+        if (attr==&quot;_set&quot;) return field+genText(&quot;\nEnter a JSON array, e.g. [1,2,3].&quot;,&quot;\nВведите массив JSON, например [1,2,3].&quot;);
+        if (attr==&quot;_match&quot;) return field+genText(&quot;\nEnter a pattern such as abc*.&quot;,&quot;\nВведите шаблон, например abc*.&quot;);
+        if (attr==&quot;_type&quot;) return field+genText(&quot;\nThe mode can be changed via JSON.&quot;,&quot;\nРежим можно сменить через JSON.&quot;);
+        if (attr==&quot;_ignor_inv&quot;) return field+genText(&quot;\n1 rejects values outside the range. 0 keeps the value with bad quality.&quot;,
+            &quot;\n1 — отклонить значение вне диапазона. 0 — принять с плохим качеством.&quot;);
+        return field+genText(&quot;\nEnter 1 to enable or 0 to disable.&quot;,&quot;\n1 — включить, 0 — отключить.&quot;);
+    }
     if (ceAlarmField(field)) {
         string hint = field + genText(&quot;\nEdit an existing, disabled alert with no outstanding alerts.&quot;,
                                        &quot;\nДля правки обработчик должен быть выключен, все тревоги завершены и квитированы.&quot;);
@@ -440,8 +461,23 @@ string uiFieldTip(string field) {
         &quot;\nВыберите группу кнопкой «Опрос…». Изменить группу можно только у отключённого адреса MODBUS с опросом.&quot;);
     if (field == ceReferenceField) return field + genText(&quot;\nEnter the reference for an inactive MODBUS address, e.g. M.1.4.9998. The PLC must exist on the selected system and the function code must match the address direction.&quot;,
         &quot;\nВведите строку отключённого адреса MODBUS, например M.1.4.9998. ПЛК должен существовать в выбранной системе, а код функции — соответствовать направлению адреса.&quot;);
+    if (field == &quot;_original.._active&quot;) return field + genText(&quot;\n1 enables the signal. 0 stops processing incoming values.&quot;,
+        &quot;\n1 — включить сигнал, 0 — остановить обработку поступающих значений.&quot;);
+    if (field == &quot;_original.._exp_inv&quot;) return field + genText(&quot;\n1 marks the signal invalid. 0 clears only the manual flag.&quot;,
+        &quot;\n1 — установить недостоверность вручную. 0 — снять только ручную отметку.&quot;);
+    if (field==&quot;_dp_fct.._global&quot;) return field + genText(&quot;\nPaths for g1, g2, … as a JSON array. Event reads each value when the function starts or changes. Use [] to clear.&quot;,
+        &quot;\nПути g1, g2, … в массиве JSON. Event читает значения при запуске или изменении функции. Для очистки укажите [].&quot;);
+    if (field==&quot;_dp_fct.._param&quot;) return field + genText(&quot;\nLive inputs p1, p2, … as a JSON array, e.g. [\&quot;Pump.Speed:_original.._value\&quot;].&quot;,
+        &quot;\nТекущие входы p1, p2, … в массиве JSON, например [\&quot;Pump.Speed:_original.._value\&quot;].&quot;);
+    if (field==&quot;_dp_fct.._stat_type&quot;) return field + genText(&quot;\nOne code per input, e.g. [8,1] for average and maximum.&quot;,
+        &quot;\nПо одному коду на вход. Например, [8,1] для среднего и максимума.&quot;);
+    if (ceConfig(field)==CONFIG_DP_FCT_NAME) return field + genText(&quot;\nExample: sqrt(p1)+p2. Use a JSON array of input paths. Time intervals are in seconds. Register project calls on the panel.&quot;,
+        &quot;\nПример формулы sqrt(p1)+p2. Входы — JSON-массив путей. Интервалы задаются в секундах. Для своих функций укажите имя и число аргументов в настройках панели.&quot;);
     if (field == ceArchiveSwitch) return field + genText(&quot;\n1 = enable, 0 = disable for all groups on this DPE. Group settings are retained.&quot;,
         &quot;\n1 — включить, 0 — отключить для всех групп этого DPE. Настройки групп сохранятся.&quot;);
+    if (cvConfig(ceConfig(field))) return field + genText(
+        &quot;\nMessage: PLC → OA. Command: OA → PLC. X must increase. Edit the sequence and point count via JSON.&quot;,
+        &quot;\nВход: ПЛК → OA. Выход: OA → ПЛК. Значения X должны возрастать. Порядок шагов и число точек меняются через JSON.&quot;);
     if (!ceArchiveField(field) &amp;&amp; !ceSmoothFields.contains(field)) return field;
     string attr = ceAttribute(field), help;
     if (uiArchiveMode(field))
@@ -450,7 +486,11 @@ string uiFieldTip(string field) {
     else if (attr == &quot;_class&quot;)
         help = genText(&quot;Groups… shows the database group name and node. To enter a value manually, use the group DP name without the system prefix.&quot;,
                        &quot;Кнопка «Группы…» показывает имя группы в БД и узел. Для ручного ввода укажите имя DP группы без префикса системы.&quot;);
-    else if (attr == &quot;_std_time&quot;)
+    else if (field == &quot;_smooth.._old_new&quot;)
+        help = genText(&quot;1 to compare old and new values, 0 to disable comparison.&quot;, &quot;1 — сравнивать старое и новое значения, 0 — отключить сравнение.&quot;);
+    else if (strpos(field,&quot;_smooth.._deriv_&quot;) == 0 &amp;&amp; !smInterval(attr))
+        help = genText(&quot;Enter a non-negative number.&quot;, &quot;Введите неотрицательное число.&quot;);
+    else if (smInterval(attr))
         help = genText(&quot;Interval in seconds, e.g. 9.25.&quot;, &quot;Интервал в секундах, например 9,25.&quot;);
     else if (field == &quot;_smooth.._std_tol&quot;)
         help = genText(&quot;Enter a non-negative tolerance in DPE units for modes 0, 2 and 3, or as a percentage for modes 7–9.&quot;,
@@ -467,6 +507,11 @@ string uiFieldTip(string field) {
 }
 
 string uiShortTitle(string field) {
+    if (cvConfig(ceConfig(field))) return (ceConfig(field)==&quot;_msg_conv&quot;?genText(&quot;In &quot;,&quot;Вход &quot;):genText(&quot;Out &quot;,&quot;Выход &quot;))+
+        (ceDetail(field)&gt;0?(string)ceDetail(field):&quot;&quot;)+&quot; · &quot;+ceLeafLabel(field);
+    if (ceConfig(field)==dvConfig &amp;&amp; field!=&quot;_default.._value&quot;) return genText(&quot;Default · &quot;,&quot;Подст. · &quot;)+ceLeafLabel(field);
+    if (ceConfig(field)==CONFIG_PV_RANGE_NAME) return &quot;PV · &quot;+ceLeafLabel(field);
+    if (ceConfig(field)==CONFIG_U_RANGE_NAME) return &quot;U&quot;+(ceDetail(field)&gt;0?(string)ceDetail(field):&quot;&quot;)+&quot; · &quot;+ceLeafLabel(field);
     if (field == &quot;_original.._value&quot;) return &quot;Original value&quot;;
     int n = ceDetail(field);
     return ceLeafLabel(field) + (n &gt; 0 ? &quot; · &quot; + (string)n : &quot;&quot;);
@@ -747,8 +792,8 @@ dyn_mapping uiGridChanges() {
     for (int i = 1; i &lt;= dynlen(uiRows); i++) {
         string tag = uiRows[i];
         mapping cells = uiSnapshot[tag][&quot;cells&quot;];
-        dyn_mapping edits;
-        mapping enableArchive;
+        dyn_mapping edits, defaults;
+        mapping enableArchive, disableSignal;
         for (int j = 1; j &lt;= dynlen(uiFields); j++) {
             string field = uiFields[j];
             mapping cell = cells[field];
@@ -759,12 +804,21 @@ dyn_mapping uiGridChanges() {
             mapping edit = makeMapping(&quot;row&quot;,i-1,&quot;tag&quot;,tag,&quot;field&quot;,field,&quot;before&quot;,before,&quot;after&quot;,after);
             // При отключении сначала останавливаем архивацию. При включении
             // сначала записываем назначения групп. Порядок виден в предпросмотре.
-            if (field != ceArchiveSwitch) edits.append(edit);
+            if (field == &quot;_original.._active&quot;) {
+                if (before == &quot;0&quot;) changes.append(edit);
+                else disableSignal = edit;
+            // При совместной правке сигнал должен проверяться уже по новым границам.
+            } else if (vrSection(ceConfig(field)) || cvConfig(ceConfig(field))) changes.append(edit);
+            else if (ceConfig(field)==dvConfig) defaults.append(edit);
+            else if (field != ceArchiveSwitch) edits.append(edit);
             else if (before == &quot;0&quot;) enableArchive = edit;
             else changes.append(edit);
         }
+        // Сначала новые границы, затем подстановка и только потом сигнал.
+        for (int j = 1; j &lt;= dynlen(defaults); j++) changes.append(defaults[j]);
         for (int j = 1; j &lt;= dynlen(edits); j++) changes.append(edits[j]);
         if (mappinglen(enableArchive)) changes.append(enableArchive);
+        if (mappinglen(disableSignal)) changes.append(disableSignal);
     }
     return changes;
 }
@@ -990,6 +1044,23 @@ string uiArchiveModeNote(string field, mapping cell) {
     return &quot;&quot;;
 }
 
+// Границы, преобразования и функции записываем целиком, сохраняя строку отчёта для каждой ячейки.
+bool uiGrouped(string cfg) {
+    return isConstraint(cfg) || cfg==CONFIG_DP_FCT_NAME || cvConfig(cfg);
+}
+
+mapping uiGroupedEdits() {
+    mapping grouped;
+    for (int i=1;i&lt;=dynlen(uiPlan);i++) {
+        string field=uiPlan[i][&quot;field&quot;], cfg=ceConfig(field);
+        if (!uiGrouped(cfg)) continue;
+        string group=(string)uiPlan[i][&quot;tag&quot;]+&quot;:&quot;+cfg;
+        if (!mappingHasKey(grouped,group)) grouped[group]=makeMapping();
+        grouped[group][field]=uiPlan[i][&quot;after&quot;];
+    }
+    return grouped;
+}
+
 void uiReview() {
     if (uiBusy || uiMode != &quot;edit&quot;) return;
     if (uiReadScope != uiScopeKey(uiSelectedTypes(),EditorMask.text,uiFields)) {
@@ -998,6 +1069,8 @@ void uiReview() {
     }
     uiBusy = true;
     uiPlan = uiGridChanges();
+    uiStatWarning=&quot;&quot;;
+    mapping ranges = uiGroupedEdits();
     EditorChanges.deleteAllLines();
     EditorChanges.columnHeader(0,&quot;DP / DPE&quot;);
     EditorChanges.columnHeader(1,genText(&quot;Field&quot;, &quot;Поле&quot;));
@@ -1017,12 +1090,37 @@ void uiReview() {
     dyn_int smoothParams;
     int errors = 0, changeCount = 0, hiddenEdits = 0;
     uiProblems.clear();
-    mapping duplicateAliases = ceDuplicateAliases(uiPlan);
+    mapping duplicateAliases = ceDuplicateAliases(uiPlan), signalEnabling;
     for (int i = 1; i &lt;= dynlen(uiPlan); i++) {
         mapping edit = uiPlan[i];
         if (mappingHasKey(uiHiddenRows,edit[&quot;row&quot;])) hiddenEdits++;
         string tag = edit[&quot;tag&quot;], field = edit[&quot;field&quot;], desired = edit[&quot;after&quot;], actual;
-        string why = ceEdit(uiSnapshot,tag,field,desired,false,actual);
+        mapping linked, pendingPV;
+        if (uiGrouped(ceConfig(field))) linked=ranges[tag+&quot;:&quot;+ceConfig(field)];
+        if (ceConfig(field)==dvConfig &amp;&amp; mappingHasKey(ranges,tag+&quot;:_pv_range&quot;)) {
+            mapping proposed=ranges[tag+&quot;:_pv_range&quot;];
+            for(int n=1;n&lt;=mappinglen(proposed);n++) {
+                string attr=ceAttribute(mappingGetKey(proposed,n)), raw=mappingGetValue(proposed,n);
+                if (attr==&quot;_set&quot;) pendingPV[attr]=jsonDecode(raw);
+                else pendingPV[attr]=raw;
+            }
+        }
+        string why = ceEdit(uiSnapshot,tag,field,desired,false,actual,linked,pendingPV);
+        if (why==&quot;&quot; &amp;&amp; ceConfig(field)==CONFIG_DP_FCT_NAME &amp;&amp; uiStatWarning==&quot;&quot;) {
+            mapping fn=uiSnapshot[tag][&quot;cells&quot;][field][&quot;function&quot;];
+            if (mappingHasKey(fn,&quot;_stat_type&quot;)) {
+                string paths=mappingHasKey(linked,&quot;_dp_fct.._global&quot;) ? (string)linked[&quot;_dp_fct.._global&quot;] : sgText(fn[&quot;_global&quot;]);
+                if (paths!=&quot;[]&quot;) uiStatWarning=genText(&quot; Statistics with g1 may keep an old result. Check time and quality after a full interval.&quot;,
+                    &quot; Статистика с g1 может оставить старое значение. Через полный интервал проверьте время и достоверность.&quot;);
+            }
+        }
+        if (why == &quot;&quot; &amp;&amp; field == &quot;_original.._active&quot; &amp;&amp; actual == &quot;1&quot;) signalEnabling[tag] = true;
+        if (why == &quot;&quot; &amp;&amp; (field == &quot;_original.._exp_inv&quot; || field == &quot;_original.._value&quot;) &amp;&amp;
+            !mappingHasKey(signalEnabling,tag) &amp;&amp; actual != (string)edit[&quot;before&quot;]) {
+            mapping flags;
+            why = sgReadFlags(ceDpeTag(uiSystem+tag),flags);
+            if (why == &quot;&quot; &amp;&amp; !flags[&quot;_active&quot;]) why = sgInactive();
+        }
         if (why == &quot;&quot; &amp;&amp; field == ceAliasField &amp;&amp; mappingHasKey(duplicateAliases,desired))
             why = duplicateAliases[desired];
         // По отдельности несколько назначений допустимы, но после их применения
@@ -1069,7 +1167,7 @@ void uiReview() {
         int i = smoothParams[n];
         string tag = uiPlan[i][&quot;tag&quot;], field = uiPlan[i][&quot;field&quot;];
         if (!mappingHasKey(smoothModes,tag)) continue;
-        string why = ceSmoothAccess(uiSnapshot[tag][&quot;kind&quot;],field,smoothModes[tag]);
+        string why = smAccess(uiSnapshot[tag][&quot;kind&quot;],field,smoothModes[tag]);
         if (why == &quot;&quot;) continue;
         uiSetPlanError(i-1,why);
         changeCount--;
@@ -1111,6 +1209,7 @@ void uiReview() {
         string summary = genText(&quot;Ready to write: &quot;, &quot;К записи: &quot;) + (string)changeCount + genText(&quot;. Errors: &quot;, &quot;. Ошибок: &quot;) + (string)errors;
         if (hiddenEdits) summary += genText(&quot;. Edits from hidden rows: &quot;, &quot;. Правок из скрытых строк: &quot;) + (string)hiddenEdits;
         EditorStatus.text = summary + genText(&quot;. No changes written yet.&quot;, &quot;. В Para ещё не записано.&quot;);
+        if (uiStatWarning!=&quot;&quot;) EditorDetail.text=uiStatWarning;
     } else EditorStatus.text = genText(&quot;No edited cells.&quot;, &quot;Нет изменённых ячеек.&quot;);
     uiBusy = false;
 }
@@ -1132,7 +1231,7 @@ void uiApply() {
 }
 
 void uiWritePlan() {
-    mapping archiveErrors;
+    mapping archiveErrors, ranges=uiGroupedEdits(), rangeResults, rangeErrors;
     int writes = 0, errors = 0, pending = 0, total = 0;
     for (int i = 1; i &lt;= dynlen(uiPlan); i++)
         if (!uiPlan[i][&quot;skip&quot;]) total++;
@@ -1149,7 +1248,8 @@ void uiWritePlan() {
         }
         // Начатую правку завершаем с проверкой. Остальные оставляем в таблице
         // для повторного предпросмотра, без вызова ceEdit и без ошибки в ячейке.
-        if (uiStop) {
+        string rangeGroup=tag+&quot;:&quot;+ceConfig(field);
+        if (uiStop &amp;&amp; !mappingHasKey(rangeResults,rangeGroup)) {
             string waiting = genText(&quot;Not written · stopped by user&quot;,&quot;Без записи · остановлено пользователем&quot;);
             EditorChanges.cellValueRC(i-1,&quot;status&quot;,waiting);
             EditorChanges.cellToolTipRC(i-1,&quot;status&quot;,waiting);
@@ -1160,7 +1260,18 @@ void uiWritePlan() {
         // Не записанные в Para правки остаются в таблице для повторной проверки.
         bool archive = ceArchiveField(ceNativeKey(field));
         string why;
-        if (archive &amp;&amp; mappingHasKey(archiveErrors,tag))
+        if (field==&quot;_original.._value&quot; &amp;&amp; mappingHasKey(rangeResults,tag+&quot;:_cmd_conv&quot;) &amp;&amp; rangeResults[tag+&quot;:_cmd_conv&quot;]!=&quot;&quot;) {
+            why=genText(&quot;Skipped after a command conversion error&quot;,&quot;Пропущено из-за ошибки преобразования команды&quot;);
+        } else if ((ceConfig(field)==dvConfig || field==&quot;_original.._value&quot; || field==&quot;_original.._exp_inv&quot;) &amp;&amp;
+            mappingHasKey(rangeErrors,tag) &amp;&amp; !mappingHasKey(rangeResults,rangeGroup)) {
+            why=genText(&quot;Skipped after a range or default value error&quot;,&quot;Пропущено из-за ошибки диапазона или подстановки&quot;);
+        } else if (uiGrouped(ceConfig(field))) {
+            if (!mappingHasKey(rangeResults,rangeGroup))
+                rangeResults[rangeGroup]=ceEdit(uiSnapshot,tag,field,(string)edit[&quot;after&quot;],true,actual,ranges[rangeGroup]);
+            why=rangeResults[rangeGroup];
+            if (why==&quot;&quot;) actual=uiSnapshot[tag][&quot;cells&quot;][field][&quot;text&quot;];
+            else if (isConstraint(ceConfig(field))) rangeErrors[tag]=true;
+        } else if (archive &amp;&amp; mappingHasKey(archiveErrors,tag))
             why = genText(&quot;Not written after an error in &quot;, &quot;Не записано из-за ошибки в поле &quot;) + (string)archiveErrors[tag];
         else {
             why = ceEdit(uiSnapshot,tag,field,(string)edit[&quot;after&quot;],true,actual);
@@ -1178,6 +1289,16 @@ void uiWritePlan() {
                 string other = cell[&quot;coupled&quot;];
                 if (uiFields.contains(other)) uiFillCell(rowIndex,other,cells[other]);
             }
+            // После изменения ручной отметки перечитываем вычисляемые признаки.
+            if (ceConfig(field) == &quot;_original&quot;) {
+                for (int j = 1; j &lt;= dynlen(uiFields); j++) {
+                    string other = uiFields[j], key = ceAttribute(other);
+                    if (ceConfig(other) != &quot;_original&quot; || !sgStatus.contains(key) || sgSwitches.contains(key)) continue;
+                    mapping refreshed = ceCell(uiSystem+tag,uiSnapshot[tag][&quot;kind&quot;],other);
+                    uiSnapshot[tag][&quot;cells&quot;][other] = refreshed;
+                    uiFillCell(rowIndex,other,refreshed);
+                }
+            }
             if (field == &quot;_alert_hdl.._active&quot;) {
                 for (int j = 1; j &lt;= dynlen(uiFields); j++) {
                     string other = uiFields[j];
@@ -1189,7 +1310,7 @@ void uiWritePlan() {
                 int kind = uiSnapshot[tag][&quot;kind&quot;], oldMode = (int)edit[&quot;before&quot;];
                 for (int j = 1; j &lt;= dynlen(uiFields); j++) {
                     string other = uiFields[j];
-                    if (ceSmoothFields.contains(other) &amp;&amp; ceSmoothAccess(kind,other,oldMode) != ceSmoothAccess(kind,other,(int)actual))
+                    if (ceSmoothFields.contains(other) &amp;&amp; smAccess(kind,other,oldMode) != smAccess(kind,other,(int)actual))
                         uiFillCell(rowIndex,other,cells[other]);
                 }
             }
@@ -1208,6 +1329,7 @@ void uiWritePlan() {
     if (pending) result = genText(&quot;Stopped. &quot;, &quot;Остановлено. &quot;) + result +
                           genText(&quot; Pending edits: &quot;, &quot; Осталось правок: &quot;) + (string)pending + &quot;.&quot;;
     EditorStatus.text = result;
+    if (writes &amp;&amp; uiStatWarning!=&quot;&quot;) EditorDetail.text=uiStatWarning;
 }
 
 void uiBack() {

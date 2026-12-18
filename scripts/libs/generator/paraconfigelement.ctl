@@ -1,5 +1,7 @@
 #uses "generator/locale.ctl"
 #uses "generator/consts.ctl"
+#uses "generator/defaultValue.ctl"
+#uses "generator/driverConversion.ctl"
 #uses "generator/helper.ctl"
 #uses "generator/configElements/address.ctl"
 #uses "generator/configElements/archive.ctl"
@@ -253,70 +255,6 @@ string decodeOriginalBlob(anytype value, blob &bytes) {
     if (strlen(hex) % 2 != 0 || regexpIndex("[^0-9A-Fa-f]", hex) != -1)
         return genText("A BLOB requires two hex digits per byte with no spaces", "В BLOB нужны две шестнадцатеричные цифры на байт, без пробелов");
     bytes = hex;
-    return "";
-}
-
-// Обратное преобразование ID в имя отличает всю DP от корневого DPE с точкой в конце.
-// Оно также отсекает адреса конфигов, у которых dpGetId может вернуть ID родительского элемента.
-// Предпросмотр отличает ещё не созданную цель от прочих ошибок DPID в обоих языках.
-string missingDpidTarget(string name) {
-    return genText("DPID target «", "Цель DPID «") + name + genText("» not found by exact name", "» не найдена по точному имени");
-}
-
-string resolveDpidName(string name, string &target, mapping skippedPoints = makeMapping(), string prefix = getSystemName()) {
-    int sep = strpos(name, ":");
-    string systemName = sep < 0 ? prefix : substr(name, 0, sep + 1);
-    string path = sep < 0 ? name : substr(name, sep + 1);
-    if (systemName == ":" || path == "" || strpos(path, ":") >= 0)
-        return genText("Expected a DP or DPE name, received «", "Ожидается имя DP или DPE, получено «") + name + "»";
-    target = systemName + path;
-    int sys = getSystemId(systemName), element;
-    unsigned number;
-    if (sys < 1 || !dpGetId(target, number, element) || dpGetName(number, element, sys) != target)
-        return missingDpidTarget(name);
-    if (mappinglen(skippedPoints) && systemName == prefix) {
-        string dp = substr(dpGetName(number, 0, sys), strlen(systemName));
-        if (mappingHasKey(skippedPoints, dp)) return genText("Target DP «", "Целевая DP «") + dp + genText("» was skipped during import", "» пропущена при загрузке");
-    }
-    return "";
-}
-
-// CTRL при переполнении может присвоить предел типа или обернуть отрицательное число в ulong.
-// Сверяем все десятичные разряды до записи. Обычные целые из jsonDecode не проходят через float.
-string prepareOriginalInt64(anytype raw, int elementType, anytype &value) {
-    bool signedType = elementType == DPEL_LONG;
-    string reason = signedType ? genText("Expected an integer from -9223372036854775808 to 9223372036854775807", "Ожидается целое от -9223372036854775808 до 9223372036854775807") :
-                                 genText("Expected an integer from 0 to 18446744073709551615", "Ожидается целое от 0 до 18446744073709551615");
-    string digits;
-    switch (getType(raw)) {
-        case INT_VAR:
-        case UINT_VAR:
-        case LONG_VAR:
-        case ULONG_VAR: digits = (string)raw; break;
-        case STRING_VAR: {
-            digits = strrtrim(strltrim((string)raw));
-            if (regexpIndex("^[+-]?[0-9]+$",digits) != 0) return reason;
-            bool negative = substr(digits,0,1) == "-";
-            if (negative || substr(digits,0,1) == "+") digits = substr(digits,1);
-            digits = strltrim(digits,"0");
-            if (digits == "") digits = "0";
-            else if (negative) digits = "-" + digits;
-            break;
-        }
-        case FLOAT_VAR: {
-            // Для экспоненциальной записи принимаем целые, пока float различает соседние значения.
-            float number = (float)raw;
-            if (fabs(number) > 9007199254740991.0) return reason + genText(". Enter all digits without an exponent", ". Укажите все цифры без экспоненты");
-            sprintf(digits,"%.0f",number);
-            if ((float)digits != number) return reason;
-            if (number == 0.0) digits = "0";
-            break;
-        }
-        default: return reason;
-    }
-    if (signedType) value = (long)digits;
-    else value = (ulong)digits;
-    if ((string)value != digits) return reason;
     return "";
 }
 
@@ -932,6 +870,14 @@ void setSmoothConfig(mapping dpes, int numConfig = -1) {
 void setAlertClassConfig(mapping dpes, int numConfig = -1) {
 }
 */
+// Один порядок для битов маски DPE в обе стороны. На панели перед ними идут DPT и DP.
+// _distrib передаётся вместе с адресом и своего бита не имеет.
+dyn_string genDpeSections() {
+    return makeDynString(CONFIG_ORIGINAL_NAME,CONFIG_COMMON_NAME,CONFIG_ADDRESS_NAME,CONFIG_ALERT_HDL_NAME,
+                         CONFIG_ARCHIVE_NAME,sgFlags,CONFIG_DP_FCT_NAME,CONFIG_PV_RANGE_NAME,CONFIG_U_RANGE_NAME,
+                         dvConfig,smConfig,"_msg_conv","_cmd_conv");
+}
+
 /*
  * \brief           Дополняет переданные DPE выбранными конфигурациями из Para перед выгрузкой в JSON.
  */
@@ -942,8 +888,10 @@ void getConfig(mapping &dpes, bit32 configs, bool portable = false, bool namedDp
     uint _address      = getBit(configs, 2);
     uint _alert_hdl    = getBit(configs, 3);
     uint _archive      = getBit(configs, 4);
-    uint _smooth       = getBit(configs, 5);
-    uint _alert_class  = getBit(configs, 6);
+    bool flags = getBit(configs,5), functions = getBit(configs,6);
+    dyn_string sections = genDpeSections();
+    dyn_int extra;
+    for (int k=8; k<=dynlen(sections); k++) if (getBit(configs,k-1)) extra.append(k);
 
     if (_original != 0) {
 
@@ -976,17 +924,54 @@ void getConfig(mapping &dpes, bit32 configs, bool portable = false, bool namedDp
         messagelist.addMessage(Message(smsg, MessageType::info));
         getArchiveConfig(dpes, 6, prefix);
     }
-    if (_smooth != 0) {
-
-        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _smooth";
-        messagelist.addMessage(Message(smsg, MessageType::info));
-        /*getSmoothConfig(dpes, 7);*/
-    }
-    if (_alert_class != 0) {
-
-        smsg = (string)getCurrentTime() + "|" + __FUNCTION__ + "|" + "Getting _alert_class";
-        messagelist.addMessage(Message(smsg, MessageType::info));
-        /*getAlertClassConfig(dpes, 8);*/
+    if (flags || functions || dynlen(extra)) {
+        mapping connections;
+        bool tracked = isFunctionDefined("genJobStep");
+        for (int i=1; i<=mappinglen(dpes); i++) {
+            string local = mappingGetKey(dpes,i), tag = prefix+local;
+            if (tracked && !genJobStep(genText("DPE configs","Конфиги DPE"),i-1,mappinglen(dpes),local)) return;
+            int kind = dpes[local][DPE_ELEMENTTYPE];
+            if (kind == DPEL_STRUCT || kind == DPEL_TYPEREF) continue;
+            // Запрашиваем только выбранные конфиги. Пустые конфиги опускаем.
+            for (int j=1; j<=dynlen(extra); j++) {
+                int k = extra[j];
+                string cfg = sections[k], issue;
+                mapping settings;
+                if (cfg==smConfig) issue = smRead(tag,settings,connections);
+                else if (cvConfig(cfg)) issue = cvRead(tag,cfg,settings,connections);
+                else issue = constraintRead(tag,cfg,settings);
+                if (isFunctionDefined("onProgressBars")) onProgressBars(pUploadBars,pUploadBarMain,k+1);
+                if (issue!="") messagelist.addMessage(Message((string)getCurrentTime()+"|"+cfg+"|"+tag+"|"+issue,MessageType::warning));
+                else if (mappinglen(settings)) {
+                    if (cfg==dvConfig && kind==DPEL_DPID && !namedDpid) settings.remove("_value");
+                    dpes[local][cfg] = settings;
+                }
+            }
+            if (!flags && !functions) continue;
+            mapping original, fn;
+            if (mappingHasKey(dpes[local],CONFIG_ORIGINAL_NAME)) original = dpes[local][CONFIG_ORIGINAL_NAME];
+            if (flags) {
+                mapping status;
+                string why = sgReadFlags(tag,status);
+                if (isFunctionDefined("onProgressBars")) onProgressBars(pUploadBars,pUploadBarMain,7);
+                if (why == "") {
+                    original["_active"] = status["_active"];
+                    original["_exp_inv"] = status["_exp_inv"];
+                } else messagelist.addMessage(Message((string)getCurrentTime()+"|_original|"+tag+"|"+why,MessageType::warning));
+            }
+            if (functions) {
+                string why = sgReadFunction(tag,fn);
+                if (isFunctionDefined("onProgressBars")) onProgressBars(pUploadBars,pUploadBarMain,8);
+                if (why != "") messagelist.addMessage(Message((string)getCurrentTime()+"|_dp_fct|"+tag+"|"+why,MessageType::warning));
+                if (mappinglen(fn)) {
+                    dpes[local][CONFIG_DP_FCT_NAME] = fn;
+                    // Результат вычислит Event. Снимок результата не должен затереть его при обратной загрузке.
+                    if (mappingHasKey(original,ORIG_VALUE)) original.remove(ORIG_VALUE);
+                }
+            }
+            if (mappinglen(original)) dpes[local][CONFIG_ORIGINAL_NAME] = original;
+            else if (mappingHasKey(dpes[local],CONFIG_ORIGINAL_NAME)) dpes[local].remove(CONFIG_ORIGINAL_NAME);
+        }
     }
 }
 /*

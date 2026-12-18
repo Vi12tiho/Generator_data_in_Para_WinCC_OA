@@ -149,9 +149,64 @@ string ceAttribute(string key) {
     return substr(tail,strpos(tail,".")+1);
 }
 
+// Для таблицы оставляем отдельные столбцы по шагам. Тип, число точек и
+// степень задают состав полей — их меняем вместе со всей цепочкой через JSON.
+bool ceConvParameter(string field) {
+    string attr=ceAttribute(field);
+    return ceDetail(field)>0 && attr!="_type" && attr!="_linint_num" && attr!="_poly_grade";
+}
+
+string ceConvLabel(string key) {
+    string attr=ceAttribute(key);
+    if(strpos(attr,"_linint")==0 && (attr.endsWith("_x") || attr.endsWith("_y"))) {
+        bool x=attr.endsWith("_x"), plc=x==(ceConfig(key)=="_msg_conv");
+        return (x?"X":"Y")+substr(attr,7,1)+" · "+(plc?genText("PLC","ПЛК"):"OA");
+    }
+    const mapping labels=makeMapping("_num_conv",genText("Steps","Число шагов"),"_list_conv",genText("Sequence","Порядок шагов"),
+        "_type",genText("Type","Тип"),"_linint_num",genText("Points","Число точек"),"_log_base",genText("Base","Основание"),
+        "_poly_grade",genText("Degree","Степень"),"_null_from",genText("From","От"),"_null_to",genText("To","До"),
+        "_null_res",genText("Replacement","Замена"),"_trig_lim",genText("Threshold","Порог"),"_trig_up",genText("Above","Выше"),
+        "_round_val",genText("Rounding","Округление"),"_round_inv",genText("Reciprocal","Обратный шаг"),
+        "_imp_edge",genText("Pulse mode","Режим счёта"),"_imp_rstval",genText("Reset value","Значение сброса"));
+    if(strpos(attr,"_poly_")==0 && attr!="_poly_grade") return genText("Coefficient ","Коэффициент ")+substr(attr,6);
+    return mappingHasKey(labels,attr)?(string)labels[attr]:attr;
+}
+
+string ceEditConversion(mapping &snapshot, string tag, string address, string field, mapping proposed, bool apply, string &actual) {
+    string cfg=ceConfig(field);
+    mapping row=snapshot[tag], original=row["conversions"][cfg];
+    // Не объединяем правки с посторонними изменениями соседних шагов.
+    dyn_anytype steps=original["steps"];
+    for(int i=1;i<=mappinglen(proposed);i++) {
+        string name=mappingGetKey(proposed,i);
+        if(ceConfig(name)!=cfg || !mappingHasKey(row["cells"],name) || row["cells"][name]["reason"]!="")
+            return genText("Field outside the selection","Поле вне выборки");
+        steps[ceDetail(name)][ceAttribute(name)]=proposed[name];
+    }
+    mapping changes=makeMapping("steps",steps), before, after;
+    int driver;
+    string why=cvPlan(address,row["kind"],cfg,changes,true,before,after,driver);
+    if(why!="") return why;
+    if(original["driver"]!=driver || !cvSame(before,original))
+        return genText("Driver or conversion changed. Reload the table","Драйвер или преобразование изменились. Перечитайте таблицу");
+    actual=vrText(after["steps"][ceDetail(field)][ceAttribute(field)]);
+    if(!apply) return "";
+    why=cvApply(address,row["kind"],cfg,after,row["sysId"],makeMapping("before",original));
+    if(why!="") return why;
+    after["driver"]=driver;
+    snapshot[tag]["conversions"][cfg]=after;
+    for(int i=1;i<=mappinglen(proposed);i++) {
+        string name=mappingGetKey(proposed,i);
+        snapshot[tag]["cells"][name]["text"]=vrText(after["steps"][ceDetail(name)][ceAttribute(name)]);
+    }
+    return "";
+}
+
 string ceGroup(string key) {
     int n = ceDetail(key);
     if (!n) return "";
+    if (cvConfig(ceConfig(key))) return genText("Step ","Шаг ")+(string)n;
+    if (ceConfig(key)==CONFIG_U_RANGE_NAME) return genText("Access level ","Уровень доступа ")+(string)n;
     return (ceConfig(key) == "_alert_hdl" ? genText("Range ", "Диапазон ") : ceConfig(key) == "_archive" ? genText("Group ", "Группа ") : genText("Detail ", "Деталь ")) + (string)n;
 }
 
@@ -162,11 +217,49 @@ string ceLeafLabel(string key) {
         "_l_incl",genText("Include lower limit", "Включая нижнюю границу"),"_u_incl",genText("Include upper limit", "Включая верхнюю границу"),"_num_ranges",genText("Range count", "Число диапазонов"),
         "_std_type",genText("Smoothing type", "Тип сглаживания"),"_std_tol",genText("Smoothing tolerance", "Допуск сглаживания"),"_std_time",genText("Smoothing time", "Время сглаживания"));
     string attr = ceAttribute(key);
+    if (cvConfig(ceConfig(key))) return ceConvLabel(key);
+    if (ceConfig(key)==dvConfig) {
+        if (attr=="_value") return genText("Default value","Подстановка");
+        if (attr=="_set_ibit") return genText("If invalid","При недостоверности");
+        if (attr=="_set_pvrange") return genText("If outside PV","При выходе за PV");
+    }
+    if (vrSection(ceConfig(key))) {
+        if (attr=="_min") return genText("Minimum","Минимум");
+        if (attr=="_max") return genText("Maximum","Максимум");
+        if (attr=="_incl_min") return genText("Include minimum","Включать минимум");
+        if (attr=="_incl_max") return genText("Include maximum","Включать максимум");
+        if (attr=="_neg") return genText("Invert","Инверсия");
+        if (attr=="_ignor_inv") return genText("Ignore violations","Игнорировать выход");
+        if (attr=="_set") return genText("Value set","Набор значений");
+        if (attr=="_match") return genText("Pattern","Шаблон");
+    }
+    if (key == "_original.._active") return genText("Signal active","Активность сигнала");
+    if (key == "_original.._exp_inv") return genText("Manually invalid","Ручная недостоверность");
+    if (key == "_original.._invalid") return genText("Invalid (combined)","Недостоверность (итог)");
+    if (key == "_original.._aut_inv") return genText("Automatically invalid","Автоматическая недостоверность");
+    if (key == "_original.._stime_inv") return genText("Invalid time","Недостоверное время");
+    if (key == "_original.._bad") return genText("Bad quality","Плохое качество");
+    if (key == "_dp_fct.._param") return genText("Inputs p (JSON)","Входы p (JSON)");
+    if (key == "_dp_fct.._global") return genText("Initial values g (JSON)","Начальные значения g (JSON)");
+    if (key == "_dp_fct.._fct") return genText("Expression","Формула");
+    if (key == "_dp_fct.._stat_type") return genText("Statistics (JSON)","Статистика (JSON)");
+    if (key == "_dp_fct.._interval") return genText("Calculation interval, s","Интервал расчёта, с");
+    if (key == "_dp_fct.._delay") return genText("Delay, s","Задержка, с");
+    if (key == "_dp_fct.._read_archive") return genText("Initialize from archive","Загрузка из архива");
+    if (key == "_dp_fct.._interm_res") return genText("Intermediate results","Промежуточные результаты");
+    if (key == "_dp_fct.._interm_res_cyc") return genText("Intermediate cycle, s","Промежуточный период, с");
+    if (key == "_dp_fct.._old_new_compare") return genText("Compare values","Сравнивать значения");
     if (key == "_alert_hdl.._text0") return genText("State 0 text", "Текст состояния 0");
     if (key == "_alert_hdl.._text1") return genText("State 1 text", "Текст состояния 1");
     if (ceConfig(key) == "_alert_hdl" && attr == "_text") return genText("Incoming alert text", "Текст прихода тревоги");
     if (key == ceReferenceField) return genText("Address reference", "Строка адреса");
     if (key == cePollField) return genText("Poll group", "Группа опроса");
+    if (key == "_smooth.._deriv_limit") return genText("Rate threshold","Порог скорости изменения");
+    if (key == "_smooth.._deriv_time") return genText("Rate interval, s","Интервал изменения, с");
+    if (key == "_smooth.._deriv_tol1") return genText("Rate tolerance 1","Допуск 1");
+    if (key == "_smooth.._deriv_tol2") return genText("Rate tolerance 2","Допуск 2");
+    if (key == "_smooth.._flut_time") return genText("Flicker interval, s","Подавление дребезга, с");
+    if (key == "_smooth.._old_new") return genText("Compare old and new","Сравнивать старое и новое");
     if (attr == "_std_time" && (ceConfig(key) == "_archive" || ceConfig(key) == "_smooth")) return genText("Smoothing time, s", "Время сглаживания, с");
     if (attr == "_class") return ceConfig(key) == "_archive" ? genText("Archive group", "Архивная группа") : genText("Alert class", "Класс тревоги");
     return mappingHasKey(labels,attr) ? (string)labels[attr] : attr;
@@ -177,22 +270,6 @@ string ceFieldLabel(string key) {
     if (label != "") return label;
     string group = ceGroup(key);
     return ceConfig(key) + " / " + (group == "" ? "" : group + " / ") + ceLeafLabel(key);
-}
-
-bool ceScalar(int kind) {
-    return kind == DPEL_BOOL || kind == DPEL_INT || kind == DPEL_UINT || kind == DPEL_LONG ||
-           kind == DPEL_ULONG || kind == DPEL_FLOAT || kind == DPEL_STRING;
-}
-
-string ceScalarText(int kind, anytype value) {
-    if (kind == DPEL_BOOL) return (bool)value ? "1" : "0";
-    if (kind == DPEL_FLOAT) {
-        string number;
-        sprintf(number,"%.17g",(float)value);
-        number.replace(",",".");
-        return number;
-    }
-    return (string)value;
 }
 
 string ceError(int rc, dyn_errClass errors) {
@@ -385,6 +462,27 @@ mapping ceNativeCell(string tag, int kind, string field) {
     if (why != "") return ceUnreadField(why);
     cell["text"] = ceDisplay(value);
     if (field == ceAliasField) return cell;
+    if (ceConfig(field) == "_original" && sgStatus.contains(ceAttribute(field))) {
+        cell["text"] = ceScalarText(DPEL_BOOL,value);
+        if (!sgSwitches.contains(ceAttribute(field))) cell["reason"] = genText("Read-only","Только для просмотра");
+        return cell;
+    }
+    if (ceConfig(field) == CONFIG_DP_FCT_NAME) {
+        mapping fn;
+        string reason = sgReadFunction(tag,fn);
+        string attr = ceAttribute(field);
+        if (reason != "") cell["reason"] = reason;
+        else if (!mappingHasKey(fn,attr)) cell["reason"] = genText("Not configured","Не настроено");
+        else {
+            cell["text"] = sgText(fn[attr]);
+            cell["function"] = fn;
+            dyn_string statistical=statKeys();
+            if ((attr != "_fct" && attr != "_param" && attr != "_global" && attr != "_old_new_compare" && !statistical.contains(attr)) ||
+                !sgFunctionKind(kind))
+                cell["reason"] = genText("Read-only","Только для просмотра");
+        }
+        return cell;
+    }
     if (field == "_alert_hdl.._active") {
         cell["text"] = ceScalarText(DPEL_BOOL,value);
         int cfg;
@@ -417,7 +515,7 @@ string ceSettingText(string field, anytype value) {
     string attr = ceAttribute(field);
     if (field == ceArchiveSwitch) return ceScalarText(DPEL_BOOL,value);
     if (attr == "_class") return (string)value == "" ? "" : dpSubStr((string)value,DPSUB_DP);
-    if (attr != "_std_time") return ceDisplay(value);
+    if (!smInterval(attr)) return ceDisplay(value);
     // OA хранит длительность в time. Пользователь вводит секунды, без даты и часового пояса.
     string seconds;
     sprintf(seconds,"%.9f",(float)value);
@@ -535,40 +633,30 @@ mapping ceArchiveCell(string tag, string field, mapping &layout) {
     return cell;
 }
 
-const dyn_string ceSmoothFields = makeDynString("_smooth.._std_type","_smooth.._std_tol","_smooth.._std_time");
-
-// Перечень типов и режимов соответствует штатной панели сглаживания Para 3.18.
-string ceSmoothAccess(int kind, string field, int mode) {
-    const dyn_int withTolerance = makeDynInt(DPEL_CHAR,DPEL_UINT,DPEL_INT,DPEL_FLOAT,DPEL_LONG,DPEL_ULONG,
-        DPEL_CHAR_STRUCT,DPEL_UINT_STRUCT,DPEL_INT_STRUCT,DPEL_FLOAT_STRUCT,DPEL_LONG_STRUCT,DPEL_ULONG_STRUCT);
-    bool usesTolerance = mode == 0 || mode == 2 || mode == 3 || mode >= 7;
-    if (mode < 0 || mode > 9 || (usesTolerance && !withTolerance.contains(kind)))
-        return genText("This smoothing mode is unavailable for this DPE type", "Этот режим сглаживания недоступен для данного типа DPE");
-    if (field == "_smooth.._std_tol" && !usesTolerance)
-        return genText("The selected mode does not use a tolerance", "В выбранном режиме допуск не используется");
-    if (field == "_smooth.._std_time" && (mode == 0 || mode == 4 || mode == 7))
-        return genText("The selected mode does not use an interval", "В выбранном режиме интервал не используется");
-    return "";
-}
+const dyn_string ceSmoothFields = makeDynString("_smooth.._std_type","_smooth.._std_tol","_smooth.._std_time",
+    "_smooth.._deriv_limit","_smooth.._deriv_time","_smooth.._deriv_tol1","_smooth.._deriv_tol2",
+    "_smooth.._flut_time","_smooth.._old_new");
 
 mapping ceSmoothCell(int kind, string field, mapping &layout, int driver) {
     mapping cell = makeMapping("text",ceSettingText(field,layout[field]),"present",true,
                                "slotType",layout["_smooth.._type"],"driver",driver,"reason","");
-    if (cell["slotType"] != DPCONFIG_SMOOTH_SIMPLE_MAIN) {
-        cell["reason"] = genText("Only standard driver smoothing can be edited", "Изменять можно только стандартное сглаживание драйвера");
+    dyn_string keys = smKeys(cell["slotType"]);
+    if (!keys.contains(ceAttribute(field))) {
+        cell["reason"] = genText("Field unavailable for this smoothing type", "Поле недоступно для этого типа сглаживания");
         return cell;
     }
-    dyn_string state;
-    for (int i = 1; i <= dynlen(ceSmoothFields); i++) {
-        string key = ceSmoothFields[i];
+    mapping state;
+    for (int i = 1; i <= dynlen(keys); i++) {
+        string key = "_smooth.." + keys[i];
         if (!mappingHasKey(layout,key)) {
             cell["reason"] = genText("The driver did not return all smoothing settings", "Драйвер не вернул все параметры сглаживания");
             return cell;
         }
-        state.append(ceSettingText(key,layout[key]));
+        state[key] = ceSettingText(key,layout[key]);
     }
     cell["smooth"] = state;
-    cell["reason"] = ceSmoothAccess(kind,field,(int)state[1]);
+    if (cell["slotType"] == DPCONFIG_SMOOTH_SIMPLE_MAIN)
+        cell["reason"] = smAccess(kind,field,(int)state["_smooth.._std_type"]);
     return cell;
 }
 
@@ -776,9 +864,73 @@ mapping ceCommonTextCell(langString own, string separator, string field, int kin
 }
 
 // Для просмотра возвращаем также причину недоступности. Отсутствующий слот архива нельзя создать правкой ячейки.
+// В дереве путь _u_range.5._min означает минимум для уровня доступа 5.
+string ceRangeKey(string field) {
+    return vrLevel(ceDetail(field))+ceAttribute(field);
+}
+
+mapping ceRangeCell(string field, mapping &range) {
+    string key = ceRangeKey(field);
+    if (!mappingHasKey(range,key)) return ceUnreadField(genText("Not configured","Не настроено"));
+    string reason;
+    if (field=="_default.._type") reason=genText("Fixed default value","Фиксированная подстановка");
+    else if (ceAttribute(field)=="_type") reason=genText("Use JSON to change the mode","Режим можно сменить через JSON");
+    return makeMapping("text",vrText(range[key]),"reason",reason,"slotType",range["_type"],"present",true);
+}
+
+// Снимок диапазона или подстановки общий для полей одной строки. Изменения min и max
+// проверяем и отправляем вместе, даже если интервалы не пересекаются.
+string ceEditRange(mapping &snapshot, string tag, string address, string field, mapping proposed,
+                   bool apply, string &actual, mapping pendingPV) {
+    string cfg = ceConfig(field);
+    mapping row=snapshot[tag], changes, before, after;
+    if (!mappingHasKey(row,"ranges") || !mappingHasKey(row["ranges"],cfg))
+        return genText("Reload the configuration","Перечитайте конфиг");
+    for (int i=1; i<=mappinglen(proposed); i++) {
+        string name = mappingGetKey(proposed,i), attr = ceAttribute(name);
+        if (ceConfig(name)!=cfg || !mappingHasKey(row["cells"],name) || row["cells"][name]["reason"]!="")
+            return genText("Field outside the selection","Поле вне выборки");
+        string text = proposed[name], key=ceRangeKey(name);
+        if (attr=="_set" || (attr=="_value" && (dvItemKind(row["kind"]) || row["kind"]==DPEL_LANGSTRING))) {
+            anytype decoded=jsonDecode(text);
+            dyn_errClass errors=getLastError();
+            if (dynlen(errors) || getType(decoded)!=DYN_ANYTYPE_VAR)
+                return genText("Enter a JSON array, e.g. [1,2,3]","Введите массив JSON, например [1,2,3]");
+            changes[key]=decoded;
+        } else if (attr=="_match" || attr=="_value") changes[key]=text;
+        else {
+            anytype value;
+            int kind = attr=="_min" || attr=="_max" ? (int)row["kind"] : DPEL_BOOL;
+            string why=ceParse(kind,text,value);
+            if (why!="") return key+" · "+why;
+            changes[key]=value;
+        }
+    }
+    string why=constraintPlan(address,row["kind"],cfg,changes,true,before,after,pendingPV);
+    if (why!="") return why;
+    if (!vrSame(row["ranges"][cfg],before))
+        return genText("Configuration changed. Reload the table","Конфиг изменился. Прочитайте таблицу заново");
+    actual=vrText(after[ceRangeKey(field)]);
+    if (!apply) return "";
+    why=constraintApply(address,row["kind"],cfg,changes,row["sysId"],makeMapping("before",before));
+    if (why!="") return why;
+    snapshot[tag]["ranges"][cfg]=after;
+    for (int i=1;i<=mappinglen(proposed);i++) {
+        string name=mappingGetKey(proposed,i);
+        snapshot[tag]["cells"][name]=ceRangeCell(name,after);
+    }
+    return "";
+}
+
 mapping ceCell(string tag, int kind, string key) {
     tag = ceDpeTag(tag);
     string field = ceNativeKey(key);
+    if (isConstraint(ceConfig(field))) {
+        mapping range;
+        string why=constraintRead(tag,ceConfig(field),range);
+        if (why!="") return ceUnreadField(why);
+        return ceRangeCell(field,range);
+    }
     if (ceAddressKeys.contains(field)) return ceAddressCell(tag,field);
     if (ceAlarmField(field)) {
         mapping layout, connections, unavailable, access;
@@ -899,41 +1051,6 @@ string ceArchiveLayout(string tag, mapping &layout) {
     return "";
 }
 
-// Эти четыре конфига хранит драйвер. Event может вернуть для них пустое значение
-// SQL даже тогда, когда драйвер уже принял настройки из Para.
-string ceReadDriverTypes(string tag, dyn_string paths, mapping &connections, dyn_anytype &types, bool &offline) {
-    offline = false;
-    if (!mappingHasKey(connections,"numbers")) {
-        dyn_int numbers;
-        int rc = dpGet(genOwner(tag) + "_Connections.Driver.ManNums",numbers);
-        connections["error"] = ceError(rc,getLastError());
-        connections["numbers"] = numbers;
-    }
-    if ((string)connections["error"] != "") return genText("Could not read the list of drivers: ", "Не удалось прочитать список драйверов: ") + (string)connections["error"];
-    int driver = 1, distrib = DPCONFIG_NONE;
-    int rc = dpGet(tag + ":_distrib.._type",distrib);
-    string why = ceError(rc,getLastError());
-    if (why == "" && distrib != DPCONFIG_NONE) {
-        rc = dpGet(tag + ":_distrib.._driver",driver);
-        why = ceError(rc,getLastError());
-    }
-    if (why != "") return genText("Could not identify the driver: ", "Не удалось определить драйвер: ") + why;
-    connections["driver"] = driver;
-    dyn_int numbers = connections["numbers"];
-    if (!numbers.contains(driver)) {
-        offline = true;
-        return genText("Driver #", "Драйвер №") + (string)driver + genText(" is offline", " не подключён");
-    }
-    rc = dpGet(paths,types);
-    why = ceError(rc,getLastError());
-    if (why != "" || dynlen(types) != dynlen(paths)) {
-        // Если драйвер пропал во время чтения, следующий DPE проверит список заново.
-        connections.remove("numbers");
-        return genText("Could not read config types from driver #", "Не удалось прочитать типы конфигов у драйвера №") + (string)driver + ". " + why;
-    }
-    return "";
-}
-
 mapping ceUnreadField(string reason, bool offline = false) {
     return makeMapping("text","","reason",reason,"slotType",0,"present",false,"unavailable",true,"offline",offline);
 }
@@ -964,6 +1081,7 @@ void ceAddressFields(string tag, mapping &layout, mapping &unavailable) {
 string ceLayout(string tag, dyn_string wanted, mapping &layout, mapping &connections, mapping &unavailable) {
     tag = ceDpeTag(tag);
     bool all = !dynlen(wanted);
+    connections["conversions"]=makeMapping();
     if (all || wanted.contains("_common")) {
         if (!mappingHasKey(connections,"descriptionAccess")) {
             string separator;
@@ -987,11 +1105,14 @@ string ceLayout(string tag, dyn_string wanted, mapping &layout, mapping &connect
         if (dynlen(commonErrors)) return getErrorText(commonErrors);
     }
     if (all || wanted.contains("_original")) {
-        anytype original;
-        int rc = dpGet(tag + ":_original.._value",original);
+        dyn_string keys = makeDynString(tag+":_original.._value");
+        for (int i=1; i<=dynlen(sgStatus); i++) keys.append(tag+":_original.."+sgStatus[i]);
+        dyn_anytype data;
+        int rc = dpGet(keys,data);
         string reason = ceError(rc,getLastError());
         if (reason != "") return reason;
-        layout["_original.._value"] = original;
+        layout["_original.._value"] = data[1];
+        for (int i=1; i<=dynlen(sgStatus); i++) layout["_original.."+sgStatus[i]] = data[i+1];
     }
     dyn_string available = dpGetAllConfigs(tag);
     dyn_errClass errors = getLastError();
@@ -1031,7 +1152,7 @@ string ceLayout(string tag, dyn_string wanted, mapping &layout, mapping &connect
     if (dynlen(driverConfigs)) {
         dyn_anytype driverTypes;
         bool offline;
-        string why = ceReadDriverTypes(tag,driverPaths,connections,driverTypes,offline);
+        string why = readDriverConfigTypes(tag,driverPaths,connections,driverTypes,offline);
         for (int j = 1; j <= dynlen(driverConfigs); j++) {
             if (why != "") unavailable[driverConfigs[j]] = ceUnreadField(why,offline);
             else if (getType(driverTypes[j]) == ANYTYPE_VAR)
@@ -1046,6 +1167,38 @@ string ceLayout(string tag, dyn_string wanted, mapping &layout, mapping &connect
         string cfg = configs[j];
         anytype typeValue = configTypes[j];
         if (getType(typeValue) == ANYTYPE_VAR || (int)typeValue <= DPCONFIG_NONE) continue;
+        if (isConstraint(cfg)) {
+            mapping range;
+            string issue=constraintRead(tag,cfg,range);
+            if (issue!="") unavailable[cfg]=ceUnreadField(issue);
+            else for (int n=1;n<=mappinglen(range);n++) {
+                string key=mappingGetKey(range,n);
+                layout[vrPath(cfg,key)]=range[key];
+            }
+            continue;
+        }
+        if(cvConfig(cfg)) {
+            mapping chain;
+            string why=cvRead(tag,cfg,chain,connections);
+            if(why!="") { unavailable[cfg]=ceUnreadField(why); continue; }
+            if(!mappinglen(chain)) continue;
+            chain["driver"]=connections["driver"];
+            connections["conversions"][cfg]=chain;
+            dyn_anytype steps=chain["steps"];
+            dyn_int modes;
+            layout[cfg+".._type"]=typeValue;
+            layout[cfg+".._num_conv"]=dynlen(steps);
+            for(int k=1;k<=dynlen(steps);k++) {
+                mapping step=steps[k];
+                modes.append(step["_type"]);
+                for(int n=1;n<=mappinglen(step);n++) {
+                    string key=mappingGetKey(step,n);
+                    layout[cfg+"."+(string)k+"."+key]=step[key];
+                }
+            }
+            layout[cfg+".._list_conv"]=modes;
+            continue;
+        }
         string typeKey = cfg + ".._type";
         layout[typeKey] = typeValue;
         if (cfg == "_address") {
@@ -1091,7 +1244,14 @@ bool ceCanEdit(string field, string tag, int kind, mapping &layout, mapping &ale
         mapping cell = ceAddressCell(tag,field);
         return cell["reason"] == "";
     }
+    if (cvConfig(ceConfig(field))) return ceConvParameter(field);
+    if (isConstraint(ceConfig(field))) return ceAttribute(field)!="_type";
     if (field == "_original.._value") return ceScalar(kind);
+    if (ceConfig(field) == "_original") return sgSwitches.contains(ceAttribute(field));
+    if (ceConfig(field) == CONFIG_DP_FCT_NAME) {
+        mapping cell = ceNativeCell(ceDpeTag(tag),kind,field);
+        return cell["reason"] == "";
+    }
     if (field == ceFormatField) return getActiveLang() >= 0 && ceFormatConversions(kind) != "";
     if (field == "_common.._unit" || field == ceDescriptionField) return getActiveLang() >= 0;
     if (field == ceAliasField || field == "_alert_hdl.._active") return true;
@@ -1180,9 +1340,19 @@ string ceRead(dyn_string dpts, string mask, dyn_string fields, mapping &snapshot
     for (int i = 1; i <= mappinglen(loaded); i++) {
         string local = mappingGetKey(loaded,i), tag = prefix + local;
         int kind = loaded[local]["kind"];
-        mapping layout, cells, unavailable, alertAccess;
+        mapping layout, cells, unavailable, alertAccess, ranges;
         reason = ceLayout(tag,wanted,layout,connections,unavailable);
         if (reason != "") return reason;
+        if(mappinglen(connections["conversions"])) loaded[local]["conversions"]=connections["conversions"];
+        if (wanted.contains(CONFIG_PV_RANGE_NAME) || wanted.contains(CONFIG_U_RANGE_NAME) || wanted.contains(dvConfig)) {
+            for (int n=1; n<=mappinglen(layout); n++) {
+                string field=mappingGetKey(layout,n), cfg=ceConfig(field);
+                if (!isConstraint(cfg)) continue;
+                if (!mappingHasKey(ranges,cfg)) ranges[cfg]=makeMapping();
+                ranges[cfg][ceRangeKey(field)]=layout[field];
+            }
+            loaded[local]["ranges"]=ranges;
+        }
         for (int j = 1; j <= dynlen(fields); j++) {
             string key = fields[j], field = ceNativeKey(key);
             string cfg = ceConfig(field);
@@ -1191,9 +1361,14 @@ string ceRead(dyn_string dpts, string mask, dyn_string fields, mapping &snapshot
                 if (ceSeparatedText(field)) {
                     string why = connections["descriptionAccess"];
                     cells[key] = why == "" ? ceCommonTextCell(layout[field],connections["descriptionSeparator"],field,kind) : ceUnreadField(why);
-                } else if (ceAlarmField(field)) cells[key] = ceAlarmCell(ceDpeTag(tag),field,layout,alertAccess);
+                } else if (isConstraint(cfg)) cells[key] = ceRangeCell(field,ranges[cfg]);
+                else if (ceAlarmField(field)) cells[key] = ceAlarmCell(ceDpeTag(tag),field,layout,alertAccess);
                 else if (ceAddressKeys.contains(field)) cells[key] = ceAddressCell(tag,field,layout[field]);
                 else if (ceSmoothFields.contains(field)) cells[key] = ceSmoothCell(kind,field,layout,connections["driver"]);
+                else if (cvConfig(cfg)) {
+                    string access=ceConvParameter(field)?"":genText("Change the sequence via JSON","Состав цепочки меняется через JSON");
+                    cells[key]=makeMapping("text",vrText(layout[field]),"reason",access,"slotType",layout[cfg+".._type"],"present",true);
+                }
                 else if (ceDriverConfigs.contains(cfg))
                     cells[key] = makeMapping("text",ceDisplay(layout[field]),"reason",genText("Read-only", "Только для просмотра"),"slotType",0,"present",true);
                 else if (ceArchiveField(field)) cells[key] = ceArchiveCell(tag,field,layout);
@@ -1263,62 +1438,11 @@ string ceClipboardTable(string text, int maxRows, int maxCols, dyn_dyn_string &d
     return "";
 }
 
-string ceParse(int kind, string proposed, anytype &value) {
-    if (kind == DPEL_STRING) { value = proposed; return ""; }
-    string input = strrtrim(strltrim(proposed));
-    if (kind == DPEL_BOOL) {
-        input = strtolower(input);
-        if (input != "0" && input != "1" && input != "true" && input != "false") return genText("Enter 0, 1, false or true for BOOL", "Для BOOL введите 0, 1, false или true");
-        value = input == "1" || input == "true";
-        return "";
-    }
-    if (kind == DPEL_FLOAT) {
-        input.replace(",",".");
-        string syntax = "^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$";
-        if (regexpIndex(syntax,input) != 0) return genText("Enter a finite number", "Введите конечное число");
-        // В русской локали приведение (float)"1.25" молча даёт 1. JSON читает десятичную точку независимо от локали.
-        bool negative = substr(input,0,1) == "-";
-        if (negative || substr(input,0,1) == "+") input = substr(input,1);
-        int expPos = strpos(strtolower(input),"e");
-        string mantissa = expPos < 0 ? input : substr(input,0,expPos);
-        string exponent = expPos < 0 ? "" : substr(input,expPos);
-        int dot = strpos(mantissa,".");
-        string whole = dot < 0 ? mantissa : substr(mantissa,0,dot);
-        string fraction = dot < 0 ? "" : substr(mantissa,dot+1);
-        whole = strltrim(whole,"0");
-        string token = (negative ? "-" : "") + (whole == "" ? "0" : whole) + "." +
-                       (fraction == "" ? "0" : fraction) + exponent;
-        anytype decoded = jsonDecode("{\"v\":" + token + "}");
-        dyn_errClass errors = getLastError();
-        if (dynlen(errors) || getType(decoded) != MAPPING_VAR) return genText("Number outside the FLOAT range", "Число вне диапазона FLOAT");
-        mapping number = decoded;
-        if (!mappingHasKey(number,"v")) return genText("Number outside the FLOAT range", "Число вне диапазона FLOAT");
-        int valueType = getType(number["v"]);
-        if (valueType != FLOAT_VAR && valueType != INT_VAR && valueType != UINT_VAR &&
-            valueType != LONG_VAR && valueType != ULONG_VAR) return genText("Number outside the FLOAT range", "Число вне диапазона FLOAT");
-        value = (float)number["v"];
-        string rendered = ceScalarText(kind,value);
-        if (regexpIndex(syntax,rendered) != 0) return genText("Number outside the FLOAT range", "Число вне диапазона FLOAT");
-        if ((float)value == 0.0 && regexpIndex("[1-9]",mantissa) >= 0) return genText("Number too small for FLOAT", "Число слишком мало для FLOAT");
-        return "";
-    }
-    if (!ceScalar(kind)) return genText("Unsupported value type", "Тип значения не поддерживается");
-    // Проверка 64-битного ввода из JSON сохраняет все десятичные цифры и отвергает переполнение.
-    anytype wide;
-    string reason = prepareOriginalInt64(input,kind == DPEL_INT || kind == DPEL_LONG ? DPEL_LONG : DPEL_ULONG,wide);
-    if (reason != "") return reason;
-    if (kind == DPEL_INT) value = (int)wide;
-    else if (kind == DPEL_UINT) value = (uint)wide;
-    else value = wide;
-    if ((string)value != (string)wide) return genText("Number outside the range of ", "Число вне диапазона ") + (kind == DPEL_INT ? "INT" : "UINT");
-    return "";
-}
-
 // Имя группы разрешаем на стороне выбранной системы. Ссылку на группу
 // тревог, префикс иной системы и имя отдельного DPE здесь не принимаем.
 string ceParseSetting(string prefix, string field, string proposed, anytype &value, string &expected) {
     string attr = ceAttribute(field), input = strrtrim(strltrim(proposed));
-    if (field == ceArchiveSwitch) {
+    if (field == ceArchiveSwitch || field == "_smooth.._old_new") {
         string why = ceParse(DPEL_BOOL,input,value);
         if (why != "") return why;
     } else if (attr == "_class") {
@@ -1338,7 +1462,7 @@ string ceParseSetting(string prefix, string field, string proposed, anytype &val
         string why = ceParse(DPEL_FLOAT,input,value);
         if (why != "") return why;
         if ((float)value < 0) return genText("Enter a non-negative number", "Укажите неотрицательное число");
-        if (attr == "_std_time") {
+        if (smInterval(attr)) {
             float seconds = value;
             time interval = (time)seconds;
             if ((float)interval != seconds)
@@ -1368,7 +1492,8 @@ mapping ceDuplicateAliases(dyn_mapping edits) {
 
 // Предпросмотр и применение проверяют одни и те же имя, тип, старое значение и новую величину.
 // При перемещении общей границы оба конца записываются одним запросом к Event Manager.
-string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool apply, string &actual) {
+string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool apply, string &actual,
+              mapping related = makeMapping(), mapping pendingPV = makeMapping()) {
     actual = "";
     string field = ceNativeKey(key);
     if (!mappingHasKey(snapshot,tag) || strpos(tag,":") >= 0) return genText("Cell outside the current selection", "Ячейка вне прочитанной выборки");
@@ -1386,6 +1511,14 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
         dpElementType(address) != kind || dpTypeName(dpSubStr(address,DPSUB_SYS_DP)) != row["dpt"])
         return genText("Element changed or removed. Reload the table", "Элемент изменился или удалён. Прочитайте выборку заново");
 
+    if (cvConfig(ceConfig(field))) {
+        related[field]=proposed;
+        return ceEditConversion(snapshot,tag,address,field,related,apply,actual);
+    }
+    if (isConstraint(ceConfig(field))) {
+        related[field]=proposed;
+        return ceEditRange(snapshot,tag,address,field,related,apply,actual,pendingPV);
+    }
     anytype value;
     string expected, target;
     mapping proposedAddress;
@@ -1394,8 +1527,54 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
     bool alarm = ceAlarmField(field), alarmText = alarm && ceAttribute(field) != "_class";
     bool separated = ceSeparatedText(field), localizedField = separated || field == "_common.._unit" || alarmText;
     bool bound = mappingHasKey(old,"coupled"), active = field == "_alert_hdl.._active";
-    if (field == "_original.._value" || bound || active) {
-        int valueKind = active ? DPEL_BOOL : kind;
+    bool signalFlag = ceConfig(field) == "_original" && sgSwitches.contains(ceAttribute(field));
+    if (ceConfig(field) == CONFIG_DP_FCT_NAME) {
+        // Формула, входы и статистика зависят друг от друга. Проверяем их вместе.
+        mapping change, before, after;
+        dyn_string statistical=statKeys();
+        related[key]=proposed;
+        string why;
+        for (int j=1;j<=mappinglen(related);j++) {
+            string name=mappingGetKey(related,j), raw=related[name], part=ceAttribute(name);
+            if (ceConfig(name)!=CONFIG_DP_FCT_NAME || !mappingHasKey(cells,name) ||
+                !mappingHasKey(cells[name],"function") || cells[name]["reason"]!="")
+                return genText("Read-only","Только для просмотра");
+            if (part == "_param" || part == "_global" || part == "_stat_type") {
+                anytype decoded = jsonDecode(raw);
+                if (getType(decoded) != DYN_ANYTYPE_VAR) return genText("Expected a JSON array","Ожидается массив JSON");
+                change[part] = decoded;
+            } else if (part == "_old_new_compare" || statFlag(part)) {
+                why = ceParse(DPEL_BOOL,raw,value);
+                if (why != "") return why;
+                change[part] = (int)value;
+            } else if (statistical.contains(part)) {
+                why=ceParse(DPEL_INT,raw,value);
+                if (why!="") return why;
+                change[part]=(int)value;
+            } else if (part == "_fct") change[part] = raw;
+            else return genText("Read-only","Только для просмотра");
+        }
+        string attr=ceAttribute(field);
+        why = sgPlan(address,kind,CONFIG_DP_FCT_NAME,change,true,before,after);
+        if (why != "") return why;
+        for (int j=1;j<=mappinglen(related);j++)
+            if (!sgSame(before,cells[mappingGetKey(related,j)]["function"]))
+                return genText("Function changed. Reload the table","Функция изменилась. Прочитайте таблицу заново");
+        actual = sgText(after[attr]);
+        if (!apply) return "";
+        why = sgApply(address,kind,CONFIG_DP_FCT_NAME,change,row["sysId"],makeMapping("before",before));
+        if (why != "") return why;
+        // Обновляем снимки и отображаемые значения всех связанных полей.
+        for (int n=1; n<=mappinglen(cells); n++) {
+            string name = mappingGetKey(cells,n);
+            if (!mappingHasKey(cells[name],"function")) continue;
+            snapshot[tag]["cells"][name]["function"] = after;
+            snapshot[tag]["cells"][name]["text"] = sgText(after[ceAttribute(name)]);
+        }
+        return "";
+    }
+    if (field == "_original.._value" || bound || active || signalFlag) {
+        int valueKind = active || signalFlag ? DPEL_BOOL : kind;
         string reason = ceParse(valueKind,proposed,value);
         if (reason != "") return reason;
         expected = ceScalarText(valueKind,value);
@@ -1430,7 +1609,7 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
         }
     } else if (archive || smooth) {
         string why = ceParseSetting(prefix,field,proposed,value,expected);
-        if (why == "" && field == "_smooth.._std_type") why = ceSmoothAccess(kind,field,(int)value);
+        if (why == "" && field == "_smooth.._std_type") why = smAccess(kind,field,(int)value);
         if (why != "") return why;
         target = address + ":" + field;
     } else if (localizedField || field == ceAliasField) expected = proposed;
@@ -1537,17 +1716,18 @@ string ceEdit(mapping &snapshot, string tag, string key, string proposed, bool a
             snapshot[tag]["cells"][other]["address"][ceAttribute(field)] = expected;
     }
     if (smooth) {
-        // Сверяем драйвер и все три параметра. Собственные подтверждённые правки
+        // Сверяем драйвер и параметры выбранного типа. Собственные подтверждённые правки
         // становятся исходными значениями для следующих ячеек той же строки.
-        dyn_string state = old["smooth"];
-        state[dynContains(ceSmoothFields,field)] = expected;
+        mapping state = old["smooth"];
+        state[field] = expected;
         if (observed["driver"] != old["driver"] || observed["smooth"] != state)
             return genText("Other smoothing settings changed. Reload the table", "Изменились другие настройки сглаживания. Прочитайте таблицу заново");
         for (int i = 1; i <= mappinglen(cells); i++) {
             string name = mappingGetKey(cells,i);
             if (!mappingHasKey(cells[name],"smooth")) continue;
             snapshot[tag]["cells"][name]["smooth"] = state;
-            snapshot[tag]["cells"][name]["reason"] = ceSmoothAccess(kind,name,(int)state[1]);
+            if (old["slotType"] == DPCONFIG_SMOOTH_SIMPLE_MAIN)
+                snapshot[tag]["cells"][name]["reason"] = smAccess(kind,name,(int)state["_smooth.._std_type"]);
         }
     }
     if (archive) {

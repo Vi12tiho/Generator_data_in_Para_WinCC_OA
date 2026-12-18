@@ -39,6 +39,23 @@ string readParaJsonDocument(anytype document, mapping &types, mapping &points, s
     return "";
 }
 
+// Предпросмотр и запись обходят конфиги одинаково. Новая уставка должна пройти
+// уже через новые ограничения. Если есть преобразование команд, сначала проверяем
+// назначение драйвера и применяем шкалу, чтобы не передать уставку в старых единицах.
+dyn_int genImportOrder(bit32 mask, dyn_string sections, bool commandFirst = false) {
+    dyn_int limits, driver, rest;
+    for (int k=1; k<=dynlen(sections); k++) {
+        if (!getBit(mask,k-1)) continue;
+        string cfg=sections[k];
+        if (isConstraint(cfg)) limits.append(k);
+        else if (commandFirst && (cfg==CONFIG_ADDRESS_NAME || cfg=="_cmd_conv")) driver.append(k);
+        else rest.append(k);
+    }
+    dynAppend(limits,driver);
+    dynAppend(limits,rest);
+    return limits;
+}
+
 // Одинаковые проверки выполняются при сравнении и непосредственно перед записью.
 string prepareImportSection(string dpe, mapping &values, string section, int bit, mapping &catalogs,
                             mapping &attrs, mapping &distrib, bool pendingElement = false) {
@@ -59,6 +76,7 @@ string prepareImportSection(string dpe, mapping &values, string section, int bit
     if (!importElementTypeMatches(dpe,(string)values[DPE_ELEMENTTYPE],actual,section))
         return genText("dpElementType in JSON ", "dpElementType в JSON ") + (string)values[DPE_ELEMENTTYPE] + genText(", in the project ", ", в проекте ") + (string)actual;
 
+    if (section == sgFlags || section == CONFIG_DP_FCT_NAME || isConstraint(section) || section==smConfig || cvConfig(section)) return "";
     // Список драйверов PMON относится только к местной системе.
     bool remote = genOwner(dpe) != getSystemName();
 
@@ -124,6 +142,16 @@ string applyImportSection(string dpe, mapping &values, string section, int bit, 
     mapping attrs, distrib;
     string reason = prepareImportSection(dpe, values, section, bit, catalogs, attrs, distrib);
     if (reason != "" || (!mappinglen(attrs) && !mappinglen(distrib))) return reason;
+    if (isConstraint(section) || section==smConfig || cvConfig(section)) {
+        if (isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars,pLoadBarMain,bit+2);
+        if (section==smConfig) return smApply(dpe,values[DPE_ELEMENTTYPE],attrs,sysId,reviewed);
+        if (cvConfig(section)) return cvApply(dpe,values[DPE_ELEMENTTYPE],section,attrs,sysId,reviewed);
+        return constraintApply(dpe,values[DPE_ELEMENTTYPE],section,attrs,sysId,reviewed);
+    }
+    if (section == sgFlags || section == CONFIG_DP_FCT_NAME) {
+        if (isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars,pLoadBarMain,bit+2);
+        return sgApply(dpe,values[DPE_ELEMENTTYPE],section,attrs,sysId,reviewed);
+    }
     if (bit >= 2 && genOwner(dpe) != getSystemName()) {
         if (isFunctionDefined("onProgressBars")) onProgressBars(pLoadBars,pLoadBarMain,bit+2);
         if (bit == 2) return applyDistAddress(dpe,attrs,distrib,sysId,reviewed);
@@ -250,6 +278,63 @@ void flushOriginalWrites(dyn_string &addresses, dyn_anytype &values, dyn_string 
     groups.clear();
 }
 
+// Сначала применяем функции на входах, даже если в файле они идут после выхода.
+// Один общий вход нескольких формул записываем единожды. При ошибке на входе
+// не подключаем зависимую формулу к прежней цепочке.
+string importFunctionBranch(string tag, int sysId, mapping &functions, mapping &processed,
+                            mapping &unread, mapping &skipped, mapping &handled, int depth=0) {
+    string prefix=genOwner(tag), local=substr(tag,strlen(prefix));
+    if (depth>64) return genText("Function chain too long","Слишком длинная цепочка функций");
+    if (mappingHasKey(processed,tag)) return processed[tag];
+    processed[tag]=genText("Cyclic function dependency via ","Циклическая зависимость функций через ")+local;
+    string group="DPE "+local+" / "+CONFIG_DP_FCT_NAME;
+    mapping values=functions[tag], attrs, distrib, catalogs, before, after;
+    string why;
+    if (mappingHasKey(unread,group)) why=unread[group];
+    if (why=="") why=prepareImportSection(tag,values,CONFIG_DP_FCT_NAME,6,catalogs,attrs,distrib);
+    if (why=="" && mappinglen(attrs)) {
+        int kind=values[DPE_ELEMENTTYPE];
+        why=sgPlan(tag,kind,CONFIG_DP_FCT_NAME,attrs,true,before,after,functions);
+        mapping reviewed;
+        if (mappingHasKey(unread,"_distBefore") && mappingHasKey(unread["_distBefore"],group)) {
+            reviewed["before"]=unread["_distBefore"][group];
+            if (why=="" && !sgSame(reviewed["before"],before))
+                why=genText("Settings changed since preview","После предпросмотра настройки изменились");
+        }
+        if (why=="") {
+            dyn_string args=sgSources(after);
+            int live=dynlen(after["_param"]);
+            for (int i=1;i<=dynlen(args);i++) {
+                string name;
+                why=sgSource(args[i],name);
+                if (why!="") break;
+                int dot=strpos(name,".");
+                if (mappingHasKey(skipped,dot<0 ? name : substr(name,0,dot))) {
+                    why=genText("Skipped input ","Вход пропущен ")+name;
+                    break;
+                }
+                string original="DPE "+name+" / "+CONFIG_ORIGINAL_NAME;
+                if (i>live && mappingHasKey(handled,original) && handled[original]!="") {
+                    why="g"+(string)(i-live)+" · "+name+" · "+(string)handled[original];
+                    break;
+                }
+                if (!mappingHasKey(functions,prefix+name)) continue;
+                why=importFunctionBranch(prefix+name,sysId,functions,processed,unread,skipped,handled,depth+1);
+                if (why!="") {why=(i<=live ? "p"+(string)i : "g"+(string)(i-live))+" · "+name+" · "+why;break;}
+            }
+        }
+        if (why=="" && isFunctionDefined("genJobCancelled") && genJobCancelled())
+            why=genText("Cancelled","Отменено");
+        if (why=="") {
+            // Повторно проверяем фактические входы после создания DP и записи предыдущих функций.
+            if (!mappingHasKey(reviewed,"before")) reviewed["before"]=before;
+            why=sgApply(tag,kind,CONFIG_DP_FCT_NAME,attrs,sysId,reviewed);
+        }
+    }
+    processed[tag]=why;
+    return why;
+}
+
 // Сначала создаём выбранные типы и точки. К настройкам допускаем только подтверждённые DP этого импорта.
 dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, mapping &points, dyn_string names,
                                       bool loadTypes, bool loadPoints, bit32 configMask, bool stopOnError, bool namedDpid,
@@ -336,15 +421,33 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
             }
         }
     }
-    dyn_string sections = makeDynString(CONFIG_ORIGINAL_NAME, CONFIG_COMMON_NAME, CONFIG_ADDRESS_NAME, CONFIG_ALERT_HDL_NAME, CONFIG_ARCHIVE_NAME);
+    dyn_string sections = genDpeSections();
     bool local = prefix == getSystemName();
+    mapping functions, functionResults;
+    if (getBit(configMask,6)) functions=sgSelected(points,ready,prefix);
+    // Event запоминает gN при настройке. Если файл также меняет исходные значения,
+    // сначала завершаем их запись. Порядок строк в JSON тогда не влияет на gN.
+    bool deferFunctions=false;
+    dyn_string deferred;
+    if (getBit(configMask,0)) {
+        for (int j=1;j<=mappinglen(functions);j++) {
+            mapping element=mappingGetValue(functions,j);
+            anytype input=element[CONFIG_DP_FCT_NAME];
+            if (getType(input)!=MAPPING_VAR) continue;
+            mapping attrs=input;
+            if (!mappingHasKey(attrs,"_global") || sgText(attrs["_global"])!="[]") {
+                deferFunctions=true;
+                break;
+            }
+        }
+    }
     bool originalsOnly = configMask == (bit32)1;
     bool showProgress = isFunctionDefined("onProgressBars");
+    bool trackValues=report || deferFunctions;
     dyn_string addresses, groups;
     dyn_anytype pending;
-    dyn_int enabled;
-    for (int k = 1; k <= dynlen(sections); k++)
-        if (getBit(configMask,k-1)) enabled.append(k);
+    dyn_int enabled=genImportOrder(configMask,sections), commandOrder;
+    if (getBit(configMask,12)) commandOrder=genImportOrder(configMask,sections,true);
     for (int i = 1; dynlen(enabled) && i <= dynlen(ready); i++) {
         string name = ready[i];
         if (tracked && !genJobStep(genText("DP configs","Конфиги DP"),i-1,dynlen(ready),name)) return issues;
@@ -355,7 +458,7 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
             if (tracked && j % 16 == 0 && !genJobStep(genText("DP configs","Конфиги DP"),i-1,dynlen(ready),dpe)) return issues;
             // Проверяем владельца по записи файла: ошибочный путь не должен изменить соседнюю DP.
             if (!genRelativeName(dpe) || (dpe != name && strpos(dpe, name + ".") != 0) || getType(row[dpe]) != MAPPING_VAR) {
-                if (dynlen(addresses)) flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
+                if (dynlen(addresses)) flushOriginalWrites(addresses,pending,groups,handled,issues,trackValues,prefix,sysId);
                 if (report) handled["DPE " + dpe] = genText("Invalid data point element ", "Некорректная запись элемента DP ") + name;
                 importIssue(genText("Skipped DPE ", "Пропущен DPE ") + dpe, genText("Invalid data point element ", "Некорректная запись элемента DP ") + name, issues);
                 if (stopOnError) return issues;
@@ -363,19 +466,37 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
             }
             if (originalsOnly && !mappingHasKey(row[dpe],CONFIG_ORIGINAL_NAME)) continue;
             mapping values = row[dpe];
-            for (int index = 1; index <= dynlen(enabled); index++) {
-                int k = enabled[index];
+            if (getBit(configMask,9)) dvSelect(values,namedDpid);
+            dyn_int order = enabled;
+            if (dynlen(commandOrder) && mappingHasKey(values,"_cmd_conv")) order=commandOrder;
+            if (getBit(configMask,5)) {
+                sgSplit(values,configMask);
+                order = sgOrder(order,values);
+            }
+            bool constraintFailed = false, addressFailed = false, commandFailed = false;
+            for (int index = 1; index <= dynlen(order); index++) {
+                int k = order[index];
                 if (!mappingHasKey(values, sections[k]) && (k != 3 || !mappingHasKey(values, CONFIG_DISTRIB_NAME))) continue;
                 string group = "DPE " + dpe + " / " + sections[k];
                 string reason;
                 bool blocked = mappingHasKey(unread,group);
                 string declared = k == 1 && mappingHasKey(values,DPE_ELEMENTTYPE) ? (string)values[DPE_ELEMENTTYPE] : "";
                 bool scalar = !blocked && declared != "" && importScalarVarType(declared) != ANYTYPE_VAR;
-                if (!scalar && dynlen(addresses)) flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
+                if (!scalar && dynlen(addresses)) flushOriginalWrites(addresses,pending,groups,handled,issues,trackValues,prefix,sysId);
                 // _address и _distrib, как и замена конфига, должны завершаться целиком.
                 if (tracked && genJobCancelled()) return issues;
-                if (blocked) reason = unread[group];
-                else if (scalar) {
+                if (constraintFailed && (k == 1 || sections[k]==dvConfig || sections[k]==sgFlags))
+                    reason = genText("Skipped after a range or default value error","Пропущено из-за ошибки диапазона или подстановки");
+                else if (addressFailed && cvConfig(sections[k]))
+                    reason = genText("Skipped after an address error","Пропущено из-за ошибки адреса");
+                else if (commandFailed && k == 1)
+                    reason = genText("Skipped after a command conversion error","Пропущено из-за ошибки преобразования команд");
+                else if (blocked) reason = unread[group];
+                else if (sections[k]==CONFIG_DP_FCT_NAME) {
+                    if (showProgress) onProgressBars(pLoadBars,pLoadBarMain,8);
+                    if (deferFunctions) {deferred.append(dpe); continue;}
+                    reason=importFunctionBranch(prefix+dpe,sysId,functions,functionResults,unread,skippedPoints,handled);
+                } else if (scalar) {
                     string tag = prefix + dpe;
                     mapping attrs, distrib;
                     reason = prepareImportSection(tag,values,CONFIG_ORIGINAL_NAME,0,catalogs,attrs,distrib);
@@ -393,12 +514,12 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
                                 if (!local && getSystemId(prefix) != sysId) reason = genOffline(prefix);
                                 else reason = writeScalarOriginal(address,value);
                             } else {
-                                if (addresses.contains(address)) flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
+                                if (addresses.contains(address)) flushOriginalWrites(addresses,pending,groups,handled,issues,trackValues,prefix,sysId);
                                 addresses.append(address);
                                 pending.append(value);
                                 groups.append(group);
                                 if (dynlen(addresses) >= IMPORT_ORIGINAL_BATCH_SIZE)
-                                    flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
+                                    flushOriginalWrites(addresses,pending,groups,handled,issues,trackValues,prefix,sysId);
                                 continue;
                             }
                         }
@@ -419,16 +540,29 @@ dyn_string importParaSelectionRecorded(mapping &definitions, mapping &selected, 
                         reviewed["before"] = unread["_distBefore"][group];
                     reason = applyImportSection(prefix + dpe,values,sections[k],k-1,catalogs,namedDpid,skippedPoints,sysId,reviewed);
                 }
-                if (reason != "" && dynlen(addresses)) flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
-                if (report) handled[group] = reason;
+                if (reason != "" && dynlen(addresses)) flushOriginalWrites(addresses,pending,groups,handled,issues,trackValues,prefix,sysId);
+                if (report || (deferFunctions && k==1)) handled[group] = reason;
                 if (reason != "") {
+                    if (isConstraint(sections[k])) constraintFailed = true;
+                    if (sections[k]==CONFIG_ADDRESS_NAME) addressFailed = true;
+                    if (sections[k]=="_cmd_conv") commandFailed = true;
                     importIssue("DPE " + dpe + " / " + sections[k], reason, issues);
                     if (stopOnError) return issues;
                 }
             }
         }
     }
-    flushOriginalWrites(addresses,pending,groups,handled,issues,report,prefix,sysId);
+    flushOriginalWrites(addresses,pending,groups,handled,issues,trackValues,prefix,sysId);
+    for (int j=1;j<=dynlen(deferred);j++) {
+        string dpe=deferred[j], group="DPE "+dpe+" / "+CONFIG_DP_FCT_NAME;
+        if (tracked && !genJobStep(genText("DP functions","Функции DP"),j-1,dynlen(deferred),dpe)) return issues;
+        string reason=importFunctionBranch(prefix+dpe,sysId,functions,functionResults,unread,skippedPoints,handled);
+        if (report) handled[group]=reason;
+        if (reason!="") {
+            importIssue(group,reason,issues);
+            if (stopOnError) return issues;
+        }
+    }
     return issues;
 }
 

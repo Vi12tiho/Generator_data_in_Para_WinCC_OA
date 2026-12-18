@@ -2,6 +2,18 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-18 — Signals, DP functions and driver conversions
+
+**Before** — JSON transfers left some signal settings behind. The examples had alias conflicts and an invalid BLOB.
+
+**After** — Eight categories are available for export, comparison, import and editing locally and over Dist.
+
+- Signal activity and manual invalidity, `_pv_range`, `_u_range` and `_default`. Editing one user level preserves the others.
+- `_dp_fct` with conditions, arrays, global inputs, built-in and permitted project functions, and statistics. The panel checks dependencies and loads initial values before configuring the function.
+- Three `_smooth` modes and separate `_msg_conv` and `_cmd_conv` scales. Preview shows removed fields and errors by DPE.
+
+`ExampleAddress.json` now uses unique aliases. `ExampleAlertsArchveAddress.json` encodes the `FIRST.BLOB` byte as `0x0C`.
+
 ## 2026-12-17 — Alarms, NGA archiving and MODBUS polling
 
 **Before** — Alarm classes and texts, archiving switches and poll groups were read-only. Archive group names required manual entry.

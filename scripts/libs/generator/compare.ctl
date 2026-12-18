@@ -148,8 +148,8 @@ dyn_dyn_string buildJsonComparison(string prefix, int sysId, mapping &types, map
             cmpType(prefix,mappingGetKey(types,i),mappingGetValue(types,i),rows);
         }
 
-    dyn_string sections = makeDynString(CONFIG_ORIGINAL_NAME,CONFIG_COMMON_NAME,CONFIG_ADDRESS_NAME,
-                                       CONFIG_ALERT_HDL_NAME,CONFIG_ARCHIVE_NAME,CONFIG_DISTRIB_NAME);
+    dyn_string sections = genDpeSections();
+    sections.append(CONFIG_DISTRIB_NAME);
     dyn_string addresses;
     dyn_int indices;
     mapping unread, scheduled, skipped, schemas;
@@ -187,11 +187,13 @@ dyn_dyn_string buildJsonComparison(string prefix, int sysId, mapping &types, map
                 continue;
             }
             mapping values = point[tag];
+            if (getBit(mask,9)) dvSelect(values,namedDpid);
+            if (getBit(mask,5)) sgSplit(values,mask);
             bool inspected = false, exists;
             int kind;
             for (int k = 1; k <= dynlen(sections); k++) {
                 string section = sections[k];
-                if (!getBit(mask,k == 6 ? 2 : k-1) || !mappingHasKey(values,section)) continue;
+                if (!getBit(mask,section == CONFIG_DISTRIB_NAME ? 2 : k-1) || !mappingHasKey(values,section)) continue;
                 if (getType(values[section]) != MAPPING_VAR) {
                     cmpError(rows,tag,section,genText("Expected a JSON object","Ожидается объект JSON"),item);
                     continue;
@@ -227,6 +229,13 @@ dyn_dyn_string buildJsonComparison(string prefix, int sysId, mapping &types, map
                         rows[dynlen(rows)][5] = reviewValue(attrs[key]);
                     }
                 } else if (k == 2) cmpCommon(prefix,tag,attrs,kind,false,exists,rows);
+                else if (k == 6 || k == 7) reviewSignal(prefix,tag,kind,section,attrs,exists,item+" / "+section,rows,unread,true);
+                else if (isConstraint(section) || section==smConfig || cvConfig(section)) {
+                    mapping pendingPV;
+                    if (section==dvConfig && getBit(mask,7) && mappingHasKey(values,CONFIG_PV_RANGE_NAME) &&
+                        getType(values[CONFIG_PV_RANGE_NAME])==MAPPING_VAR) pendingPV=values[CONFIG_PV_RANGE_NAME];
+                    reviewConstraint(prefix,tag,kind,section,attrs,exists,item+" / "+section,rows,unread,true,false,pendingPV);
+                }
                 else cmpConfig(prefix,tag,section,attrs,kind,exists,rows);
             }
         }

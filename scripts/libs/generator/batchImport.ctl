@@ -32,7 +32,7 @@ mapping batchDescribe(dyn_dyn_string &rows, int count, bool result) {
         else if (action == "Пропущено" || action == "Пропустить") info["skipped"] = (int)info["skipped"] + 1;
         else {
             info["writes"] = (int)info["writes"] + 1;
-            if (planned == "Удалить конфиг" || planned == "Удалить элемент DPT") {
+            if (planned == "Удалить" || planned == "Удалить конфиг" || planned == "Удалить элемент DPT") {
                 info["removed"] = (int)info["removed"] + 1;
                 if (++deleted <= 8) mark = "-";
             } else if (++changed <= 5) mark = planned == "Создать" ? "+" : "~";

@@ -128,7 +128,7 @@
         "FIRST.BLOB": {
             "dpElementType": 46,
             "_original": {
-                "value": 12
+                "value": "0x0C"
             },
             "_common": {
                 "Description": "DPEL_BLOB",
