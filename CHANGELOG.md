@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-29 — Move and delete CNS branches
+
+**Before** — Changing a node’s parent was blocked, and only new leaves could be removed from a draft.
+
+**After** — Choose **Move…** and a parent, or select **Delete…**. Preview includes all affected descendants. Moving verifies the copy before removing the source. Deleting requires separate confirmation and keeps the linked data points. If the branch changes after preview, the editor stops the operation.
+
 ## 2026-12-29 — CNS editor
 
 **Before** — To change an existing CNS tree, users had to leave the generator.

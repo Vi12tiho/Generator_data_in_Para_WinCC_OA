@@ -11,7 +11,7 @@
   <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/cnsExchange.ctl&quot;
 
 string cPrefix, cId, cSelected, cInputState;
-string cOldPath, cNewPath;
+string cOldPath, cNewPath, cBranchOp, cPick;
 int cNumber, cLanguage;
 mapping cBase, cDraft, cPlan;
 bool cBusy, cDrawing, cAdding, cReview;
@@ -29,23 +29,70 @@ bool cPending() {
     return cInputState != &quot;&quot; &amp;&amp; cInputState != cFields();
 }
 
+mapping cChanges() {
+    if (cBranchOp == &quot;delete&quot;) return gcChanges(cDraft,cBase);
+    return gcChanges(cBase,cDraft);
+}
+
 void cForm(string path, bool adding=false) {
-    if (!mappingHasKey(cDraft,path)) return;
+    bool dropping = cBranchOp == &quot;delete&quot;;
+    if (!dropping &amp;&amp; !mappingHasKey(cDraft,path)) return;
+    if (dropping &amp;&amp; !mappingHasKey(cBase,path)) return;
     cSelected = path;
     cAdding = adding;
-    mapping item = cDraft[path];
+    mapping item = dropping ? cBase[path] : cDraft[path];
     CnsPath.text = adding ? (path == CNS_EDITOR_VIEW ? &quot;&quot; : path+&quot;.&quot;) : (path == CNS_EDITOR_VIEW ? cId : path);
     CnsLabel.text = adding ? &quot;&quot; : (string)item[&quot;label&quot;];
     CnsTag.text = adding ? &quot;&quot; : (string)item[&quot;tag&quot;];
-    bool edit = !cReview &amp;&amp; cOldPath == &quot;&quot;;
+    bool edit = !cReview &amp;&amp; cOldPath == &quot;&quot; &amp;&amp; cPick == &quot;&quot;;
     CnsPath.enabled(edit &amp;&amp; (adding || (path != CNS_EDITOR_VIEW &amp;&amp; mappingHasKey(cBase,path))));
     CnsTag.enabled(edit &amp;&amp; (adding || path != CNS_EDITOR_VIEW));
     CnsLabel.enabled(edit);
     cInputState = cFields();
 }
 
+void cButtons() {
+    bool loaded = cId != &quot;&quot;;
+    bool picking = cPick != &quot;&quot;;
+    bool edit = loaded &amp;&amp; !cBusy &amp;&amp; !cReview &amp;&amp; !picking;
+    bool node = edit &amp;&amp; !cAdding &amp;&amp; cOldPath == &quot;&quot; &amp;&amp; cSelected != CNS_EDITOR_VIEW &amp;&amp; mappingHasKey(cBase,cSelected);
+    bool dropping = cReview &amp;&amp; cBranchOp == &quot;delete&quot;;
+    CnsConfirm.visible(dropping);
+    CnsConfirm.enabled(dropping &amp;&amp; !cBusy);
+    CnsApply.enabled(!cBusy &amp;&amp; cReview &amp;&amp; mappinglen(cPlan)&gt;0 &amp;&amp; (!dropping || CnsConfirm.state(0)));
+    CnsApply.text = dropping ? genText(&quot;Delete&quot;,&quot;Удалить&quot;)+&quot; (&quot;+(string)mappinglen(cPlan)+&quot;)&quot; :
+                    (cReview &amp;&amp; cBranchOp == &quot;move&quot; ? genText(&quot;Move&quot;,&quot;Перенести&quot;) : genText(&quot;Apply&quot;,&quot;Применить&quot;));
+    CnsReview.enabled(!cBusy &amp;&amp; loaded &amp;&amp; !picking);
+    CnsReview.text = cReview ? genText(&quot;Back to draft&quot;,&quot;К черновику&quot;) : genText(&quot;Preview…&quot;,&quot;Предпросмотр…&quot;);
+    CnsRead.enabled(!cBusy &amp;&amp; !cReview &amp;&amp; !picking);
+    CnsNew.enabled(!cBusy &amp;&amp; !cReview &amp;&amp; !picking);
+    CnsViews.enabled(!cBusy &amp;&amp; !cReview &amp;&amp; !picking);
+    CnsView.enabled(!cBusy &amp;&amp; !cReview &amp;&amp; !picking);
+    CnsLoad.enabled(edit &amp;&amp; cOldPath == &quot;&quot;);
+    CnsGenerate.enabled(edit &amp;&amp; cOldPath == &quot;&quot;);
+    CnsChild.enabled(edit &amp;&amp; cOldPath == &quot;&quot;);
+    CnsStage.enabled(edit &amp;&amp; cOldPath == &quot;&quot;);
+    CnsUndo.enabled(edit);
+    CnsUndo.text = cOldPath == &quot;&quot; ? genText(&quot;Revert node&quot;,&quot;Сбросить узел&quot;) : genText(&quot;Undo operation&quot;,&quot;Отменить операцию&quot;);
+    CnsMove.enabled(node || (picking &amp;&amp; !cBusy));
+    CnsMove.text = picking ? genText(&quot;Move here&quot;,&quot;Перенести сюда&quot;) : genText(&quot;Move…&quot;,&quot;Перенести…&quot;);
+    CnsDelete.enabled(node);
+    CnsReset.enabled(edit || (picking &amp;&amp; !cBusy));
+    CnsReset.text = picking ? genText(&quot;Cancel move&quot;,&quot;Отмена переноса&quot;) : genText(&quot;Cancel input&quot;,&quot;Отменить ввод&quot;);
+    CnsSave.enabled(loaded &amp;&amp; !cBusy &amp;&amp; !picking);
+    CnsClose.enabled(!cBusy);
+    dyn_string inputs = makeDynString(&quot;TypeCaption&quot;,&quot;Type&quot;,&quot;MaskCaption&quot;,&quot;Mask&quot;,&quot;RuleCaption&quot;,&quot;Rule&quot;,&quot;Generate&quot;,
+        &quot;Address&quot;,&quot;Archive&quot;,&quot;Alarm&quot;,&quot;Reserve&quot;,&quot;Alias&quot;,&quot;Update&quot;,&quot;Ansi&quot;,&quot;Load&quot;,
+        &quot;Move&quot;,&quot;Child&quot;,&quot;Delete&quot;,&quot;Undo&quot;,&quot;Stage&quot;,&quot;Reset&quot;);
+    for (int i=1; i&lt;=dynlen(inputs); i++) setValue(&quot;Cns&quot;+inputs[i],&quot;visible&quot;,!cReview);
+}
+
+string cDestination() {
+    return cSelected == CNS_EDITOR_VIEW ? gcLeaf(cPick) : cSelected+&quot;.&quot;+gcLeaf(cPick);
+}
+
 void cSelectedNode(string path) {
-    if (cBusy || cDrawing || path == &quot;&quot; || !mappingHasKey(cDraft,path)) return;
+    if (cBusy || cDrawing || path == &quot;&quot;) return;
     if (cPending()) {
         cDrawing = true;
         CnsTree.setSelectedItem(cSelected,true);
@@ -54,30 +101,8 @@ void cSelectedNode(string path) {
         return;
     }
     cForm(path);
-}
-
-void cButtons() {
-    bool loaded = cId != &quot;&quot;;
-    bool edit = loaded &amp;&amp; !cBusy &amp;&amp; !cReview;
-    CnsApply.enabled(!cBusy &amp;&amp; cReview &amp;&amp; mappinglen(cPlan)&gt;0);
-    CnsReview.enabled(!cBusy &amp;&amp; loaded);
-    CnsReview.text = cReview ? genText(&quot;Back to draft&quot;,&quot;К черновику&quot;) : genText(&quot;Preview…&quot;,&quot;Предпросмотр…&quot;);
-    CnsRead.enabled(!cBusy &amp;&amp; !cReview);
-    CnsNew.enabled(!cBusy &amp;&amp; !cReview);
-    CnsViews.enabled(!cBusy &amp;&amp; !cReview);
-    CnsView.enabled(!cBusy &amp;&amp; !cReview);
-    CnsLoad.enabled(edit &amp;&amp; cOldPath == &quot;&quot;);
-    CnsGenerate.enabled(edit &amp;&amp; cOldPath == &quot;&quot;);
-    CnsChild.enabled(edit &amp;&amp; cOldPath == &quot;&quot;);
-    CnsStage.enabled(edit &amp;&amp; cOldPath == &quot;&quot;);
-    CnsUndo.enabled(edit);
-    CnsUndo.text = cOldPath == &quot;&quot; ? genText(&quot;Revert node&quot;,&quot;Сбросить узел&quot;) : genText(&quot;Revert ID&quot;,&quot;Отменить смену ID&quot;);
-    CnsReset.enabled(edit);
-    CnsSave.enabled(loaded &amp;&amp; !cBusy);
-    CnsClose.enabled(!cBusy);
-    dyn_string inputs = makeDynString(&quot;TypeCaption&quot;,&quot;Type&quot;,&quot;MaskCaption&quot;,&quot;Mask&quot;,&quot;RuleCaption&quot;,&quot;Rule&quot;,&quot;Generate&quot;,
-        &quot;Address&quot;,&quot;Archive&quot;,&quot;Alarm&quot;,&quot;Reserve&quot;,&quot;Alias&quot;,&quot;Update&quot;,&quot;Ansi&quot;,&quot;Load&quot;);
-    for (int i=1; i&lt;=dynlen(inputs); i++) setValue(&quot;Cns&quot;+inputs[i],&quot;visible&quot;,!cReview);
+    if (cPick != &quot;&quot;) cMessage(genText(&quot;Move here — &quot;,&quot;Перенести сюда — &quot;)+cPick+&quot; → &quot;+cDestination());
+    cButtons();
 }
 
 void cFocus(string path) {
@@ -96,7 +121,9 @@ void cFocus(string path) {
 void cDraw(string focus) {
     cDrawing = true;
     CnsTree.clear();
-    mapping changes = gcChanges(cBase,cDraft), visible;
+    mapping changes = cChanges(), visible;
+    bool dropping = cBranchOp == &quot;delete&quot;;
+    mapping shown = dropping ? cBase : cDraft;
     if (cReview) {
         for (int n=1; n&lt;=mappinglen(changes); n++) {
             string p = mappingGetKey(changes,n);
@@ -107,13 +134,13 @@ void cDraw(string focus) {
             }
         }
     }
-    dyn_string paths = gcPaths(cDraft);
+    dyn_string paths = gcPaths(shown);
     int added = 0, edited = 0;
     for (int i=1; i&lt;=dynlen(paths); i++) {
         string path = paths[i];
         if (cReview &amp;&amp; !mappingHasKey(visible,path)) continue;
         bool root = path == CNS_EDITOR_VIEW;
-        mapping row = cDraft[path];
+        mapping row = shown[path];
         string title = root ? gcSystem(cPrefix)+&quot;.&quot;+cId+&quot;:&quot; : gcLeaf(path);
         string parent = root ? &quot;&quot; : gcParent(path);
         CnsTree.appendItem(parent,path,title);
@@ -121,9 +148,17 @@ void cDraw(string focus) {
         CnsTree.setText(path,2,(string)row[&quot;tag&quot;]);
         CnsTree.setToolTip(path,0,root ? title : path+&quot;  ·  &quot;+genText(&quot;type &quot;,&quot;тип &quot;)+(string)row[&quot;type&quot;]);
         if (!mappingHasKey(changes,path)) continue;
-        if (cOldPath != &quot;&quot;) {
+        if (dropping) {
+            string before = (string)row[&quot;label&quot;]+&quot;  ·  &quot;+(string)row[&quot;tag&quot;];
+            CnsTree.setText(path,1,&quot;—&quot;);
+            CnsTree.setText(path,2,&quot;—&quot;);
+            CnsTree.setText(path,3,genText(&quot;Delete&quot;,&quot;Удалить&quot;));
+            CnsTree.setText(path,4,before);
+            CnsTree.setToolTip(path,4,before);
+            CnsTree.setBackColor(path,3,&quot;{255,198,198}&quot;);
+        } else if (cOldPath != &quot;&quot;) {
             string oldPath = cOldPath+substr(path,strlen(cNewPath));
-            CnsTree.setText(path,3,genText(&quot;ID change&quot;,&quot;Смена ID&quot;));
+            CnsTree.setText(path,3,cBranchOp == &quot;move&quot; ? genText(&quot;Move&quot;,&quot;Перенос&quot;) : genText(&quot;ID change&quot;,&quot;Смена ID&quot;));
             CnsTree.setText(path,4,oldPath);
             CnsTree.setToolTip(path,4,oldPath);
             CnsTree.setBackColor(path,3,&quot;{255,221,184}&quot;);
@@ -146,13 +181,15 @@ void cDraw(string focus) {
     }
     CnsTree.setOpen(CNS_EDITOR_VIEW,true);
     if (cReview || dynlen(paths)&lt;60) CnsTree.expandAll();
-    if (!mappingHasKey(cDraft,focus) || (cReview &amp;&amp; !mappingHasKey(visible,focus))) focus = CNS_EDITOR_VIEW;
+    if (!mappingHasKey(shown,focus) || (cReview &amp;&amp; !mappingHasKey(visible,focus))) focus = CNS_EDITOR_VIEW;
     cFocus(focus);
     cDrawing = false;
     CnsSummary.text = (cReview ? genText(&quot;Preview&quot;,&quot;Предпросмотр&quot;) : genText(&quot;Draft&quot;,&quot;Черновик&quot;))+
         &quot;  ·  &quot;+cPrefix+&quot;  #&quot;+(string)cNumber+&quot;  /  &quot;+cId+&quot;    ·    &quot;+
-        genText(&quot;Nodes &quot;,&quot;Узлов &quot;)+(string)(dynlen(paths)-1)+genText(&quot;     New &quot;,&quot;     Создать &quot;)+(string)added+
-        genText(&quot;     Changed &quot;,&quot;     Изменить &quot;)+(string)edited;
+        genText(&quot;Nodes &quot;,&quot;Узлов &quot;)+(string)(dynlen(paths)-1)+
+        (dropping ? genText(&quot;     Delete &quot;,&quot;     Удалить &quot;)+(string)mappinglen(changes) :
+         (cBranchOp == &quot;move&quot; ? genText(&quot;     Move &quot;,&quot;     Перенести &quot;)+(string)edited :
+          genText(&quot;     New &quot;,&quot;     Создать &quot;)+(string)added+genText(&quot;     Changed &quot;,&quot;     Изменить &quot;)+(string)edited));
 }
 
 int cMenu(dyn_string choices) {
@@ -168,7 +205,7 @@ int cMenu(dyn_string choices) {
 }
 
 bool cDiscard() {
-    mapping changes = gcChanges(cBase,cDraft);
+    mapping changes = cChanges();
     if (!mappinglen(changes) &amp;&amp; !cPending()) return true;
     return cMenu(makeDynString(genText(&quot;Keep editing&quot;,&quot;Продолжить работу&quot;),
                                genText(&quot;Discard unsaved draft&quot;,&quot;Отбросить несохранённый черновик&quot;))) == 2;
@@ -189,7 +226,8 @@ string cOpen(string id, bool create) {
     if (err != &quot;&quot;) return err;
     cBase = snapshot;
     cDraft = draft;
-    cOldPath = cNewPath = &quot;&quot;;
+    cOldPath = cNewPath = cBranchOp = cPick = &quot;&quot;;
+    CnsConfirm.state(0,false);
     cLanguage = language;
     cId = id;
     cPlan.clear();
@@ -200,22 +238,48 @@ string cOpen(string id, bool create) {
     return &quot;&quot;;
 }
 
+// За один раз подтверждается одна ветка. Состояние выбора родителя ещё
+// не является черновиком, отмена выбора не меняют дерево.
+string cStageBranch(string op, string source, string dest) {
+    mapping edits = cChanges();
+    if (mappinglen(edits)) return genText(&quot;Apply or undo other changes first&quot;,
+                                          &quot;Сначала примените или отмените остальные правки&quot;);
+    string err = gcBranchDraft(cBase,op,source,dest,cDraft);
+    if (err != &quot;&quot;) return err;
+    cOldPath = source;
+    cNewPath = dest;
+    cBranchOp = op;
+    cPick = &quot;&quot;;
+    cDraw(op == &quot;delete&quot; ? source : dest);
+    if (op == &quot;delete&quot;)
+        return genText(&quot;Marked with all descendants. DP/DPE will remain — &quot;,
+                       &quot;Отмечено с потомками. DP/DPE сохранятся — &quot;)+source;
+    return genText(&quot;Check external references — &quot;,&quot;Проверьте внешние ссылки — &quot;)+source+&quot; → &quot;+dest;
+}
+
+string cMoveNode() {
+    if (cPick == &quot;&quot;) {
+        mapping edits = cChanges();
+        if (mappinglen(edits) || cAdding || cSelected == CNS_EDITOR_VIEW || !mappingHasKey(cBase,cSelected))
+            return genText(&quot;Select a saved node without pending edits&quot;,&quot;Выберите сохранённый узел без других правок&quot;);
+        cPick = cSelected;
+        cForm(cSelected);
+        return genText(&quot;Select a parent or the view and click Move here — &quot;,
+                       &quot;Выберите родителя или представление и нажмите «Перенести сюда» — &quot;)+cPick;
+    }
+    return cStageBranch(&quot;move&quot;,cPick,cDestination());
+}
+
 string cStageItem() {
     string path = cAdding ? gcTrim(CnsPath.text) : cSelected;
     string label = gcTrim(CnsLabel.text);
     string tag = gcRelative(cPrefix,gcTrim(CnsTag.text));
     if (!cAdding &amp;&amp; path != CNS_EDITOR_VIEW &amp;&amp; CnsPath.text != path) {
-        mapping edits = gcChanges(cBase,cDraft);
-        if (mappinglen(edits) || label != cDraft[path][&quot;label&quot;] || tag != cDraft[path][&quot;tag&quot;])
-            return genText(&quot;Change the ID separately from other edits&quot;,&quot;Меняйте ID отдельно от других правок&quot;);
+        if (label != cDraft[path][&quot;label&quot;] || tag != cDraft[path][&quot;tag&quot;])
+            return genText(&quot;Change paths separately from other edits&quot;,&quot;Меняйте путь отдельно от подписи и привязки&quot;);
         string dest = gcTrim(CnsPath.text);
-        string problem = gcRenameDraft(cBase,path,dest,cDraft);
-        if (problem != &quot;&quot;) return problem;
-        cOldPath = path;
-        cNewPath = dest;
-        cDraw(dest);
-        return genText(&quot;ID change affects child paths. Check external references.&quot;,
-                       &quot;Смена ID затронет пути дочерних узлов. Проверьте внешние ссылки.&quot;);
+        if (!gcValidPath(dest)) return genText(&quot;Invalid destination path&quot;,&quot;Недопустимый путь назначения&quot;);
+        return cStageBranch(gcParent(path)==gcParent(dest) ? &quot;rename&quot; : &quot;move&quot;,path,dest);
     }
     if (cAdding &amp;&amp; (!gcValidPath(path) || mappingHasKey(cDraft,path)))
         return genText(&quot;Invalid or occupied path — &quot;,&quot;Недопустимый или занятый путь — &quot;)+path;
@@ -240,7 +304,7 @@ string cUndoItem() {
     if (cOldPath != &quot;&quot;) {
         cDraft = cBase;
         path = cOldPath;
-        cOldPath = cNewPath = &quot;&quot;;
+        cOldPath = cNewPath = cBranchOp = &quot;&quot;;
         cDraw(path);
         return &quot;&quot;;
     }
@@ -286,28 +350,34 @@ string cSource(bool fromFile) {
 }
 
 string cPreview() {
+    CnsConfirm.state(0,false);
     if (cReview) {
         cPlan.clear();
         cReview = false;
         cDraw(cSelected);
         return &quot;&quot;;
     }
-    mapping plan = gcChanges(cBase,cDraft);
+    mapping plan = cChanges();
     if (!mappinglen(plan)) return genText(&quot;No changes&quot;,&quot;Изменений нет&quot;);
     string err = cOldPath == &quot;&quot; ? gcCheck(cPrefix,cNumber,cLanguage,cId,cBase,plan) :
-                 gcRename(cPrefix,cNumber,cLanguage,cId,cBase,cOldPath,cNewPath,false);
+                 gcBranch(cPrefix,cNumber,cLanguage,cId,cBase,cBranchOp,cOldPath,cNewPath,false);
     if (err != &quot;&quot;) return err;
     cPlan = plan;
     cReview = true;
     cDraw(CNS_EDITOR_VIEW);
-    if (cOldPath != &quot;&quot;) return genText(&quot;IDs will change. External references are not updated — &quot;,
-        &quot;Изменятся ID всей ветки. Внешние ссылки останутся прежними — &quot;)+cOldPath+&quot; → &quot;+cNewPath;
+    if (cBranchOp == &quot;delete&quot;) return genText(&quot;Permanent CNS deletion. DP/DPE will remain — &quot;,
+        &quot;Удаление из CNS необратимо. DP/DPE сохранятся — &quot;)+cOldPath;
+    if (cOldPath != &quot;&quot;) return genText(&quot;External references are not updated — &quot;,
+        &quot;Внешние ссылки останутся прежними — &quot;)+cOldPath+&quot; → &quot;+cNewPath;
     return genText(&quot;Check the destination, names and links before applying. No branches will be removed.&quot;,
                    &quot;Проверьте назначение, подписи и привязки. Ветки удаляться не будут.&quot;);
 }
 
 string cCommit() {
     if (!cReview || !mappinglen(cPlan)) return genText(&quot;Preview the changes first&quot;,&quot;Сначала откройте предпросмотр&quot;);
+    if (cBranchOp == &quot;delete&quot; &amp;&amp; !CnsConfirm.state(0))
+        return genText(&quot;Confirm deletion first&quot;,&quot;Сначала подтвердите удаление&quot;);
+    CnsConfirm.state(0,false);
     mapping plan = cPlan;
     cPlan.clear();
     cReview = false;
@@ -315,7 +385,7 @@ string cCommit() {
     string err;
     if (cOldPath == &quot;&quot;) err = gcApply(cPrefix,cNumber,cLanguage,cId,cBase,plan,confirmed);
     else {
-        err = gcRename(cPrefix,cNumber,cLanguage,cId,cBase,cOldPath,cNewPath,true);
+        err = gcBranch(cPrefix,cNumber,cLanguage,cId,cBase,cBranchOp,cOldPath,cNewPath,true);
         if (err == &quot;&quot;) confirmed = gcPaths(plan);
     }
     string result = genText(&quot;Verified &quot;,&quot;Подтверждено &quot;)+(string)dynlen(confirmed)+&quot; / &quot;+(string)mappinglen(plan);
@@ -324,6 +394,7 @@ string cCommit() {
     CnsFile.text = fileName;
     if (err == &quot;&quot;) return result;
     cDraw(cSelected);
+    if (cOldPath != &quot;&quot;) return result+&quot;   ·   &quot;+err;
     return result+&quot;   ·   &quot;+err+genText(&quot;. Save the draft and reload.&quot;,&quot;. Сохраните черновик и перечитайте дерево.&quot;);
 }
 
@@ -361,7 +432,15 @@ string cAction(string op) {
     }
     if (cId == &quot;&quot;) return genText(&quot;Open a view first&quot;,&quot;Сначала откройте представление&quot;);
     if (CnsView.text != cId) return genText(&quot;Open the specified view or restore the ID — &quot;,&quot;Откройте указанное представление или верните ID — &quot;)+cId;
-    if (op == &quot;reset&quot;) { cForm(cSelected); return &quot;&quot;; }
+    if (op == &quot;reset&quot;) {
+        if (cPick != &quot;&quot;) {
+            string source = cPick;
+            cPick = &quot;&quot;;
+            cFocus(source);
+        } else cForm(cSelected);
+        return &quot;&quot;;
+    }
+    if (cPick != &quot;&quot; &amp;&amp; op != &quot;move&quot;) return genText(&quot;Finish choosing the parent&quot;,&quot;Завершите выбор родителя&quot;);
     if (op != &quot;stage&quot; &amp;&amp; cPending()) return genText(&quot;Stage your edit or cancel input first&quot;,&quot;Сначала нажмите «В черновик» или «Отменить ввод»&quot;);
     if (op == &quot;save&quot;) {
         string err = gcSaveFile(CnsFile.text,cId,cDraft);
@@ -371,6 +450,8 @@ string cAction(string op) {
     if (!genSystemReady(cPrefix,cNumber)) return genOffline(cPrefix);
     if (op == &quot;apply&quot;) return cCommit();
     if (cReview || (cOldPath != &quot;&quot; &amp;&amp; op != &quot;undo&quot;)) return &quot;&quot;;
+    if (op == &quot;move&quot;) return cMoveNode();
+    if (op == &quot;delete&quot; &amp;&amp; !cAdding) return cStageBranch(&quot;delete&quot;,cSelected,&quot;&quot;);
     if (op == &quot;child&quot;) {
         cForm(cSelected,true);
         return genText(&quot;Enter the path and display name. For a folder leave DP/DPE empty.&quot;,
@@ -421,7 +502,7 @@ void cInit() {
     CnsTree.addColumn(genText(&quot;Display name · after&quot;,&quot;Подпись · станет&quot;));
     CnsTree.addColumn(genText(&quot;DP/DPE · after&quot;,&quot;DP/DPE · станет&quot;));
     CnsTree.addColumn(genText(&quot;Action&quot;,&quot;Действие&quot;));
-    CnsTree.addColumn(genText(&quot;Before · name and link&quot;,&quot;Было · подпись и привязка&quot;));
+    CnsTree.addColumn(genText(&quot;Before · path or data&quot;,&quot;Было · путь или данные&quot;));
     CnsTree.rootIsDecorated = true;
     CnsTree.treeStepSize = 16;
     for (int i=0; i&lt;5; i++) CnsTree.setColumnWidthMode(i,TREE_WIDTH_STRETCH);
@@ -987,7 +1068,7 @@ void cInit() {
     <prop name="BackColor">_Button</prop>
     <prop name="Visible">True</prop>
     <prop name="Text"><prop name="ru_RU.utf8">Сбросить узел</prop><prop name="en_US.utf8">Revert node</prop><prop name="de_AT.utf8">Revert node</prop></prop>
-    <prop name="ToolTipText"><prop name="ru_RU.utf8">Отменить изменение или убрать новый лист из черновика</prop><prop name="en_US.utf8">Undo an edit or remove a new leaf from the draft</prop><prop name="de_AT.utf8">Undo an edit or remove a new leaf from the draft</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Отменить правку узла или операцию со всей веткой до записи</prop><prop name="en_US.utf8">Undo a node edit or a branch operation before applying</prop><prop name="de_AT.utf8">Undo a node edit or a branch operation before applying</prop></prop>
     <prop name="minimumSize">177 32</prop>
     <prop name="layoutAlignment">AlignNone</prop>
     <prop name="maximumSize">177 32</prop>
@@ -1154,6 +1235,62 @@ void cInit() {
    <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;close&quot;); }
 ]]></script></events>
   </shape>
+  <shape Name="CnsMove" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">41</prop>
+    <prop name="Location">396 518</prop>
+    <prop name="Size">167 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Перенести…</prop><prop name="en_US.utf8">Move…</prop><prop name="de_AT.utf8">Verschieben…</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Выберите новый родительский узел или само представление. Переносятся все потомки.</prop><prop name="en_US.utf8">Choose a new parent or the view. All descendants move with the node.</prop><prop name="de_AT.utf8">Choose a new parent or the view. All descendants move with the node.</prop></prop>
+    <prop name="minimumSize">167 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">167 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;move&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsDelete" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">42</prop>
+    <prop name="Location">569 518</prop>
+    <prop name="Size">167 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Удалить…</prop><prop name="en_US.utf8">Delete…</prop><prop name="de_AT.utf8">Löschen…</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Отметить узел со всеми потомками для удаления из CNS. Точки данных сохранятся.</prop><prop name="en_US.utf8">Mark this node and its descendants for deletion from CNS. Data points are kept.</prop><prop name="de_AT.utf8">Mark this node and its descendants for deletion from CNS. Data points are kept.</prop></prop>
+    <prop name="minimumSize">167 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">167 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;delete&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsConfirm" shapeType="CHECK_BOX" layerId="0">
+   <properties>
+    <prop name="serialId">43</prop>
+    <prop name="Location">10 634</prop>
+    <prop name="Size">520 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Transparent</prop>
+    <prop name="Visible">False</prop>
+    <prop name="Listitems"><prop name="Item"><prop name="Text"><prop name="ru_RU.utf8">Подтверждаю удаление отмеченных узлов CNS и всех их потомков</prop><prop name="en_US.utf8">Delete the marked CNS nodes and all their descendants</prop><prop name="de_AT.utf8">Markierte CNS-Knoten und Unterknoten löschen</prop></prop><prop name="Select">False</prop></prop></prop>
+    <prop name="minimumSize">520 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(int button, int state) { cButtons(); }
+]]></script></events>
+  </shape>
  </shapes>
  <groups>
   <layout parentSerial="0" Name="ViewRow" serial="1">
@@ -1209,9 +1346,17 @@ void cInit() {
    <properties>
     <prop idx="0" name="shapeSerial">27</prop>
     <prop idx="1" name="shapeSerial">28</prop>
-    <prop idx="2" name="shapeSerial">29</prop>
-    <prop idx="3" name="shapeSerial">30</prop>
-    <prop idx="4" name="shapeSerial">31</prop>
+    <prop idx="2" name="shapeSerial">30</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="0" Name="NodeActions" serial="8">
+   <properties>
+    <prop idx="0" name="shapeSerial">29</prop>
+    <prop idx="1" name="shapeSerial">41</prop>
+    <prop idx="2" name="shapeSerial">42</prop>
+    <prop idx="3" name="shapeSerial">31</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>
@@ -1244,10 +1389,12 @@ void cInit() {
     <prop idx="3" name="groupSerial">3</prop>
     <prop idx="4" name="groupSerial">4</prop>
     <prop idx="5" name="shapeSerial">26</prop>
-    <prop idx="6" name="groupSerial">5</prop>
-    <prop idx="7" name="groupSerial">6</prop>
-    <prop idx="8" name="shapeSerial">37</prop>
-    <prop idx="9" name="groupSerial">7</prop>
+    <prop idx="6" name="groupSerial">8</prop>
+    <prop idx="7" name="groupSerial">5</prop>
+    <prop idx="8" name="groupSerial">6</prop>
+    <prop idx="9" name="shapeSerial">37</prop>
+    <prop idx="10" name="shapeSerial">43</prop>
+    <prop idx="11" name="groupSerial">7</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">VBox</prop>
    </properties>

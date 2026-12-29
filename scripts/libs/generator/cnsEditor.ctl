@@ -70,14 +70,16 @@ string gcViews(string prefix, int number, dyn_string &views) {
 string gcReadItem(string prefix, string view, string path, mapping &item) {
     string full = gcFull(view,path), tag;
     langString names;
+    blob data;
     int kind = 0;
     if (path == CNS_EDITOR_VIEW) {
         if (!cnsGetViewDisplayNames(view,names)) return gcReadError(view);
     } else {
-        if (!cnsGetDisplayNames(full,names) || !cnsGetId(full,tag,kind)) return gcReadError(full);
+        if (!cnsGetDisplayNames(full,names) || !cnsGetId(full,tag,kind) ||
+            !cnsGetUserData(full,data)) return gcReadError(full);
     }
     item = makeMapping("label",(string)names,"labels",(dyn_string)names,
-                       "tag",gcRelative(prefix,tag),"type",kind);
+                       "tag",gcRelative(prefix,tag),"type",kind,"link",tag,"data",(string)data);
     return "";
 }
 
@@ -146,7 +148,8 @@ bool gcSame(mapping left, mapping right) {
 }
 
 bool gcUnchanged(mapping left, mapping right) {
-    return gcSame(left,right) && jsonEncode(left["labels"],true) == jsonEncode(right["labels"],true);
+    return gcSame(left,right) && left["data"] == right["data"] && left["link"] == right["link"] &&
+           jsonEncode(left["labels"],true) == jsonEncode(right["labels"],true);
 }
 
 dyn_string gcPaths(mapping &items) {
@@ -200,17 +203,33 @@ mapping gcChanges(mapping &base, mapping &draft) {
     return changes;
 }
 
-// Перенос ключей только в черновике. В проекте будет один cnsChangeNodeName
-// для родителя. Копирование и удаление узлов с потерей свойств не требуются.
-string gcRenameDraft(mapping &base, string source, string dest, mapping &draft) {
-    if (source == CNS_EDITOR_VIEW || !mappingHasKey(base,source) || !gcValidPath(dest) ||
-        gcParent(source) != gcParent(dest) || mappingHasKey(base,dest))
-        return genText("Use an unused ID under the same parent — ","Укажите свободный ID у того же родителя — ")+dest;
+// Удаление задано отдельной командой. Пустой путь назначения сам по себе
+// никогда не означает удаление. Источником может быть любой узел, включая корень.
+string gcBranchDraft(mapping &base, string op, string source, string dest, mapping &draft) {
+    if (!mappingHasKey(base,CNS_EDITOR_VIEW) || source == CNS_EDITOR_VIEW ||
+        !gcValidPath(source) || !mappingHasKey(base,source))
+        return genText("Select an existing node","Выберите существующий узел");
+    if (op == "delete") {
+        if (dest != "") return gcConflict(source);
+    } else {
+        if ((op != "rename" && op != "move") || !gcValidPath(dest))
+            return genText("Invalid destination path","Недопустимый путь назначения");
+        string parent = gcParent(dest);
+        if (gcUnder(parent,source))
+            return genText("Cannot move into this branch","Нельзя перенести ветку в саму себя или её потомка");
+        if (!mappingHasKey(base,parent))
+            return genText("Parent not found — ","Не найден родитель — ")+parent;
+        if (mappingHasKey(base,dest))
+            return genText("Path already exists — ","Путь уже занят — ")+dest;
+        if (op == "move" && gcParent(source) == parent)
+            return genText("Choose a different parent","Выберите другого родителя");
+        if (op == "rename" && gcParent(source) != parent) return gcConflict(dest);
+    }
     mapping next;
     for (int i=1; i<=mappinglen(base); i++) {
         string path = mappingGetKey(base,i);
-        string key = gcUnder(path,source) ? dest+substr(path,strlen(source)) : path;
-        next[key] = base[path];
+        if (!gcUnder(path,source)) next[path] = base[path];
+        else if (op != "delete") next[dest+substr(path,strlen(source))] = base[path];
     }
     draft = next;
     return "";
@@ -228,42 +247,110 @@ string gcCheckTarget(string prefix, int number, string id, bool exists) {
     return "";
 }
 
-// Внешнее добавление дочернего узла тоже меняет перечень затронутых ID.
-// Перед записью проверяем состав ветви, затем сверяем все новые пути.
-string gcRename(string prefix, int number, int language, string id, mapping &base,
-                string source, string dest, bool apply) {
-    if (language != getActiveLang() || language < 0) return gcConflict(id);
-    string err = gcCheckTarget(prefix,number,id,true);
-    if (err != "") return err;
-    mapping expected, current;
-    err = gcRenameDraft(base,source,dest,expected);
-    if (err != "") return err;
-    err = gcRead(prefix,number,id,current);
-    if (err != "") return err;
-    if (mappingHasKey(current,dest)) return gcConflict(dest);
+// Сверяем в обе стороны, чтобы заметить и нового потомка, и исчезнувший узел.
+// Изменения соседних веток не затрагивают операцию.
+string gcMatchBranch(mapping &current, mapping &expected, string root) {
     for (int i=1; i<=mappinglen(current); i++) {
         string path = mappingGetKey(current,i);
-        if (gcUnder(path,source) && !mappingHasKey(base,path)) return gcConflict(path);
+        if (gcUnder(path,root) && !mappingHasKey(expected,path)) return gcConflict(path);
     }
-    for (int i=1; i<=mappinglen(base); i++) {
-        string path = mappingGetKey(base,i);
-        if (gcUnder(path,source) && (!mappingHasKey(current,path) || !gcUnchanged(base[path],current[path])))
-            return gcConflict(path);
-    }
-    if (!apply) return "";
-    string view = gcSystem(prefix)+"."+id+":";
-    if (!genSystemReady(prefix,number)) return genOffline(prefix);
-    if (!cnsChangeNodeName(view+source,gcLeaf(dest)))
-        return genText("ID change failed. Check CNS permissions — ","Не удалось изменить ID. Проверьте права CNS — ")+view+source;
-    err = gcRead(prefix,number,id,current);
-    if (err != "") return err;
-    if (mappingHasKey(current,source)) return gcConflict(source);
     for (int i=1; i<=mappinglen(expected); i++) {
         string path = mappingGetKey(expected,i);
-        if (gcUnder(path,dest) && (!mappingHasKey(current,path) || !gcUnchanged(expected[path],current[path])))
-            return genText("Check the renamed branch — ","Проверьте переименованную ветку — ")+path;
+        if (gcUnder(path,root) && (!mappingHasKey(current,path) || !gcUnchanged(expected[path],current[path])))
+            return gcConflict(path);
     }
     return "";
+}
+
+string gcMatchParents(mapping &current, mapping &base, string path) {
+    while (path != CNS_EDITOR_VIEW) {
+        path = gcParent(path);
+        if (!mappingHasKey(current,path) || !gcUnchanged(base[path],current[path])) return gcConflict(path);
+    }
+    return "";
+}
+
+// До записи нужны исходная ветка и свободное место. При переносе между
+// созданием копии и удалением нужны обе ветки. В конце проверяем результат.
+string gcBranchState(string prefix, int number, int language, string id, mapping &base, mapping &expected,
+                     string source, string dest, bool copied, bool removed) {
+    if (language < 0 || language != getActiveLang()) return gcConflict(id);
+    string err = gcCheckTarget(prefix,number,id,true);
+    if (err != "") return err;
+    mapping current;
+    err = gcRead(prefix,number,id,current);
+    if (err != "") return err;
+    err = gcMatchParents(current,base,source);
+    if (err != "") return err;
+    if (removed) {
+        if (mappingHasKey(current,source)) return gcConflict(source);
+    } else {
+        err = gcMatchBranch(current,base,source);
+        if (err != "") return err;
+    }
+    if (dest != "") {
+        err = gcMatchParents(current,base,dest);
+        if (err != "") return err;
+        if (copied) return gcMatchBranch(current,expected,dest);
+        if (mappingHasKey(current,dest)) return gcConflict(dest);
+    }
+    return "";
+}
+
+// При смене родителя WinCC OA 3.18 создаёт новые узлы. Берём все переводы,
+// исходный идентификатор данных и бинарные свойства прямо из снимка CNS.
+string gcCopyBranch(string prefix, int number, int language, string view, mapping &expected, string dest) {
+    dyn_string paths = gcPaths(expected);
+    for (int i=1; i<=dynlen(paths); i++) {
+        string path = paths[i];
+        if (!gcUnder(path,dest)) continue;
+        string full = view+path;
+        if (!genSystemReady(prefix,number)) return genOffline(prefix);
+        if (language != getActiveLang() || cns_nodeExists(full)) return gcConflict(full);
+        mapping row = expected[path];
+        langString names = (langString)((dyn_string)row["labels"]);
+        if (!cns_createTreeOrNode(gcFull(view,gcParent(path)),gcLeaf(path),names,row["link"],(int)row["type"]))
+            return genText("Cannot create — ","Не удалось создать — ")+full;
+        if (row["data"] != "") {
+            mapping actual;
+            string err = gcReadItem(prefix,view,path,actual);
+            if (err != "") return err;
+            mapping empty = row;
+            empty["data"] = "";
+            if (!gcUnchanged(actual,empty) || !genSystemReady(prefix,number))
+                return gcConflict(full);
+            blob data = (blob)row["data"];
+            if (!cnsSetUserData(full,data)) return genText("Cannot copy properties — ","Не перенесены свойства — ")+full;
+        }
+    }
+    return "";
+}
+
+string gcBranch(string prefix, int number, int language, string id, mapping &base,
+                string op, string source, string dest, bool apply) {
+    mapping expected;
+    string err = gcBranchDraft(base,op,source,dest,expected);
+    if (err != "") return err;
+    err = gcBranchState(prefix,number,language,id,base,expected,source,dest,false,false);
+    if (err != "" || !apply) return err;
+    string view = gcSystem(prefix)+"."+id+":";
+    if (op == "move") {
+        err = gcCopyBranch(prefix,number,language,view,expected,dest);
+        if (err == "") err = gcBranchState(prefix,number,language,id,base,expected,source,dest,true,false);
+        if (err != "") return genText("Source deletion skipped. Check the copy at ",
+                                      "Удаление источника пропущено. Проверьте копию по пути ")+dest+" · "+err;
+    }
+    if (!genSystemReady(prefix,number)) return genOffline(prefix);
+    if (language != getActiveLang()) return gcConflict(id);
+    if (op == "rename") {
+        if (!cnsChangeNodeName(view+source,gcLeaf(dest)))
+            return genText("ID change failed — ","Не удалось изменить ID — ")+view+source;
+    } else if (!cnsDeleteTree(view+source)) {
+        string warning = genText("Deletion not confirmed — ","Удаление не подтверждено — ")+view+source;
+        if (op == "move") warning += genText(". Copy created at ",". Копия создана по пути ")+dest;
+        return warning;
+    }
+    return gcBranchState(prefix,number,language,id,base,expected,source,dest,dest!="",true);
 }
 
 string gcCheckItem(string prefix, string view, string path, mapping &base, mapping wanted) {
