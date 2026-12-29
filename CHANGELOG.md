@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-29 — Copy and move CNS branches across Dist systems
+
+**Before** — Copy and Move listed only views in the source system.
+
+**After** — Choose **Copy…** or **Move…**, then **System ▾**, a view and a parent. Preview the destination links. Missing or incompatible DP/DPE block the operation. Copy keeps the source. Move removes it only after confirmation and verification of the copy. The editor returns to the source system.
+
 ## 2026-12-29 — Copy and move branches between CNS views
 
 **Before** — Moving a node only changed its parent in the open view. Copying a branch to another view was unavailable.

@@ -205,8 +205,10 @@ mapping gcChanges(mapping &base, mapping &draft) {
 
 // В разных представлениях одинаковые относительные пути независимы.
 // Пустое назначение допустимо только у явной команды удаления.
-string gcBranchDraft(mapping &base, mapping &target, bool sameView, string op,
-                     string source, string dest, mapping &draft) {
+string gcBranchDraft(mapping &base, mapping &target, string prefix, mapping job, mapping &draft) {
+    string op = job["op"], source = job["source"], dest = job["dest"];
+    string toPrefix = job["toPrefix"];
+    bool sameView = prefix == toPrefix && job["id"] == job["toId"];
     if (!mappingHasKey(base,CNS_EDITOR_VIEW) || source == CNS_EDITOR_VIEW ||
         !gcValidPath(source) || !mappingHasKey(base,source))
         return genText("Select an existing node","Выберите существующий узел");
@@ -233,7 +235,16 @@ string gcBranchDraft(mapping &base, mapping &target, bool sameView, string op,
         string path = mappingGetKey(base,i);
         if (!gcUnder(path,source)) continue;
         if (sameView && op != "copy") next.remove(path);
-        if (op != "delete") next[dest+substr(path,strlen(source))] = base[path];
+        if (op == "delete") continue;
+        mapping item = base[path];
+        if (prefix != toPrefix && item["link"] != "") {
+            string link = item["link"];
+            if (!genRelativeName(item["tag"]) || (link.contains(":") && !link.startsWith(prefix)))
+                return genText("Check the source link — ","Проверьте исходную привязку — ")+path+" · "+link;
+            if (link.startsWith(prefix)) link = substr(link,strlen(prefix));
+            item["link"] = toPrefix+link;
+        }
+        next[dest+substr(path,strlen(source))] = item;
     }
     draft = next;
     return "";
@@ -293,19 +304,55 @@ string gcTransferNames(string view, mapping &expected, string dest) {
     return "";
 }
 
+// Для Dist запоминаем обе пары «имя системы, номер» до выбора представления.
+// Нулевой номер в genSystemReady отключает сверку, поэтому здесь он запрещён.
+string gcBranchReady(string prefix, int number, string toPrefix, int toNumber) {
+    if (number < 1 || !genSystemReady(prefix,number)) return genOffline(prefix);
+    if (toNumber < 1 || (prefix == toPrefix) != (number == toNumber) ||
+        !genSystemReady(toPrefix,toNumber)) return genOffline(toPrefix);
+    return "";
+}
+
+// Меняется только владелец ссылки. Никаких операций создания или удаления DP.
+// Обе системы должны содержать одноимённую точку того же DPT и элемент того же типа.
+string gcTransferLinks(string prefix, string toPrefix, mapping &expected, string dest) {
+    for (int i=1; i<=mappinglen(expected); i++) {
+        string path = mappingGetKey(expected,i);
+        if (!gcUnder(path,dest)) continue;
+        string tag = expected[path]["tag"];
+        if (tag == "") continue;
+        string fromTag = prefix+tag, toTag = toPrefix+tag;
+        if (!genRelativeName(tag) || !dpExists(fromTag)) return gcReadError(fromTag);
+        if (!dpExists(toTag)) return genText("Missing target DP/DPE — ","В назначении нет DP/DPE — ")+toTag+" · "+path;
+        dyn_string parts = strsplit(tag,".");
+        string dpt = dpTypeName(prefix+parts[1]);
+        if (dpt == "" || dpTypeName(toPrefix+parts[1]) != dpt)
+            return genText("Different DP type — ","Не совпадает тип DP — ")+toTag+" · "+path;
+        if (dynlen(parts)>1) {
+            int kind = dpElementType(fromTag);
+            if (kind <= 0 || dpElementType(toTag) != kind)
+                return genText("Different DPE type — ","Не совпадает тип DPE — ")+toTag+" · "+path;
+        }
+    }
+    return "";
+}
+
 // Сначала сверяем назначение. Источник читаем последним перед удалением.
 // При копировании из другого представления достаточно права чтения источника.
 string gcBranchState(string prefix, int number, int language, mapping job, mapping &base,
                      mapping &target, mapping &expected, bool copied, bool removed) {
     string id = job["id"], toId = job["toId"], source = job["source"], dest = job["dest"];
     if (language < 0 || language != getActiveLang()) return gcConflict(id);
-    string view = gcSystem(prefix)+"."+id+":", toView = gcSystem(prefix)+"."+toId+":";
+    string toPrefix = job["toPrefix"];
+    int toNumber = job["toNumber"];
+    string view = gcSystem(prefix)+"."+id+":", toView = gcSystem(toPrefix)+"."+toId+":";
     mapping current;
-    string err;
+    string err = gcBranchReady(prefix,number,toPrefix,toNumber);
+    if (err != "") return err;
     if (dest != "") {
-        err = gcCheckTarget(prefix,number,toId,true);
+        err = gcCheckTarget(toPrefix,toNumber,toId,true);
         if (err != "") return err;
-        err = gcRead(prefix,number,toId,current);
+        err = gcRead(toPrefix,toNumber,toId,current);
         if (err != "") return err;
         err = gcMatchParents(current,target,dest);
         if (err != "") return toView+" · "+err;
@@ -314,13 +361,13 @@ string gcBranchState(string prefix, int number, int language, mapping job, mappi
             if (err != "") return toView+" · "+err;
         } else {
             if (mappingHasKey(current,dest)) return gcConflict(toView+dest);
-            if (id != toId) {
+            if (view != toView) {
                 err = gcTransferNames(toView,expected,dest);
                 if (err != "") return err;
             }
         }
     }
-    if (id != toId || dest == "") {
+    if (view != toView || dest == "") {
         if (job["op"] != "copy") {
             err = gcCheckTarget(prefix,number,id,true);
             if (err != "") return err;
@@ -336,19 +383,27 @@ string gcBranchState(string prefix, int number, int language, mapping job, mappi
         err = gcMatchBranch(current,base,source);
         if (err != "") return view+" · "+err;
     }
+    if (prefix != toPrefix) {
+        err = gcTransferLinks(prefix,toPrefix,expected,dest);
+        if (err != "") return err;
+    }
     if (language != getActiveLang()) return gcConflict(id);
-    return "";
+    return gcBranchReady(prefix,number,toPrefix,toNumber);
 }
 
 // При смене родителя WinCC OA 3.18 создаёт новые узлы. Берём все переводы,
-// исходный идентификатор данных и бинарные свойства прямо из снимка CNS.
-string gcCopyBranch(string prefix, int number, int language, string view, mapping &expected, string dest) {
+// подготовленную привязку назначения и исходные бинарные свойства.
+string gcCopyBranch(string prefix, int number, int language, mapping job, mapping &expected) {
+    string toPrefix = job["toPrefix"], dest = job["dest"];
+    int toNumber = job["toNumber"];
+    string view = gcSystem(toPrefix)+"."+(string)job["toId"]+":";
     dyn_string paths = gcPaths(expected);
     for (int i=1; i<=dynlen(paths); i++) {
         string path = paths[i];
         if (!gcUnder(path,dest)) continue;
         string full = view+path;
-        if (!genSystemReady(prefix,number)) return genOffline(prefix);
+        string check = gcBranchReady(prefix,number,toPrefix,toNumber);
+        if (check != "") return check;
         if (language != getActiveLang() || cns_nodeExists(full)) return gcConflict(full);
         mapping row = expected[path];
         langString names = (langString)((dyn_string)row["labels"]);
@@ -356,12 +411,13 @@ string gcCopyBranch(string prefix, int number, int language, string view, mappin
             return genText("Cannot create — ","Не удалось создать — ")+full;
         if (row["data"] != "") {
             mapping actual;
-            string err = gcReadItem(prefix,view,path,actual);
+            string err = gcReadItem(toPrefix,view,path,actual);
             if (err != "") return err;
             mapping empty = row;
             empty["data"] = "";
-            if (!gcUnchanged(actual,empty) || !genSystemReady(prefix,number))
-                return gcConflict(full);
+            if (!gcUnchanged(actual,empty)) return gcConflict(full);
+            err = gcBranchReady(prefix,number,toPrefix,toNumber);
+            if (err != "") return err;
             blob data = (blob)row["data"];
             if (!cnsSetUserData(full,data)) return genText("Cannot copy properties — ","Не перенесены свойства — ")+full;
         }
@@ -369,18 +425,18 @@ string gcCopyBranch(string prefix, int number, int language, string view, mappin
     return "";
 }
 
-string gcBranch(string prefix, int number, int language, string id, mapping &base,
-                string toId, mapping &target, string op, string source, string dest, bool apply) {
+string gcBranch(string prefix, int number, int language, mapping &base, mapping &target, mapping job, bool apply) {
+    string id = job["id"], toId = job["toId"], toPrefix = job["toPrefix"];
+    string op = job["op"], source = job["source"], dest = job["dest"];
     if (!gcValidId(id) || !gcValidId(toId)) return gcReadError(id+" → "+toId);
     mapping expected;
-    string err = gcBranchDraft(base,target,id==toId,op,source,dest,expected);
+    string err = gcBranchDraft(base,target,prefix,job,expected);
     if (err != "") return err;
-    mapping job = makeMapping("id",id,"toId",toId,"op",op,"source",source,"dest",dest);
     err = gcBranchState(prefix,number,language,job,base,target,expected,false,false);
     if (err != "" || !apply) return err;
-    string view = gcSystem(prefix)+"."+id+":", toView = gcSystem(prefix)+"."+toId+":";
+    string view = gcSystem(prefix)+"."+id+":", toView = gcSystem(toPrefix)+"."+toId+":";
     if (op == "move" || op == "copy") {
-        err = gcCopyBranch(prefix,number,language,toView,expected,dest);
+        err = gcCopyBranch(prefix,number,language,job,expected);
         if (err == "") err = gcBranchState(prefix,number,language,job,base,target,expected,true,false);
         if (err != "") {
             string hint = op == "copy" ? genText("Check the copy at ","Проверьте копию по пути ") :
@@ -389,7 +445,8 @@ string gcBranch(string prefix, int number, int language, string id, mapping &bas
         }
         if (op == "copy") return "";
     }
-    if (!genSystemReady(prefix,number)) return genOffline(prefix);
+    err = gcBranchReady(prefix,number,toPrefix,job["toNumber"]);
+    if (err != "") return err;
     if (language != getActiveLang()) return gcConflict(id);
     if (op == "rename") {
         if (!cnsChangeNodeName(view+source,gcLeaf(dest)))
