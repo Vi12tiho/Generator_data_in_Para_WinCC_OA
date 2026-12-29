@@ -203,33 +203,37 @@ mapping gcChanges(mapping &base, mapping &draft) {
     return changes;
 }
 
-// Удаление задано отдельной командой. Пустой путь назначения сам по себе
-// никогда не означает удаление. Источником может быть любой узел, включая корень.
-string gcBranchDraft(mapping &base, string op, string source, string dest, mapping &draft) {
+// В разных представлениях одинаковые относительные пути независимы.
+// Пустое назначение допустимо только у явной команды удаления.
+string gcBranchDraft(mapping &base, mapping &target, bool sameView, string op,
+                     string source, string dest, mapping &draft) {
     if (!mappingHasKey(base,CNS_EDITOR_VIEW) || source == CNS_EDITOR_VIEW ||
         !gcValidPath(source) || !mappingHasKey(base,source))
         return genText("Select an existing node","Выберите существующий узел");
+    if (!mappingHasKey(target,CNS_EDITOR_VIEW) || (!sameView && op != "copy" && op != "move"))
+        return genText("Invalid target view","Недопустимое представление назначения");
     if (op == "delete") {
         if (dest != "") return gcConflict(source);
     } else {
-        if ((op != "rename" && op != "move") || !gcValidPath(dest))
+        if ((op != "rename" && op != "move" && op != "copy") || !gcValidPath(dest))
             return genText("Invalid destination path","Недопустимый путь назначения");
         string parent = gcParent(dest);
-        if (gcUnder(parent,source))
-            return genText("Cannot move into this branch","Нельзя перенести ветку в саму себя или её потомка");
-        if (!mappingHasKey(base,parent))
+        if (sameView && gcUnder(parent,source))
+            return genText("Cannot move into this branch","Нельзя выбрать саму ветку или её потомка");
+        if (!mappingHasKey(target,parent))
             return genText("Parent not found — ","Не найден родитель — ")+parent;
-        if (mappingHasKey(base,dest))
+        if (mappingHasKey(target,dest))
             return genText("Path already exists — ","Путь уже занят — ")+dest;
-        if (op == "move" && gcParent(source) == parent)
+        if (sameView && op == "move" && gcParent(source) == parent)
             return genText("Choose a different parent","Выберите другого родителя");
         if (op == "rename" && gcParent(source) != parent) return gcConflict(dest);
     }
-    mapping next;
+    mapping next = target;
     for (int i=1; i<=mappinglen(base); i++) {
         string path = mappingGetKey(base,i);
-        if (!gcUnder(path,source)) next[path] = base[path];
-        else if (op != "delete") next[dest+substr(path,strlen(source))] = base[path];
+        if (!gcUnder(path,source)) continue;
+        if (sameView && op != "copy") next.remove(path);
+        if (op != "delete") next[dest+substr(path,strlen(source))] = base[path];
     }
     draft = next;
     return "";
@@ -270,30 +274,69 @@ string gcMatchParents(mapping &current, mapping &base, string path) {
     return "";
 }
 
-// До записи нужны исходная ветка и свободное место. При переносе между
-// созданием копии и удалением нужны обе ветки. В конце проверяем результат.
-string gcBranchState(string prefix, int number, int language, string id, mapping &base, mapping &expected,
-                     string source, string dest, bool copied, bool removed) {
+// В другом представлении разделители отображаемых путей могут отличаться.
+// Проверяем переводы до создания первого узла.
+string gcTransferNames(string view, mapping &expected, string dest) {
+    langString separators;
+    if (!cnsGetViewSeparators(view,separators)) return gcReadError(view);
+    dyn_string parts = (dyn_string)separators;
+    for (int i=1; i<=mappinglen(expected); i++) {
+        string path = mappingGetKey(expected,i);
+        if (!gcUnder(path,dest)) continue;
+        dyn_string names = expected[path]["labels"];
+        for (int j=1; j<=dynlen(names) && j<=dynlen(parts); j++) {
+            if (parts[j] != "" && names[j].contains(parts[j]))
+                return genText("Name contains the target separator — ",
+                               "В подписи есть разделитель назначения — ")+view+path+" · "+names[j];
+        }
+    }
+    return "";
+}
+
+// Сначала сверяем назначение. Источник читаем последним перед удалением.
+// При копировании из другого представления достаточно права чтения источника.
+string gcBranchState(string prefix, int number, int language, mapping job, mapping &base,
+                     mapping &target, mapping &expected, bool copied, bool removed) {
+    string id = job["id"], toId = job["toId"], source = job["source"], dest = job["dest"];
     if (language < 0 || language != getActiveLang()) return gcConflict(id);
-    string err = gcCheckTarget(prefix,number,id,true);
-    if (err != "") return err;
+    string view = gcSystem(prefix)+"."+id+":", toView = gcSystem(prefix)+"."+toId+":";
     mapping current;
-    err = gcRead(prefix,number,id,current);
-    if (err != "") return err;
+    string err;
+    if (dest != "") {
+        err = gcCheckTarget(prefix,number,toId,true);
+        if (err != "") return err;
+        err = gcRead(prefix,number,toId,current);
+        if (err != "") return err;
+        err = gcMatchParents(current,target,dest);
+        if (err != "") return toView+" · "+err;
+        if (copied) {
+            err = gcMatchBranch(current,expected,dest);
+            if (err != "") return toView+" · "+err;
+        } else {
+            if (mappingHasKey(current,dest)) return gcConflict(toView+dest);
+            if (id != toId) {
+                err = gcTransferNames(toView,expected,dest);
+                if (err != "") return err;
+            }
+        }
+    }
+    if (id != toId || dest == "") {
+        if (job["op"] != "copy") {
+            err = gcCheckTarget(prefix,number,id,true);
+            if (err != "") return err;
+        }
+        err = gcRead(prefix,number,id,current);
+        if (err != "") return err;
+    }
     err = gcMatchParents(current,base,source);
-    if (err != "") return err;
+    if (err != "") return view+" · "+err;
     if (removed) {
-        if (mappingHasKey(current,source)) return gcConflict(source);
+        if (mappingHasKey(current,source)) return gcConflict(view+source);
     } else {
         err = gcMatchBranch(current,base,source);
-        if (err != "") return err;
+        if (err != "") return view+" · "+err;
     }
-    if (dest != "") {
-        err = gcMatchParents(current,base,dest);
-        if (err != "") return err;
-        if (copied) return gcMatchBranch(current,expected,dest);
-        if (mappingHasKey(current,dest)) return gcConflict(dest);
-    }
+    if (language != getActiveLang()) return gcConflict(id);
     return "";
 }
 
@@ -327,30 +370,38 @@ string gcCopyBranch(string prefix, int number, int language, string view, mappin
 }
 
 string gcBranch(string prefix, int number, int language, string id, mapping &base,
-                string op, string source, string dest, bool apply) {
+                string toId, mapping &target, string op, string source, string dest, bool apply) {
+    if (!gcValidId(id) || !gcValidId(toId)) return gcReadError(id+" → "+toId);
     mapping expected;
-    string err = gcBranchDraft(base,op,source,dest,expected);
+    string err = gcBranchDraft(base,target,id==toId,op,source,dest,expected);
     if (err != "") return err;
-    err = gcBranchState(prefix,number,language,id,base,expected,source,dest,false,false);
+    mapping job = makeMapping("id",id,"toId",toId,"op",op,"source",source,"dest",dest);
+    err = gcBranchState(prefix,number,language,job,base,target,expected,false,false);
     if (err != "" || !apply) return err;
-    string view = gcSystem(prefix)+"."+id+":";
-    if (op == "move") {
-        err = gcCopyBranch(prefix,number,language,view,expected,dest);
-        if (err == "") err = gcBranchState(prefix,number,language,id,base,expected,source,dest,true,false);
-        if (err != "") return genText("Source deletion skipped. Check the copy at ",
-                                      "Удаление источника пропущено. Проверьте копию по пути ")+dest+" · "+err;
+    string view = gcSystem(prefix)+"."+id+":", toView = gcSystem(prefix)+"."+toId+":";
+    if (op == "move" || op == "copy") {
+        err = gcCopyBranch(prefix,number,language,toView,expected,dest);
+        if (err == "") err = gcBranchState(prefix,number,language,job,base,target,expected,true,false);
+        if (err != "") {
+            string hint = op == "copy" ? genText("Check the copy at ","Проверьте копию по пути ") :
+                          genText("Source deletion skipped. Check the copy at ","Источник не удалялся. Проверьте копию по пути ");
+            return hint+toView+dest+" · "+err;
+        }
+        if (op == "copy") return "";
     }
     if (!genSystemReady(prefix,number)) return genOffline(prefix);
     if (language != getActiveLang()) return gcConflict(id);
     if (op == "rename") {
         if (!cnsChangeNodeName(view+source,gcLeaf(dest)))
             return genText("ID change failed — ","Не удалось изменить ID — ")+view+source;
-    } else if (!cnsDeleteTree(view+source)) {
-        string warning = genText("Deletion not confirmed — ","Удаление не подтверждено — ")+view+source;
-        if (op == "move") warning += genText(". Copy created at ",". Копия создана по пути ")+dest;
-        return warning;
+    } else if (op == "delete" || op == "move") {
+        if (!cnsDeleteTree(view+source)) {
+            string warning = genText("Deletion not confirmed — ","Удаление не подтверждено — ")+view+source;
+            if (op == "move") warning += genText(". Copy created at ",". Копия создана по пути ")+toView+dest;
+            return warning;
+        }
     }
-    return gcBranchState(prefix,number,language,id,base,expected,source,dest,dest!="",true);
+    return gcBranchState(prefix,number,language,job,base,target,expected,dest!="",true);
 }
 
 string gcCheckItem(string prefix, string view, string path, mapping &base, mapping wanted) {

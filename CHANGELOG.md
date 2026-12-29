@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-29 — Copy and move branches between CNS views
+
+**Before** — Moving a node only changed its parent in the open view. Copying a branch to another view was unavailable.
+
+**After** — Choose **Copy…** or **Move…**, select a target view and parent, and preview the paths. Copy keeps the source. Moving between views requires confirmation and verifies the copy before removing the source. The target view opens with the new branch selected.
+
 ## 2026-12-29 — Move and delete CNS branches
 
 **Before** — Changing a node’s parent was blocked, and only new leaves could be removed from a draft.
