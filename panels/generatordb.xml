@@ -709,7 +709,7 @@ void initMainLabels() {
 void toggleDetails() {
     if (!mainReady || reviewOpen || updatingLists || pageReading || transferBusy || batchRunning) return;
     if (!detailsExpanded) {
-        dyn_string items = makeDynString(&quot;ImportPageBtn&quot;,&quot;ComparePageBtn&quot;,&quot;ExportPageBtn&quot;,&quot;ServicePageBtn&quot;,&quot;SystemBtn&quot;,&quot;OpenConfigEditorBtn&quot;,
+        dyn_string items = makeDynString(&quot;ImportPageBtn&quot;,&quot;ComparePageBtn&quot;,&quot;ExportPageBtn&quot;,&quot;ServicePageBtn&quot;,&quot;SystemBtn&quot;,&quot;OpenConfigEditorBtn&quot;,&quot;OpenCnsEditorBtn&quot;,
             TAB_FILE,&quot;ReadDataFromFileBtn&quot;,&quot;UpdateCataloglsBtn&quot;,&quot;AllPartsBtn&quot;,&quot;DptText&quot;,&quot;DpText&quot;,&quot;DptFileSelList&quot;,&quot;DpFileSelList&quot;,
             &quot;DptParaText&quot;,&quot;DpParaText&quot;,&quot;DptParaSelList&quot;,&quot;DpParaSelList&quot;,&quot;MaskLabel&quot;,&quot;MaskTextField&quot;,&quot;OptionsTitle&quot;,
             &quot;ConfigSections&quot;,&quot;CompareOptions&quot;,&quot;CompareMask&quot;,&quot;CompareMaskLabel&quot;,
@@ -896,7 +896,7 @@ void beginTransfer(string phase) {
     transferBusy = true;
     reviewOpen = true;
     dyn_string controls = makeDynString(&quot;ImportPageBtn&quot;,&quot;ComparePageBtn&quot;,&quot;ExportPageBtn&quot;,&quot;ServicePageBtn&quot;,&quot;SystemBtn&quot;,
-        &quot;OpenConfigEditorBtn&quot;,&quot;UpdateCataloglsBtn&quot;,&quot;ReadDataFromFileBtn&quot;,&quot;DptFileSelList&quot;,&quot;DpFileSelList&quot;,
+        &quot;OpenConfigEditorBtn&quot;,&quot;OpenCnsEditorBtn&quot;,&quot;UpdateCataloglsBtn&quot;,&quot;ReadDataFromFileBtn&quot;,&quot;DptFileSelList&quot;,&quot;DpFileSelList&quot;,
         &quot;DptParaSelList&quot;,&quot;DpParaSelList&quot;,&quot;MaskTextField&quot;,&quot;ConfigSections&quot;,&quot;PortableExport&quot;,
         &quot;StopOnImportError&quot;,&quot;NamedDpid&quot;,&quot;LoadDataToParaBtn&quot;,&quot;AllPartsBtn&quot;,&quot;UploadDataFromParaBtn&quot;,&quot;SaveDataToFileBtn&quot;,
         &quot;CompareMask&quot;,&quot;CompareOptions&quot;,&quot;CompareBtn&quot;,&quot;ExpandDetails&quot;,TAB_FILE);
@@ -1125,7 +1125,7 @@ void showMainPage(int page) {
     updateSystemButton();
     markSection(&quot;ImportPageBtn&quot;,importing);
     markSection(&quot;ComparePageBtn&quot;,comparing);
-    OpenConfigEditorBtn.enabled(!comparing);
+    OpenConfigEditorBtn.enabled(!comparing); OpenCnsEditorBtn.enabled(!comparing);
     markSection(&quot;ExportPageBtn&quot;,exporting);
     markSection(&quot;ServicePageBtn&quot;,service);
     // Переключение не перечитывает файл и не сбрасывает выделение в скрытых списках.
@@ -4175,6 +4175,42 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
 ]]></script>
    </events>
   </shape>
+  <shape Name="OpenCnsEditorBtn" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">356</prop>
+    <prop name="Location">1100 12</prop>
+    <prop name="Size">134 36</prop>
+    <prop name="Visible">True</prop>
+    <prop name="TabOrder">56</prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Font">
+     <prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+     <prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0,Regular</prop>
+    </prop>
+    <prop name="Text">
+     <prop name="ru_RU.utf8">Редактор CNS…</prop>
+     <prop name="en_US.utf8">CNS editor…</prop>
+     <prop name="de_AT.utf8">CNS-Editor…</prop>
+    </prop>
+    <prop name="minimumSize">130 35</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">156 35</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+   <events>
+    <script name="Clicked"><![CDATA[main(mapping event)
+{
+    if (!mainReady || mainPage == MODE_COMPARE || reviewOpen || updatingLists || pageReading || transferBusy || batchRunning) return;
+    string prefix = currentSystemPrefix();
+    int sysId = mainPage == MODE_IMPORT ? writeSystemId : readSystemId;
+    if (!requireSystem(prefix,sysId)) return;
+    ChildPanelOnCentral("InfoTabs/cnsEditor.xml",genText("CNS editor","Редактор CNS") + " — " + systemLabel(prefix),
+                        makeDynString("$genSystem:" + prefix,"$genSystemId:" + (string)sysId));
+}]]></script>
+   </events>
+  </shape>
  </shapes>
  <groups>
   <layout parentSerial="8" Name="CompareFilter" serial="17">
@@ -4369,6 +4405,7 @@ void writeFullParaJson(dyn_string dpts, dyn_string dps, bool portable, bool name
     <prop idx="4" name="shapeSerial">327</prop>
     <prop idx="5" name="shapeSerial">330</prop>
     <prop idx="6" name="shapeSerial">302</prop>
+    <prop idx="7" name="shapeSerial">356</prop>
     <prop name="isContainerShape">False</prop>
     <prop name="layoutType">HBox</prop>
    </properties>

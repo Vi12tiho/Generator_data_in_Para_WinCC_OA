@@ -1,0 +1,1256 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<panel version="14">
+ <properties>
+  <prop name="Size">1160 726</prop>
+  <prop name="BackColor">_3DFace</prop>
+  <prop name="DPI">96</prop>
+  <prop name="layoutType">VBox</prop>
+  <prop name="layoutSpacing">6</prop>
+ </properties>
+ <events>
+  <script name="ScopeLib" isEscaped="1"><![CDATA[#uses &quot;generator/cnsExchange.ctl&quot;
+
+string cPrefix, cId, cSelected, cInputState;
+string cOldPath, cNewPath;
+int cNumber, cLanguage;
+mapping cBase, cDraft, cPlan;
+bool cBusy, cDrawing, cAdding, cReview;
+
+void cMessage(string text) {
+    CnsStatus.text = text;
+    CnsStatus.toolTipText(text);
+}
+
+string cFields() {
+    return jsonEncode(makeDynString(CnsPath.text,CnsLabel.text,CnsTag.text),true);
+}
+
+bool cPending() {
+    return cInputState != &quot;&quot; &amp;&amp; cInputState != cFields();
+}
+
+void cForm(string path, bool adding=false) {
+    if (!mappingHasKey(cDraft,path)) return;
+    cSelected = path;
+    cAdding = adding;
+    mapping item = cDraft[path];
+    CnsPath.text = adding ? (path == CNS_EDITOR_VIEW ? &quot;&quot; : path+&quot;.&quot;) : (path == CNS_EDITOR_VIEW ? cId : path);
+    CnsLabel.text = adding ? &quot;&quot; : (string)item[&quot;label&quot;];
+    CnsTag.text = adding ? &quot;&quot; : (string)item[&quot;tag&quot;];
+    bool edit = !cReview &amp;&amp; cOldPath == &quot;&quot;;
+    CnsPath.enabled(edit &amp;&amp; (adding || (path != CNS_EDITOR_VIEW &amp;&amp; mappingHasKey(cBase,path))));
+    CnsTag.enabled(edit &amp;&amp; (adding || path != CNS_EDITOR_VIEW));
+    CnsLabel.enabled(edit);
+    cInputState = cFields();
+}
+
+void cSelectedNode(string path) {
+    if (cBusy || cDrawing || path == &quot;&quot; || !mappingHasKey(cDraft,path)) return;
+    if (cPending()) {
+        cDrawing = true;
+        CnsTree.setSelectedItem(cSelected,true);
+        cDrawing = false;
+        cMessage(genText(&quot;Stage your edit or cancel input first&quot;,&quot;Сначала нажмите «В черновик» или «Отменить ввод»&quot;));
+        return;
+    }
+    cForm(path);
+}
+
+void cButtons() {
+    bool loaded = cId != &quot;&quot;;
+    bool edit = loaded &amp;&amp; !cBusy &amp;&amp; !cReview;
+    CnsApply.enabled(!cBusy &amp;&amp; cReview &amp;&amp; mappinglen(cPlan)&gt;0);
+    CnsReview.enabled(!cBusy &amp;&amp; loaded);
+    CnsReview.text = cReview ? genText(&quot;Back to draft&quot;,&quot;К черновику&quot;) : genText(&quot;Preview…&quot;,&quot;Предпросмотр…&quot;);
+    CnsRead.enabled(!cBusy &amp;&amp; !cReview);
+    CnsNew.enabled(!cBusy &amp;&amp; !cReview);
+    CnsViews.enabled(!cBusy &amp;&amp; !cReview);
+    CnsView.enabled(!cBusy &amp;&amp; !cReview);
+    CnsLoad.enabled(edit &amp;&amp; cOldPath == &quot;&quot;);
+    CnsGenerate.enabled(edit &amp;&amp; cOldPath == &quot;&quot;);
+    CnsChild.enabled(edit &amp;&amp; cOldPath == &quot;&quot;);
+    CnsStage.enabled(edit &amp;&amp; cOldPath == &quot;&quot;);
+    CnsUndo.enabled(edit);
+    CnsUndo.text = cOldPath == &quot;&quot; ? genText(&quot;Revert node&quot;,&quot;Сбросить узел&quot;) : genText(&quot;Revert ID&quot;,&quot;Отменить смену ID&quot;);
+    CnsReset.enabled(edit);
+    CnsSave.enabled(loaded &amp;&amp; !cBusy);
+    CnsClose.enabled(!cBusy);
+    dyn_string inputs = makeDynString(&quot;TypeCaption&quot;,&quot;Type&quot;,&quot;MaskCaption&quot;,&quot;Mask&quot;,&quot;RuleCaption&quot;,&quot;Rule&quot;,&quot;Generate&quot;,
+        &quot;Address&quot;,&quot;Archive&quot;,&quot;Alarm&quot;,&quot;Reserve&quot;,&quot;Alias&quot;,&quot;Update&quot;,&quot;Ansi&quot;,&quot;Load&quot;);
+    for (int i=1; i&lt;=dynlen(inputs); i++) setValue(&quot;Cns&quot;+inputs[i],&quot;visible&quot;,!cReview);
+}
+
+void cFocus(string path) {
+    string parent = path;
+    while (parent != CNS_EDITOR_VIEW) {
+        parent = gcParent(parent);
+        CnsTree.setOpen(parent,true);
+    }
+    CnsTree.setSelectedItem(path,true);
+    CnsTree.ensureItemVisible(path);
+    cForm(path);
+}
+
+// Предпросмотр показывает изменённые пути вместе с цепочкой родителей.
+// Текстовые ID дерева не зависят от подписей или от порядка сортировки.
+void cDraw(string focus) {
+    cDrawing = true;
+    CnsTree.clear();
+    mapping changes = gcChanges(cBase,cDraft), visible;
+    if (cReview) {
+        for (int n=1; n&lt;=mappinglen(changes); n++) {
+            string p = mappingGetKey(changes,n);
+            while (!mappingHasKey(visible,p)) {
+                visible[p] = true;
+                if (p == CNS_EDITOR_VIEW) break;
+                p = gcParent(p);
+            }
+        }
+    }
+    dyn_string paths = gcPaths(cDraft);
+    int added = 0, edited = 0;
+    for (int i=1; i&lt;=dynlen(paths); i++) {
+        string path = paths[i];
+        if (cReview &amp;&amp; !mappingHasKey(visible,path)) continue;
+        bool root = path == CNS_EDITOR_VIEW;
+        mapping row = cDraft[path];
+        string title = root ? gcSystem(cPrefix)+&quot;.&quot;+cId+&quot;:&quot; : gcLeaf(path);
+        string parent = root ? &quot;&quot; : gcParent(path);
+        CnsTree.appendItem(parent,path,title);
+        CnsTree.setText(path,1,(string)row[&quot;label&quot;]);
+        CnsTree.setText(path,2,(string)row[&quot;tag&quot;]);
+        CnsTree.setToolTip(path,0,root ? title : path+&quot;  ·  &quot;+genText(&quot;type &quot;,&quot;тип &quot;)+(string)row[&quot;type&quot;]);
+        if (!mappingHasKey(changes,path)) continue;
+        if (cOldPath != &quot;&quot;) {
+            string oldPath = cOldPath+substr(path,strlen(cNewPath));
+            CnsTree.setText(path,3,genText(&quot;ID change&quot;,&quot;Смена ID&quot;));
+            CnsTree.setText(path,4,oldPath);
+            CnsTree.setToolTip(path,4,oldPath);
+            CnsTree.setBackColor(path,3,&quot;{255,221,184}&quot;);
+            edited++;
+        } else if (mappingHasKey(cBase,path)) {
+            mapping old = cBase[path];
+            string before = (string)old[&quot;label&quot;]+&quot;  ·  &quot;+(string)old[&quot;tag&quot;];
+            bool link = old[&quot;tag&quot;] != row[&quot;tag&quot;];
+            string action = link ? genText(&quot;Change link&quot;,&quot;Привязка&quot;) : genText(&quot;Rename&quot;,&quot;Подпись&quot;);
+            CnsTree.setText(path,3,action);
+            CnsTree.setText(path,4,before);
+            CnsTree.setToolTip(path,4,before);
+            CnsTree.setBackColor(path,3,link ? &quot;{255,221,184}&quot; : &quot;{255,239,190}&quot;);
+            edited++;
+        } else {
+            CnsTree.setText(path,3,genText(&quot;Create&quot;,&quot;Создать&quot;));
+            CnsTree.setBackColor(path,3,&quot;{213,239,218}&quot;);
+            added++;
+        }
+    }
+    CnsTree.setOpen(CNS_EDITOR_VIEW,true);
+    if (cReview || dynlen(paths)&lt;60) CnsTree.expandAll();
+    if (!mappingHasKey(cDraft,focus) || (cReview &amp;&amp; !mappingHasKey(visible,focus))) focus = CNS_EDITOR_VIEW;
+    cFocus(focus);
+    cDrawing = false;
+    CnsSummary.text = (cReview ? genText(&quot;Preview&quot;,&quot;Предпросмотр&quot;) : genText(&quot;Draft&quot;,&quot;Черновик&quot;))+
+        &quot;  ·  &quot;+cPrefix+&quot;  #&quot;+(string)cNumber+&quot;  /  &quot;+cId+&quot;    ·    &quot;+
+        genText(&quot;Nodes &quot;,&quot;Узлов &quot;)+(string)(dynlen(paths)-1)+genText(&quot;     New &quot;,&quot;     Создать &quot;)+(string)added+
+        genText(&quot;     Changed &quot;,&quot;     Изменить &quot;)+(string)edited;
+}
+
+int cMenu(dyn_string choices) {
+    dyn_string menu;
+    for (int i=1; i&lt;=dynlen(choices); i++) {
+        string label = choices[i];
+        label.replace(&quot;,&quot;,&quot; &quot;);
+        menu.append(&quot;PUSH_BUTTON,&quot;+label+&quot;,&quot;+(string)i+&quot;,1&quot;);
+    }
+    int choice;
+    popupMenu(menu,choice);
+    return choice &gt; 0 &amp;&amp; choice &lt;= dynlen(choices) ? choice : 0;
+}
+
+bool cDiscard() {
+    mapping changes = gcChanges(cBase,cDraft);
+    if (!mappinglen(changes) &amp;&amp; !cPending()) return true;
+    return cMenu(makeDynString(genText(&quot;Keep editing&quot;,&quot;Продолжить работу&quot;),
+                               genText(&quot;Discard unsaved draft&quot;,&quot;Отбросить несохранённый черновик&quot;))) == 2;
+}
+
+string cOpen(string id, bool create) {
+    if (!gcValidId(id)) return genText(&quot;Enter a view ID without the system or colon&quot;,&quot;Укажите ID представления без системы и двоеточия&quot;);
+    mapping snapshot, draft;
+    string err;
+    int language = getActiveLang();
+    if (create) {
+        err = gcCheckTarget(cPrefix,cNumber,id,false);
+        draft[CNS_EDITOR_VIEW] = makeMapping(&quot;label&quot;,id,&quot;tag&quot;,&quot;&quot;,&quot;type&quot;,0);
+    } else {
+        err = gcRead(cPrefix,cNumber,id,snapshot);
+        draft = snapshot;
+    }
+    if (err != &quot;&quot;) return err;
+    cBase = snapshot;
+    cDraft = draft;
+    cOldPath = cNewPath = &quot;&quot;;
+    cLanguage = language;
+    cId = id;
+    cPlan.clear();
+    cReview = false;
+    CnsView.text = id;
+    CnsFile.text = id+&quot;.json&quot;;
+    cDraw(CNS_EDITOR_VIEW);
+    return &quot;&quot;;
+}
+
+string cStageItem() {
+    string path = cAdding ? gcTrim(CnsPath.text) : cSelected;
+    string label = gcTrim(CnsLabel.text);
+    string tag = gcRelative(cPrefix,gcTrim(CnsTag.text));
+    if (!cAdding &amp;&amp; path != CNS_EDITOR_VIEW &amp;&amp; CnsPath.text != path) {
+        mapping edits = gcChanges(cBase,cDraft);
+        if (mappinglen(edits) || label != cDraft[path][&quot;label&quot;] || tag != cDraft[path][&quot;tag&quot;])
+            return genText(&quot;Change the ID separately from other edits&quot;,&quot;Меняйте ID отдельно от других правок&quot;);
+        string dest = gcTrim(CnsPath.text);
+        string problem = gcRenameDraft(cBase,path,dest,cDraft);
+        if (problem != &quot;&quot;) return problem;
+        cOldPath = path;
+        cNewPath = dest;
+        cDraw(dest);
+        return genText(&quot;ID change affects child paths. Check external references.&quot;,
+                       &quot;Смена ID затронет пути дочерних узлов. Проверьте внешние ссылки.&quot;);
+    }
+    if (cAdding &amp;&amp; (!gcValidPath(path) || mappingHasKey(cDraft,path)))
+        return genText(&quot;Invalid or occupied path — &quot;,&quot;Недопустимый или занятый путь — &quot;)+path;
+    if (cAdding &amp;&amp; cSelected != CNS_EDITOR_VIEW &amp;&amp; !path.startsWith(cSelected+&quot;.&quot;))
+        return genText(&quot;Keep the parent path — &quot;,&quot;Сохраните путь родителя — &quot;)+cSelected;
+    if (label == &quot;&quot; &amp;&amp; cAdding) label = gcLeaf(path);
+    if ((cAdding || label != cDraft[path][&quot;label&quot;]) &amp;&amp; (label == &quot;&quot; || cns_checkName(label) != 0))
+        return genText(&quot;Invalid display name&quot;,&quot;Недопустимая подпись&quot;);
+    if (tag != &quot;&quot; &amp;&amp; (cAdding || tag != cDraft[path][&quot;tag&quot;]) &amp;&amp;
+        (!genRelativeName(tag) || !dpExists(cPrefix+tag))) return genText(&quot;Unknown DP/DPE — &quot;,&quot;Не найдена DP/DPE — &quot;)+tag;
+    mapping incoming, next;
+    incoming[path] = gcNode(label,tag);
+    string err = gcMerge(cDraft,incoming,true,next);
+    if (err != &quot;&quot;) return err;
+    cDraft = next;
+    cDraw(path);
+    return &quot;&quot;;
+}
+
+string cUndoItem() {
+    string path = cSelected;
+    if (cOldPath != &quot;&quot;) {
+        cDraft = cBase;
+        path = cOldPath;
+        cOldPath = cNewPath = &quot;&quot;;
+        cDraw(path);
+        return &quot;&quot;;
+    }
+    if (mappingHasKey(cBase,path)) cDraft[path] = cBase[path];
+    else {
+        if (path == CNS_EDITOR_VIEW) return genText(&quot;Open another view to discard the draft&quot;,&quot;Откройте другое представление для сброса черновика&quot;);
+        for (int i=1; i&lt;=mappinglen(cDraft); i++) {
+            string key = mappingGetKey(cDraft,i);
+            if (key.startsWith(path+&quot;.&quot;)) return genText(&quot;Undo new children first&quot;,&quot;Сначала отмените новые дочерние узлы&quot;);
+        }
+        cDraft.remove(path);
+        path = gcParent(path);
+    }
+    cDraw(path);
+    return &quot;&quot;;
+}
+
+string cSource(bool fromFile) {
+    mapping rows, next;
+    string err;
+    if (fromFile) err = gcLoadFile(CnsFile.text,cPrefix,cId,CnsAnsi.state(0),rows);
+    else {
+        dyn_string filters;
+        if (CnsAddress.state(0)) filters.append(&quot;_address&quot;);
+        if (CnsArchive.state(0)) filters.append(&quot;_archive&quot;);
+        if (CnsAlarm.state(0)) filters.append(&quot;_alert_hdl&quot;);
+        err = gcGenerate(cPrefix,cNumber,gcTrim(CnsMask.text),gcTrim(CnsType.text),gcTrim(CnsRule.text),
+                         filters,CnsReserve.state(0),CnsAlias.state(0),rows);
+    }
+    if (err != &quot;&quot;) return err;
+    if (!mappinglen(rows)) return genText(&quot;No matching rows&quot;,&quot;Подходящих строк нет&quot;);
+    bool update = CnsUpdate.state(0);
+    err = gcMerge(cDraft,rows,update,next);
+    if (err != &quot;&quot;) return err;
+    if (!mappinglen(cBase) &amp;&amp; cDraft[CNS_EDITOR_VIEW][&quot;label&quot;] == cId &amp;&amp; mappingHasKey(rows,CNS_EDITOR_VIEW))
+        next[CNS_EDITOR_VIEW] = rows[CNS_EDITOR_VIEW];
+    mapping delta = gcChanges(cDraft,next);
+    cDraft = next;
+    cDraw(CNS_EDITOR_VIEW);
+    return genText(&quot;Input rows &quot;,&quot;Входных строк &quot;)+(string)mappinglen(rows)+
+           genText(&quot;   ·   Draft changes &quot;,&quot;   ·   Изменений в черновике &quot;)+(string)mappinglen(delta)+
+           (update ? &quot;&quot; : genText(&quot;   ·   Existing paths kept&quot;,&quot;   ·   Совпавшие пути сохранены&quot;));
+}
+
+string cPreview() {
+    if (cReview) {
+        cPlan.clear();
+        cReview = false;
+        cDraw(cSelected);
+        return &quot;&quot;;
+    }
+    mapping plan = gcChanges(cBase,cDraft);
+    if (!mappinglen(plan)) return genText(&quot;No changes&quot;,&quot;Изменений нет&quot;);
+    string err = cOldPath == &quot;&quot; ? gcCheck(cPrefix,cNumber,cLanguage,cId,cBase,plan) :
+                 gcRename(cPrefix,cNumber,cLanguage,cId,cBase,cOldPath,cNewPath,false);
+    if (err != &quot;&quot;) return err;
+    cPlan = plan;
+    cReview = true;
+    cDraw(CNS_EDITOR_VIEW);
+    if (cOldPath != &quot;&quot;) return genText(&quot;IDs will change. External references are not updated — &quot;,
+        &quot;Изменятся ID всей ветки. Внешние ссылки останутся прежними — &quot;)+cOldPath+&quot; → &quot;+cNewPath;
+    return genText(&quot;Check the destination, names and links before applying. No branches will be removed.&quot;,
+                   &quot;Проверьте назначение, подписи и привязки. Ветки удаляться не будут.&quot;);
+}
+
+string cCommit() {
+    if (!cReview || !mappinglen(cPlan)) return genText(&quot;Preview the changes first&quot;,&quot;Сначала откройте предпросмотр&quot;);
+    mapping plan = cPlan;
+    cPlan.clear();
+    cReview = false;
+    dyn_string confirmed;
+    string err;
+    if (cOldPath == &quot;&quot;) err = gcApply(cPrefix,cNumber,cLanguage,cId,cBase,plan,confirmed);
+    else {
+        err = gcRename(cPrefix,cNumber,cLanguage,cId,cBase,cOldPath,cNewPath,true);
+        if (err == &quot;&quot;) confirmed = gcPaths(plan);
+    }
+    string result = genText(&quot;Verified &quot;,&quot;Подтверждено &quot;)+(string)dynlen(confirmed)+&quot; / &quot;+(string)mappinglen(plan);
+    string fileName = CnsFile.text;
+    if (err == &quot;&quot;) err = cOpen(cId,false);
+    CnsFile.text = fileName;
+    if (err == &quot;&quot;) return result;
+    cDraw(cSelected);
+    return result+&quot;   ·   &quot;+err+genText(&quot;. Save the draft and reload.&quot;,&quot;. Сохраните черновик и перечитайте дерево.&quot;);
+}
+
+string cAction(string op) {
+    if (op == &quot;close&quot;) {
+        if (cDiscard()) panelOff(makeDynAnytype(myModuleName(),myPanelName(),makeDynAnytype()));
+        return &quot;&quot;;
+    }
+    if (op == &quot;files&quot;) {
+        dyn_string files = getFileNames(PROJ_PATH+&quot;data/&quot;,&quot;*.json&quot;,FILTER_FILES);
+        dyn_string csv = getFileNames(PROJ_PATH+&quot;data/&quot;,&quot;*.csv&quot;,FILTER_FILES);
+        for (int k=1; k&lt;=dynlen(csv); k++) files.append(csv[k]);
+        if (!dynlen(files)) return genText(&quot;No JSON or CSV in data/&quot;,&quot;В data/ нет JSON и CSV&quot;);
+        dynSort(files);
+        int choice = cMenu(files);
+        if (choice) CnsFile.text = files[choice];
+        return &quot;&quot;;
+    }
+    if (op == &quot;views&quot; || op == &quot;read&quot; || op == &quot;new&quot;) {
+        string id = gcTrim(CnsView.text);
+        if (op == &quot;views&quot;) {
+            dyn_string views;
+            string err = gcViews(cPrefix,cNumber,views);
+            if (err != &quot;&quot;) return err;
+            if (!dynlen(views)) return genText(&quot;No readable views. Enter an ID and click New.&quot;,&quot;Нет доступных представлений. Введите ID и нажмите «Новое».&quot;);
+            int choice = cMenu(views);
+            if (!choice) return &quot;&quot;;
+            id = views[choice];
+        }
+        if (!cDiscard()) return &quot;&quot;;
+        string err = cOpen(id,op==&quot;new&quot;);
+        if (err != &quot;&quot;) return err;
+        return genText(&quot;Select a node or add a child. Edits go to the draft first.&quot;,
+                       &quot;Выберите узел или добавьте дочерний. Правки сначала попадают в черновик.&quot;);
+    }
+    if (cId == &quot;&quot;) return genText(&quot;Open a view first&quot;,&quot;Сначала откройте представление&quot;);
+    if (CnsView.text != cId) return genText(&quot;Open the specified view or restore the ID — &quot;,&quot;Откройте указанное представление или верните ID — &quot;)+cId;
+    if (op == &quot;reset&quot;) { cForm(cSelected); return &quot;&quot;; }
+    if (op != &quot;stage&quot; &amp;&amp; cPending()) return genText(&quot;Stage your edit or cancel input first&quot;,&quot;Сначала нажмите «В черновик» или «Отменить ввод»&quot;);
+    if (op == &quot;save&quot;) {
+        string err = gcSaveFile(CnsFile.text,cId,cDraft);
+        return err != &quot;&quot; ? err : genText(&quot;Saved to data/&quot;,&quot;Сохранено в data/&quot;)+CnsFile.text;
+    }
+    if (op == &quot;review&quot;) return cPreview();
+    if (!genSystemReady(cPrefix,cNumber)) return genOffline(cPrefix);
+    if (op == &quot;apply&quot;) return cCommit();
+    if (cReview || (cOldPath != &quot;&quot; &amp;&amp; op != &quot;undo&quot;)) return &quot;&quot;;
+    if (op == &quot;child&quot;) {
+        cForm(cSelected,true);
+        return genText(&quot;Enter the path and display name. For a folder leave DP/DPE empty.&quot;,
+                       &quot;Введите путь и подпись. Для папки оставьте DP/DPE пустым.&quot;);
+    }
+    if (op == &quot;stage&quot;) return cStageItem();
+    if (op == &quot;undo&quot;) return cUndoItem();
+    if (op == &quot;load&quot; || op == &quot;generate&quot;) return cSource(op==&quot;load&quot;);
+    return &quot;&quot;;
+}
+
+void cRun(string op) {
+    if (cBusy) return;
+    cBusy = true;
+    cButtons();
+    try {
+        string msg = cAction(op);
+        if (op != &quot;close&quot;) cMessage(msg == &quot;&quot; ? genText(&quot;No write to CNS&quot;,&quot;Без записи в CNS&quot;) : msg);
+    }
+    catch {
+        cReview = false;
+        cPlan.clear();
+        cMessage(genText(&quot;Operation interrupted. Check the log and reload the view.&quot;,
+                         &quot;Операция прервана. Проверьте журнал и перечитайте представление.&quot;));
+        DebugTN(&quot;CnsEditor&quot;,op,getLastException());
+    }
+    finally {
+        cDrawing = false;
+        cBusy = false;
+        cButtons();
+    }
+}
+
+void cInit() {
+    cPrefix = isDollarDefined(&quot;$genSystem&quot;) ? getDollarValue(&quot;$genSystem&quot;) : getSystemName();
+    cNumber = isDollarDefined(&quot;$genSystemId&quot;) ? (int)getDollarValue(&quot;$genSystemId&quot;) : getSystemId(cPrefix);
+    CnsSummary.text = cPrefix+&quot;  #&quot;+(string)cNumber;
+    CnsViewCaption.text = &quot;ID&quot;;
+    CnsTypeCaption.text = &quot;DPT&quot;;
+    CnsMaskCaption.text = genText(&quot;DPE pattern&quot;,&quot;Маска DPE&quot;);
+    CnsRuleCaption.text = genText(&quot;Path template&quot;,&quot;Шаблон пути&quot;);
+    CnsPathCaption.text = genText(&quot;ID path&quot;,&quot;Путь ID&quot;);
+    CnsNameCaption.text = genText(&quot;Name&quot;,&quot;Подпись&quot;);
+    CnsTagCaption.text = genText(&quot;Link&quot;,&quot;Связь&quot;);
+    CnsMask.text = &quot;*.**&quot;;
+    CnsRule.text = &quot;{DP}.{DPE}&quot;;
+    CnsTree.addColumn(genText(&quot;View / node ID&quot;,&quot;Представление / ID узла&quot;));
+    CnsTree.addColumn(genText(&quot;Display name · after&quot;,&quot;Подпись · станет&quot;));
+    CnsTree.addColumn(genText(&quot;DP/DPE · after&quot;,&quot;DP/DPE · станет&quot;));
+    CnsTree.addColumn(genText(&quot;Action&quot;,&quot;Действие&quot;));
+    CnsTree.addColumn(genText(&quot;Before · name and link&quot;,&quot;Было · подпись и привязка&quot;));
+    CnsTree.rootIsDecorated = true;
+    CnsTree.treeStepSize = 16;
+    for (int i=0; i&lt;5; i++) CnsTree.setColumnWidthMode(i,TREE_WIDTH_STRETCH);
+    CnsTree.setColumnWidthMode(0,TREE_WIDTH_MANUAL);
+    CnsTree.setColumnWidth(0,260);
+    CnsTree.setColumnWidthMode(3,TREE_WIDTH_MANUAL);
+    CnsTree.setColumnWidth(3,110);
+    CnsPath.enabled(false);
+    CnsTag.enabled(false);
+    CnsLabel.enabled(false);
+    cButtons();
+    cMessage(genText(&quot;Open Views or enter an ID and click Read or New.&quot;,
+                     &quot;Откройте «Представления» или введите ID и нажмите «Прочитать» либо «Новое».&quot;));
+}
+
+]]></script>
+  <script name="Initialize" isEscaped="1"><![CDATA[main() { cInit(); }
+]]></script>
+ </events>
+ <shapes>
+  <shape Name="CnsSummary" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">0</prop>
+    <prop name="Location">10 10</prop>
+    <prop name="Size">1130 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ReadOnly">True</prop>
+    <prop name="minimumSize">135 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsViews" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">1</prop>
+    <prop name="Location">10 48</prop>
+    <prop name="Size">182 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Представления ▾</prop><prop name="en_US.utf8">Views ▾</prop><prop name="de_AT.utf8">Views ▾</prop></prop>
+    <prop name="minimumSize">182 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">182 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;views&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsViewCaption" shapeType="PRIMITIVE_TEXT" layerId="0">
+   <properties>
+    <prop name="serialId">2</prop>
+    <prop name="Location">198 48</prop>
+    <prop name="Size">45 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">ID</prop><prop name="en_US.utf8">ID</prop><prop name="de_AT.utf8">ID</prop></prop>
+    <prop name="Bordered">False</prop>
+    <prop name="Fit">False</prop>
+    <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
+    <prop name="minimumSize">45 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">45 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsView" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">3</prop>
+    <prop name="Location">249 48</prop>
+    <prop name="Size">380 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">ID без имени системы, например Trends</prop><prop name="en_US.utf8">View ID without the system, e.g. Trends</prop><prop name="de_AT.utf8">View ID without the system, e.g. Trends</prop></prop>
+    <prop name="ReadOnly">False</prop>
+    <prop name="minimumSize">135 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsRead" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">4</prop>
+    <prop name="Location">635 48</prop>
+    <prop name="Size">145 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Прочитать</prop><prop name="en_US.utf8">Read</prop><prop name="de_AT.utf8">Read</prop></prop>
+    <prop name="minimumSize">145 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">145 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;read&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsNew" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">5</prop>
+    <prop name="Location">786 48</prop>
+    <prop name="Size">116 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Новое</prop><prop name="en_US.utf8">New</prop><prop name="de_AT.utf8">New</prop></prop>
+    <prop name="minimumSize">116 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">116 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;new&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsExpand" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">6</prop>
+    <prop name="Location">908 48</prop>
+    <prop name="Size">113 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Развернуть</prop><prop name="en_US.utf8">Expand</prop><prop name="de_AT.utf8">Expand</prop></prop>
+    <prop name="minimumSize">113 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">113 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { CnsTree.expandAll(); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsCollapse" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">7</prop>
+    <prop name="Location">1027 48</prop>
+    <prop name="Size">112 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Свернуть</prop><prop name="en_US.utf8">Collapse</prop><prop name="de_AT.utf8">Collapse</prop></prop>
+    <prop name="minimumSize">112 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">112 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { if (cId != &quot;&quot; &amp;&amp; !cBusy) CnsTree.setOpen(CNS_EDITOR_VIEW,false); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsFiles" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">8</prop>
+    <prop name="Location">10 86</prop>
+    <prop name="Size">110 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">data/ ▾</prop><prop name="en_US.utf8">data/ ▾</prop><prop name="de_AT.utf8">data/ ▾</prop></prop>
+    <prop name="minimumSize">110 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">110 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;files&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsFile" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">9</prop>
+    <prop name="Location">126 86</prop>
+    <prop name="Size">325 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Имя JSON или CSV в каталоге data/ проекта</prop><prop name="en_US.utf8">JSON or CSV name in the project data/ directory</prop><prop name="de_AT.utf8">JSON or CSV name in the project data/ directory</prop></prop>
+    <prop name="ReadOnly">False</prop>
+    <prop name="minimumSize">135 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsLoad" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">10</prop>
+    <prop name="Location">457 86</prop>
+    <prop name="Size">113 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Загрузить</prop><prop name="en_US.utf8">Import</prop><prop name="de_AT.utf8">Import</prop></prop>
+    <prop name="minimumSize">113 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">113 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;load&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsSave" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">11</prop>
+    <prop name="Location">576 86</prop>
+    <prop name="Size">151 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Сохранить JSON</prop><prop name="en_US.utf8">Save JSON</prop><prop name="de_AT.utf8">Save JSON</prop></prop>
+    <prop name="minimumSize">151 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">151 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;save&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsAnsi" shapeType="CHECK_BOX" layerId="0">
+   <properties>
+    <prop name="serialId">12</prop>
+    <prop name="Location">733 86</prop>
+    <prop name="Size">124 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Transparent</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Listitems"><prop name="Item"><prop name="Text"><prop name="ru_RU.utf8">CSV 1251</prop><prop name="en_US.utf8">CSV 1251</prop><prop name="de_AT.utf8">CSV 1251</prop></prop><prop name="Select">False</prop></prop></prop>
+    <prop name="minimumSize">124 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">124 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsUpdate" shapeType="CHECK_BOX" layerId="0">
+   <properties>
+    <prop name="serialId">13</prop>
+    <prop name="Location">863 86</prop>
+    <prop name="Size">255 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Transparent</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Listitems"><prop name="Item"><prop name="Text"><prop name="ru_RU.utf8">Обновлять совпавшие пути</prop><prop name="en_US.utf8">Update matching paths</prop><prop name="de_AT.utf8">Update matching paths</prop></prop><prop name="Select">False</prop></prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Для загрузки файла и генерации по маске. Иначе дополняются только новые пути.</prop><prop name="en_US.utf8">For file import and generation. Otherwise only new paths are added.</prop><prop name="de_AT.utf8">For file import and generation. Otherwise only new paths are added.</prop></prop>
+    <prop name="minimumSize">255 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">255 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsTypeCaption" shapeType="PRIMITIVE_TEXT" layerId="0">
+   <properties>
+    <prop name="serialId">14</prop>
+    <prop name="Location">10 124</prop>
+    <prop name="Size">42 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">DPT</prop><prop name="en_US.utf8">DPT</prop><prop name="de_AT.utf8">DPT</prop></prop>
+    <prop name="Bordered">False</prop>
+    <prop name="Fit">False</prop>
+    <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
+    <prop name="minimumSize">42 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">42 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsType" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">15</prop>
+    <prop name="Location">58 124</prop>
+    <prop name="Size">160 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Один тип или пустое поле для всех типов</prop><prop name="en_US.utf8">One type, or blank for all types</prop><prop name="de_AT.utf8">One type, or blank for all types</prop></prop>
+    <prop name="ReadOnly">False</prop>
+    <prop name="minimumSize">135 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsMaskCaption" shapeType="PRIMITIVE_TEXT" layerId="0">
+   <properties>
+    <prop name="serialId">16</prop>
+    <prop name="Location">224 124</prop>
+    <prop name="Size">104 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Маска DPE</prop><prop name="en_US.utf8">DPE pattern</prop><prop name="de_AT.utf8">DPE pattern</prop></prop>
+    <prop name="Bordered">False</prop>
+    <prop name="Fit">False</prop>
+    <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
+    <prop name="minimumSize">104 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">104 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsMask" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">17</prop>
+    <prop name="Location">334 124</prop>
+    <prop name="Size">190 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Например NPS1_NA*.Speed</prop><prop name="en_US.utf8">For example NPS1_NA*.Speed</prop><prop name="de_AT.utf8">For example NPS1_NA*.Speed</prop></prop>
+    <prop name="ReadOnly">False</prop>
+    <prop name="minimumSize">135 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsRuleCaption" shapeType="PRIMITIVE_TEXT" layerId="0">
+   <properties>
+    <prop name="serialId">18</prop>
+    <prop name="Location">530 124</prop>
+    <prop name="Size">115 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Шаблон пути</prop><prop name="en_US.utf8">Path template</prop><prop name="de_AT.utf8">Path template</prop></prop>
+    <prop name="Bordered">False</prop>
+    <prop name="Fit">False</prop>
+    <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
+    <prop name="minimumSize">115 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">115 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsRule" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">19</prop>
+    <prop name="Location">651 124</prop>
+    <prop name="Size">300 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">{DPT}, {DP}, {DPE}, {Station}, {Unit}. Пример {Station}.Pumps.{Unit}.{DPE}</prop><prop name="en_US.utf8">{DPT}, {DP}, {DPE}, {Station}, {Unit}. Example {Station}.Pumps.{Unit}.{DPE}</prop><prop name="de_AT.utf8">{DPT}, {DP}, {DPE}, {Station}, {Unit}. Example {Station}.Pumps.{Unit}.{DPE}</prop></prop>
+    <prop name="ReadOnly">False</prop>
+    <prop name="minimumSize">135 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsGenerate" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">20</prop>
+    <prop name="Location">957 124</prop>
+    <prop name="Size">158 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">По маске</prop><prop name="en_US.utf8">Generate</prop><prop name="de_AT.utf8">Generate</prop></prop>
+    <prop name="minimumSize">158 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">158 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;generate&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsAddress" shapeType="CHECK_BOX" layerId="0">
+   <properties>
+    <prop name="serialId">21</prop>
+    <prop name="Location">10 162</prop>
+    <prop name="Size">142 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Transparent</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Listitems"><prop name="Item"><prop name="Text"><prop name="ru_RU.utf8">С адресом</prop><prop name="en_US.utf8">Address</prop><prop name="de_AT.utf8">Address</prop></prop><prop name="Select">False</prop></prop></prop>
+    <prop name="minimumSize">142 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">142 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsArchive" shapeType="CHECK_BOX" layerId="0">
+   <properties>
+    <prop name="serialId">22</prop>
+    <prop name="Location">158 162</prop>
+    <prop name="Size">147 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Transparent</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Listitems"><prop name="Item"><prop name="Text"><prop name="ru_RU.utf8">С архивом</prop><prop name="en_US.utf8">Archive</prop><prop name="de_AT.utf8">Archive</prop></prop><prop name="Select">False</prop></prop></prop>
+    <prop name="minimumSize">147 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">147 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsAlarm" shapeType="CHECK_BOX" layerId="0">
+   <properties>
+    <prop name="serialId">23</prop>
+    <prop name="Location">311 162</prop>
+    <prop name="Size">146 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Transparent</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Listitems"><prop name="Item"><prop name="Text"><prop name="ru_RU.utf8">С алармом</prop><prop name="en_US.utf8">Alarm</prop><prop name="de_AT.utf8">Alarm</prop></prop><prop name="Select">False</prop></prop></prop>
+    <prop name="minimumSize">146 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">146 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsReserve" shapeType="CHECK_BOX" layerId="0">
+   <properties>
+    <prop name="serialId">24</prop>
+    <prop name="Location">463 162</prop>
+    <prop name="Size">160 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Transparent</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Listitems"><prop name="Item"><prop name="Text"><prop name="ru_RU.utf8">Без резерва</prop><prop name="en_US.utf8">Skip reserves</prop><prop name="de_AT.utf8">Skip reserves</prop></prop><prop name="Select">False</prop></prop></prop>
+    <prop name="minimumSize">160 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">160 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsAlias" shapeType="CHECK_BOX" layerId="0">
+   <properties>
+    <prop name="serialId">25</prop>
+    <prop name="Location">629 162</prop>
+    <prop name="Size">240 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Transparent</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Listitems"><prop name="Item"><prop name="Text"><prop name="ru_RU.utf8">Псевдоним для подписи</prop><prop name="en_US.utf8">Prefer alias</prop><prop name="de_AT.utf8">Prefer alias</prop></prop><prop name="Select">False</prop></prop></prop>
+    <prop name="minimumSize">240 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">240 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsTree" shapeType="TREE" layerId="0">
+   <properties>
+    <prop name="serialId">26</prop>
+    <prop name="Location">10 200</prop>
+    <prop name="Size">1130 350</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <extended><script name="selectionChanged" isEscaped="1"><![CDATA[selectionChanged(string id) { cSelectedNode(id); }
+]]></script></extended>
+    <prop name="minimumSize">135 190</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Expanding"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsPathCaption" shapeType="PRIMITIVE_TEXT" layerId="0">
+   <properties>
+    <prop name="serialId">27</prop>
+    <prop name="Location">10 556</prop>
+    <prop name="Size">78 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Путь ID</prop><prop name="en_US.utf8">ID path</prop><prop name="de_AT.utf8">ID path</prop></prop>
+    <prop name="Bordered">False</prop>
+    <prop name="Fit">False</prop>
+    <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
+    <prop name="minimumSize">78 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">78 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsPath" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">28</prop>
+    <prop name="Location">94 556</prop>
+    <prop name="Size">495 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Путь относительно представления. Для смены ID измените последнюю часть пути отдельно от других правок.</prop><prop name="en_US.utf8">Relative path. Change the last ID separately from other edits.</prop><prop name="de_AT.utf8">Relative path. Change the last ID separately from other edits.</prop></prop>
+    <prop name="ReadOnly">False</prop>
+    <prop name="minimumSize">135 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsChild" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">29</prop>
+    <prop name="Location">595 556</prop>
+    <prop name="Size">173 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">+ Дочерний узел</prop><prop name="en_US.utf8">+ Child node</prop><prop name="de_AT.utf8">+ Child node</prop></prop>
+    <prop name="minimumSize">173 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">173 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;child&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsReset" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">30</prop>
+    <prop name="Location">774 556</prop>
+    <prop name="Size">158 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Отменить ввод</prop><prop name="en_US.utf8">Cancel input</prop><prop name="de_AT.utf8">Cancel input</prop></prop>
+    <prop name="minimumSize">158 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">158 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;reset&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsUndo" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">31</prop>
+    <prop name="Location">938 556</prop>
+    <prop name="Size">177 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Сбросить узел</prop><prop name="en_US.utf8">Revert node</prop><prop name="de_AT.utf8">Revert node</prop></prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Отменить изменение или убрать новый лист из черновика</prop><prop name="en_US.utf8">Undo an edit or remove a new leaf from the draft</prop><prop name="de_AT.utf8">Undo an edit or remove a new leaf from the draft</prop></prop>
+    <prop name="minimumSize">177 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">177 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;undo&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsNameCaption" shapeType="PRIMITIVE_TEXT" layerId="0">
+   <properties>
+    <prop name="serialId">32</prop>
+    <prop name="Location">10 594</prop>
+    <prop name="Size">78 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Подпись</prop><prop name="en_US.utf8">Name</prop><prop name="de_AT.utf8">Name</prop></prop>
+    <prop name="Bordered">False</prop>
+    <prop name="Fit">False</prop>
+    <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
+    <prop name="minimumSize">78 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">78 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsLabel" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">33</prop>
+    <prop name="Location">94 594</prop>
+    <prop name="Size">370 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Подпись на текущем языке Vision</prop><prop name="en_US.utf8">Display name in the active Vision language</prop><prop name="de_AT.utf8">Display name in the active Vision language</prop></prop>
+    <prop name="ReadOnly">False</prop>
+    <prop name="minimumSize">135 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsTagCaption" shapeType="PRIMITIVE_TEXT" layerId="0">
+   <properties>
+    <prop name="serialId">34</prop>
+    <prop name="Location">470 594</prop>
+    <prop name="Size">76 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">DP/DPE</prop><prop name="en_US.utf8">DP/DPE</prop><prop name="de_AT.utf8">DP/DPE</prop></prop>
+    <prop name="Bordered">False</prop>
+    <prop name="Fit">False</prop>
+    <prop name="TextFormat">[0s,,,AlignLeft|AlignVCenter]</prop>
+    <prop name="minimumSize">76 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">76 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsTag" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">35</prop>
+    <prop name="Location">552 594</prop>
+    <prop name="Size">390 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ToolTipText"><prop name="ru_RU.utf8">Например NPS1_NA1.Speed. Пустое поле снимает привязку.</prop><prop name="en_US.utf8">Example NPS1_NA1.Speed. Clear the field to unlink.</prop><prop name="de_AT.utf8">Example NPS1_NA1.Speed. Clear the field to unlink.</prop></prop>
+    <prop name="ReadOnly">False</prop>
+    <prop name="minimumSize">135 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsStage" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">36</prop>
+    <prop name="Location">948 594</prop>
+    <prop name="Size">176 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">В черновик</prop><prop name="en_US.utf8">Stage edit</prop><prop name="de_AT.utf8">Stage edit</prop></prop>
+    <prop name="minimumSize">176 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">176 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;stage&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsStatus" shapeType="TEXT_FIELD" layerId="0">
+   <properties>
+    <prop name="serialId">37</prop>
+    <prop name="Location">10 632</prop>
+    <prop name="Size">1130 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_WindowText</prop>
+    <prop name="BackColor">_Window</prop>
+    <prop name="Visible">True</prop>
+    <prop name="ReadOnly">True</prop>
+    <prop name="minimumSize">135 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">-1 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Expanding" vertical="Fixed"/></prop>
+   </properties>
+  </shape>
+  <shape Name="CnsReview" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">38</prop>
+    <prop name="Location">10 670</prop>
+    <prop name="Size">185 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Предпросмотр…</prop><prop name="en_US.utf8">Preview…</prop><prop name="de_AT.utf8">Preview…</prop></prop>
+    <prop name="minimumSize">185 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">185 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;review&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsApply" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">39</prop>
+    <prop name="Location">201 670</prop>
+    <prop name="Size">159 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Применить</prop><prop name="en_US.utf8">Apply</prop><prop name="de_AT.utf8">Apply</prop></prop>
+    <prop name="minimumSize">159 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">159 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;apply&quot;); }
+]]></script></events>
+  </shape>
+  <shape Name="CnsClose" shapeType="PUSH_BUTTON" layerId="0">
+   <properties>
+    <prop name="serialId">40</prop>
+    <prop name="Location">366 670</prop>
+    <prop name="Size">134 32</prop>
+    <prop name="Font"><prop name="ru_RU.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="en_US.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop><prop name="de_AT.utf8">Noto Sans,-1,13,5,50,0,0,0,0,0</prop></prop>
+    <prop name="ForeColor">_ButtonText</prop>
+    <prop name="BackColor">_Button</prop>
+    <prop name="Visible">True</prop>
+    <prop name="Text"><prop name="ru_RU.utf8">Закрыть</prop><prop name="en_US.utf8">Close</prop><prop name="de_AT.utf8">Close</prop></prop>
+    <prop name="minimumSize">134 32</prop>
+    <prop name="layoutAlignment">AlignNone</prop>
+    <prop name="maximumSize">134 32</prop>
+    <prop name="sizePolicy"><sizePolicy horizontal="Fixed" vertical="Fixed"/></prop>
+   </properties>
+   <events><script name="Clicked" isEscaped="1"><![CDATA[main(mapping event) { cRun(&quot;close&quot;); }
+]]></script></events>
+  </shape>
+ </shapes>
+ <groups>
+  <layout parentSerial="0" Name="ViewRow" serial="1">
+   <properties>
+    <prop idx="0" name="shapeSerial">1</prop>
+    <prop idx="1" name="shapeSerial">2</prop>
+    <prop idx="2" name="shapeSerial">3</prop>
+    <prop idx="3" name="shapeSerial">4</prop>
+    <prop idx="4" name="shapeSerial">5</prop>
+    <prop idx="5" name="shapeSerial">6</prop>
+    <prop idx="6" name="shapeSerial">7</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="0" Name="FileRow" serial="2">
+   <properties>
+    <prop idx="0" name="shapeSerial">8</prop>
+    <prop idx="1" name="shapeSerial">9</prop>
+    <prop idx="2" name="shapeSerial">10</prop>
+    <prop idx="3" name="shapeSerial">11</prop>
+    <prop idx="4" name="shapeSerial">12</prop>
+    <prop idx="5" name="shapeSerial">13</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="0" Name="GenerationRow" serial="3">
+   <properties>
+    <prop idx="0" name="shapeSerial">14</prop>
+    <prop idx="1" name="shapeSerial">15</prop>
+    <prop idx="2" name="shapeSerial">16</prop>
+    <prop idx="3" name="shapeSerial">17</prop>
+    <prop idx="4" name="shapeSerial">18</prop>
+    <prop idx="5" name="shapeSerial">19</prop>
+    <prop idx="6" name="shapeSerial">20</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="0" Name="FilterRow" serial="4">
+   <properties>
+    <prop idx="0" name="shapeSerial">21</prop>
+    <prop idx="1" name="shapeSerial">22</prop>
+    <prop idx="2" name="shapeSerial">23</prop>
+    <prop idx="3" name="shapeSerial">24</prop>
+    <prop idx="4" name="shapeSerial">25</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="0" Name="NodeRow" serial="5">
+   <properties>
+    <prop idx="0" name="shapeSerial">27</prop>
+    <prop idx="1" name="shapeSerial">28</prop>
+    <prop idx="2" name="shapeSerial">29</prop>
+    <prop idx="3" name="shapeSerial">30</prop>
+    <prop idx="4" name="shapeSerial">31</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="0" Name="ValueRow" serial="6">
+   <properties>
+    <prop idx="0" name="shapeSerial">32</prop>
+    <prop idx="1" name="shapeSerial">33</prop>
+    <prop idx="2" name="shapeSerial">34</prop>
+    <prop idx="3" name="shapeSerial">35</prop>
+    <prop idx="4" name="shapeSerial">36</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="0" Name="Footer" serial="7">
+   <properties>
+    <prop idx="0" name="shapeSerial">38</prop>
+    <prop idx="1" name="shapeSerial">39</prop>
+    <prop idx="2" name="shapeSerial">40</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">HBox</prop>
+   </properties>
+  </layout>
+  <layout parentSerial="-1" Name="CnsLayout" serial="0">
+   <properties>
+    <prop idx="0" name="shapeSerial">0</prop>
+    <prop idx="1" name="groupSerial">1</prop>
+    <prop idx="2" name="groupSerial">2</prop>
+    <prop idx="3" name="groupSerial">3</prop>
+    <prop idx="4" name="groupSerial">4</prop>
+    <prop idx="5" name="shapeSerial">26</prop>
+    <prop idx="6" name="groupSerial">5</prop>
+    <prop idx="7" name="groupSerial">6</prop>
+    <prop idx="8" name="shapeSerial">37</prop>
+    <prop idx="9" name="groupSerial">7</prop>
+    <prop name="isContainerShape">False</prop>
+    <prop name="layoutType">VBox</prop>
+   </properties>
+  </layout>
+ </groups>
+</panel>

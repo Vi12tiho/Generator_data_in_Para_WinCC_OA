@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-29 — CNS editor
+
+**Before** — To change an existing CNS tree, users had to leave the generator.
+
+**After** — Open **CNS editor**, select a local or Dist view, and edit names, links or node IDs. Add branches by pattern or import JSON or CSV. Preview lists affected paths. Apply rechecks the tree, preserves unrelated branches and verifies the result. Save the draft as a new JSON file.
+
 ## 2026-12-18 — Workspace and config table
 
 **Before** — Controls shifted across modes, captions stretched and long filenames were clipped. Filling a column required manual row selection.
