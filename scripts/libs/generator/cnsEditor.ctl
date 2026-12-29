@@ -44,7 +44,7 @@ string gcConflict(string path) {
 }
 
 bool gcUnder(string path, string branch) {
-    return path == branch || path.startsWith(branch+".");
+    return branch == CNS_EDITOR_VIEW || path == branch || path.startsWith(branch+".");
 }
 
 // Систему и её номер проверяем также после чтения. В случае отказа не отдаём
@@ -209,12 +209,16 @@ string gcBranchDraft(mapping &base, mapping &target, string prefix, mapping job,
     string op = job["op"], source = job["source"], dest = job["dest"];
     string toPrefix = job["toPrefix"];
     bool sameView = prefix == toPrefix && job["id"] == job["toId"];
-    if (!mappingHasKey(base,CNS_EDITOR_VIEW) || source == CNS_EDITOR_VIEW ||
-        !gcValidPath(source) || !mappingHasKey(base,source))
+    bool whole = source == CNS_EDITOR_VIEW;
+    if (!mappingHasKey(base,CNS_EDITOR_VIEW) || !mappingHasKey(base,source) || (!whole && !gcValidPath(source)))
         return genText("Select an existing node","Выберите существующий узел");
-    if (!mappingHasKey(target,CNS_EDITOR_VIEW) || (!sameView && op != "copy" && op != "move"))
+    if ((!whole && !mappingHasKey(target,CNS_EDITOR_VIEW)) || (!sameView && op != "copy" && op != "move"))
         return genText("Invalid target view","Недопустимое представление назначения");
-    if (op == "delete") {
+    if (whole) {
+        if (prefix == toPrefix || dest != CNS_EDITOR_VIEW || mappinglen(target) ||
+            !gcValidId(job["toId"]) || !mappingHasKey(job,"settings"))
+            return genText("Choose a new view in another system","Выберите новое представление в другой системе");
+    } else if (op == "delete") {
         if (dest != "") return gcConflict(source);
     } else {
         if ((op != "rename" && op != "move" && op != "copy") || !gcValidPath(dest))
@@ -244,7 +248,8 @@ string gcBranchDraft(mapping &base, mapping &target, string prefix, mapping job,
             if (link.startsWith(prefix)) link = substr(link,strlen(prefix));
             item["link"] = toPrefix+link;
         }
-        next[dest+substr(path,strlen(source))] = item;
+        if (whole) next[path] = item;
+        else next[dest+substr(path,strlen(source))] = item;
     }
     draft = next;
     return "";
@@ -337,6 +342,149 @@ string gcTransferLinks(string prefix, string toPrefix, mapping &expected, string
     return "";
 }
 
+// Права принадлежат служебной DP представления. Не создаём её при чтении.
+// Числовые ID разрешено перенести только для тех же групп на обеих сторонах.
+string gcViewGroups(string prefix, dyn_int groups, dyn_string &names) {
+    if (!dynlen(groups)) return "";
+    dyn_uint ids;
+    dyn_string labels;
+    if (dpGet(prefix+"_Groups.UserId",ids,prefix+"_Groups.UserName",labels) != 0 ||
+        dynlen(ids) != dynlen(labels)) return gcReadError(prefix+"_Groups");
+    for (int i=1; i<=dynlen(groups); i++) {
+        int index = dynContains(ids,groups[i]);
+        if (index < 1 || labels[index] == "") return gcReadError(prefix+"_Groups #"+(string)groups[i]);
+        names.append(labels[index]);
+    }
+    return "";
+}
+
+string gcViewSettings(string prefix, string view, mapping &settings) {
+    langString separators;
+    if (!cnsGetViewSeparators(view,separators)) return gcReadError(view);
+    string dp = cns_viewNameToDpName(view,false);
+    dyn_int groups;
+    dyn_bit32 rights;
+    dyn_string names;
+    if (dp != "") {
+        if (!dp.startsWith(prefix) || !dpExists(dp) || dpTypeName(dp) != "_CNS_Views" ||
+            cns_viewDpToName(dp) != view) return gcReadError(view);
+        if (dpGet(dp+".GroupIds",groups,dp+".GroupPermissions",rights) != 0 ||
+            dynlen(groups) != dynlen(rights)) return gcReadError(dp);
+        string err = gcViewGroups(prefix,groups,names);
+        if (err != "") return err;
+    }
+    settings = makeMapping("dp",dp,"separators",(dyn_string)separators,
+                           "groups",groups,"rights",rights,"names",names);
+    return "";
+}
+
+string gcViewMatch(string prefix, string view, mapping &saved, string dp) {
+    mapping current;
+    string err = gcViewSettings(prefix,view,current);
+    if (err != "") return err;
+    if (current["dp"] != dp || jsonEncode(current["separators"],true) != jsonEncode(saved["separators"],true) ||
+        jsonEncode(current["groups"],true) != jsonEncode(saved["groups"],true) ||
+        jsonEncode(current["names"],true) != jsonEncode(saved["names"],true) ||
+        jsonEncode(current["rights"],true) != jsonEncode(saved["rights"],true)) return gcConflict(view);
+    return "";
+}
+
+// До создания проверяем свободный ID, включая служебные DP от старых представлений.
+string gcFreeView(string prefix, int number, string id) {
+    if (!gcValidId(id)) return genText("Invalid view ID — ","Недопустимый ID представления — ")+id;
+    if (!genSystemReady(prefix,number)) return genOffline(prefix);
+    string view = gcSystem(prefix)+"."+id+":";
+    if (cns_viewExists(view) || cns_viewNameToDpName(view,false) != "")
+        return genText("View ID already in use. Choose another ID — ",
+                       "ID представления занят. Укажите другой ID — ")+view;
+    return gcCheckTarget(prefix,number,id,false);
+}
+
+string gcCreateWhole(string prefix, int number, mapping &job, mapping &expected) {
+    string target = job["toPrefix"], id = job["toId"];
+    int peer = job["toNumber"];
+    string view = gcSystem(target)+"."+id+":";
+    mapping saved = job["settings"];
+    string err = gcFreeView(target,peer,id);
+    if (err != "") return err;
+    err = gcBranchReady(prefix,number,target,peer);
+    if (err != "") return err;
+    langString labels = (langString)((dyn_string)expected[CNS_EDITOR_VIEW]["labels"]);
+    langString separators = (langString)((dyn_string)saved["separators"]);
+    if (!cnsCreateView(view,labels,separators))
+        return genText("Cannot create view — ","Не удалось создать представление — ")+view;
+    err = gcBranchReady(prefix,number,target,peer);
+    if (err != "") return err;
+    string dp = cns_createViewDp(view);
+    if (dp == "" || !dp.startsWith(target) || !dpExists(dp) || dpTypeName(dp) != "_CNS_Views" ||
+        cns_viewNameToDpName(view,false) != dp) return gcReadError(view);
+    job["createdDp"] = dp;
+    dyn_int groups = saved["groups"];
+    dyn_bit32 rights = saved["rights"];
+    if (dynlen(groups)) {
+        err = gcBranchReady(prefix,number,target,peer);
+        if (err != "") return err;
+        if (dpSetWait(dp+".GroupIds",groups,dp+".GroupPermissions",rights) != 0)
+            return genText("Cannot set view permissions — ","Не записаны права представления — ")+view;
+    }
+    err = gcViewMatch(target,view,saved,dp);
+    if (err != "") return err;
+    return gcCheckTarget(target,peer,id,true);
+}
+
+// Все корни входят в один план. Любой лишний или пропавший узел блокирует удаление.
+string gcWholeState(string prefix, int number, mapping job, mapping &base, mapping &expected,
+                    bool copied, bool removed) {
+    string id = job["id"], toId = job["toId"], target = job["toPrefix"];
+    int peer = job["toNumber"];
+    string view = gcSystem(prefix)+"."+id+":", toView = gcSystem(target)+"."+toId+":";
+    mapping saved = job["settings"], current;
+    string err;
+    if (copied) {
+        err = gcCheckTarget(target,peer,toId,true);
+        if (err != "") return err;
+        err = gcRead(target,peer,toId,current);
+        if (err != "") return err;
+        err = gcMatchBranch(current,expected,CNS_EDITOR_VIEW);
+        if (err != "") return toView+" · "+err;
+        err = gcViewMatch(target,toView,saved,job["createdDp"]);
+        if (err != "") return err;
+    } else {
+        err = gcFreeView(target,peer,toId);
+        if (err != "") return err;
+        // При тех же правах на новой копии её нельзя будет заполнить.
+        dyn_int groups = saved["groups"];
+        if (dynlen(groups) && !getBit(cns_getViewPermission(view),1))
+            return genText("Copied permissions would block writing the new view — ",
+                           "Права копии не позволят записать новое представление — ")+toView;
+        dyn_string names;
+        err = gcViewGroups(target,groups,names);
+        if (err != "") return err;
+        if (jsonEncode(names,true) != jsonEncode(saved["names"],true))
+            return genText("View groups differ — ","Не совпадают группы представления — ")+toView;
+    }
+    err = gcTransferLinks(prefix,target,expected,CNS_EDITOR_VIEW);
+    if (err != "") return err;
+    if (removed) {
+        err = gcCheckTarget(prefix,number,id,false);
+        if (err != "") return err;
+        if ((saved["dp"] != "" && dpExists(saved["dp"])) || cns_viewNameToDpName(view,false) != "")
+            return gcConflict(view);
+    } else {
+        if (job["op"] == "move") {
+            err = gcCheckTarget(prefix,number,id,true);
+            if (err != "") return err;
+        }
+        err = gcViewMatch(prefix,view,saved,saved["dp"]);
+        if (err != "") return err;
+        err = gcRead(prefix,number,id,current);
+        if (err != "") return err;
+        err = gcMatchBranch(current,base,CNS_EDITOR_VIEW);
+        if (err != "") return view+" · "+err;
+    }
+    return "";
+}
+
 // Сначала сверяем назначение. Источник читаем последним перед удалением.
 // При копировании из другого представления достаточно права чтения источника.
 string gcBranchState(string prefix, int number, int language, mapping job, mapping &base,
@@ -349,6 +497,12 @@ string gcBranchState(string prefix, int number, int language, mapping job, mappi
     mapping current;
     string err = gcBranchReady(prefix,number,toPrefix,toNumber);
     if (err != "") return err;
+    if (source == CNS_EDITOR_VIEW) {
+        err = gcWholeState(prefix,number,job,base,expected,copied,removed);
+        if (err != "") return err;
+        if (language != getActiveLang()) return gcConflict(id);
+        return gcBranchReady(prefix,number,toPrefix,toNumber);
+    }
     if (dest != "") {
         err = gcCheckTarget(toPrefix,toNumber,toId,true);
         if (err != "") return err;
@@ -400,7 +554,7 @@ string gcCopyBranch(string prefix, int number, int language, mapping job, mappin
     dyn_string paths = gcPaths(expected);
     for (int i=1; i<=dynlen(paths); i++) {
         string path = paths[i];
-        if (!gcUnder(path,dest)) continue;
+        if (path == CNS_EDITOR_VIEW || !gcUnder(path,dest)) continue;
         string full = view+path;
         string check = gcBranchReady(prefix,number,toPrefix,toNumber);
         if (check != "") return check;
@@ -435,20 +589,33 @@ string gcBranch(string prefix, int number, int language, mapping &base, mapping 
     err = gcBranchState(prefix,number,language,job,base,target,expected,false,false);
     if (err != "" || !apply) return err;
     string view = gcSystem(prefix)+"."+id+":", toView = gcSystem(toPrefix)+"."+toId+":";
+    bool whole = source == CNS_EDITOR_VIEW;
+    string destination = gcFull(toView,dest);
     if (op == "move" || op == "copy") {
-        err = gcCopyBranch(prefix,number,language,job,expected);
+        if (whole) err = gcCreateWhole(prefix,number,job,expected);
+        if (err == "") err = gcCopyBranch(prefix,number,language,job,expected);
         if (err == "") err = gcBranchState(prefix,number,language,job,base,target,expected,true,false);
         if (err != "") {
             string hint = op == "copy" ? genText("Check the copy at ","Проверьте копию по пути ") :
                           genText("Source deletion skipped. Check the copy at ","Источник не удалялся. Проверьте копию по пути ");
-            return hint+toView+dest+" · "+err;
+            return hint+destination+" · "+err;
         }
         if (op == "copy") return "";
     }
     err = gcBranchReady(prefix,number,toPrefix,job["toNumber"]);
     if (err != "") return err;
     if (language != getActiveLang()) return gcConflict(id);
-    if (op == "rename") {
+    if (whole) {
+        if (op != "move" || prefix == toPrefix || dest != CNS_EDITOR_VIEW) return gcConflict(view);
+        mapping saved = job["settings"];
+        // Штатная обёртка удаляет также служебную DP. Для представления без
+        // неё используем только CNS API. Привязанные DP/DPE не удаляются.
+        bool ok;
+        if (saved["dp"] == "") ok = cnsDeleteView(view);
+        else ok = cns_deleteView(view);
+        if (!ok) return genText("View deletion not confirmed — ","Удаление представления не подтверждено — ")+view+
+            genText(". Check the copy — ",". Проверьте копию — ")+toView;
+    } else if (op == "rename") {
         if (!cnsChangeNodeName(view+source,gcLeaf(dest)))
             return genText("ID change failed — ","Не удалось изменить ID — ")+view+source;
     } else if (op == "delete" || op == "move") {

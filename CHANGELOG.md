@@ -2,6 +2,12 @@
 
 [Русская версия](CHANGELOG_RU.md)
 
+## 2026-12-29 — Copy and move entire CNS views across Dist systems
+
+**Before** — Selecting the view itself disabled Copy and Move. Each root had to be transferred separately to an existing view.
+
+**After** — Select the top row, choose **Copy…** or **Move…**, then pick another system and an unused view ID. Preview all roots and links. The new view keeps translations, separators and matching group permissions. Move requires explicit confirmation and verifies the entire copy before deleting the original view.
+
 ## 2026-12-29 — Copy and move CNS branches across Dist systems
 
 **Before** — Copy and Move listed only views in the source system.
